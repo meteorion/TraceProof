@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/human-task.schema.json",
+  "$defs": {
+    "HumanTaskKind": {
+      "description": "人工节点种类（编排方案 §6）。",
+      "enum": [
+        "confirm_cards",
+        "review_spec",
+        "confirm_verdict",
+        "triage",
+        "assertion_diff",
+        "reconcile_review",
+        "to_draft",
+        "eval_review"
+      ],
+      "title": "HumanTaskKind",
+      "type": "string"
+    },
+    "HumanTaskStatus": {
+      "description": "HumanTask 4 态。",
+      "enum": [
+        "pending",
+        "resolved",
+        "cancelled",
+        "expired"
+      ],
+      "title": "HumanTaskStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "显式人工待办；未 resolved 不能进入下一阶段。",
+  "properties": {
+    "id": {
+      "description": "如 HT-261226-001",
+      "pattern": "^HT-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "task_id": {
+      "description": "如 TASK-261226-001",
+      "pattern": "^TASK-\\d{6}-\\d{3}$",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "stage_id": {
+      "anyOf": [
+        {
+          "description": "如 STG-261226-001",
+          "pattern": "^STG-\\d{6}-\\d{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stage Id"
+    },
+    "kind": {
+      "$ref": "#/$defs/HumanTaskKind"
+    },
+    "status": {
+      "$ref": "#/$defs/HumanTaskStatus",
+      "default": "pending"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Title"
+    },
+    "assignee": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assignee"
+    },
+    "options": {
+      "default": [],
+      "description": "可选项（如 approve / reject / edit）",
+      "items": {
+        "type": "string"
+      },
+      "title": "Options",
+      "type": "array"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision"
+    },
+    "comment": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comment"
+    },
+    "evidence_hash": {
+      "anyOf": [
+        {
+          "description": "小写十六进制 sha256（64 位）",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence Hash"
+    },
+    "created_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "resolved_at": {
+      "anyOf": [
+        {
+          "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolved At"
+    },
+    "resolved_by": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resolved By"
+    }
+  },
+  "required": [
+    "id",
+    "task_id",
+    "kind",
+    "created_at"
+  ],
+  "title": "HumanTask",
+  "type": "object"
+}

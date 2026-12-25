@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/stage.schema.json",
+  "$defs": {
+    "ErrorInfo": {
+      "additionalProperties": false,
+      "description": "任务 / 阶段错误摘要。",
+      "properties": {
+        "code": {
+          "description": "如 budget_exceeded / env_unavailable",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorInfo",
+      "type": "object"
+    },
+    "StageKind": {
+      "description": "阶段执行者种类。",
+      "enum": [
+        "ai",
+        "run",
+        "verify",
+        "compile",
+        "human",
+        "control"
+      ],
+      "title": "StageKind",
+      "type": "string"
+    },
+    "StageStatus": {
+      "description": "TaskStage 7 态。",
+      "enum": [
+        "pending",
+        "running",
+        "waiting_human",
+        "done",
+        "skipped",
+        "failed",
+        "cancelled"
+      ],
+      "title": "StageStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "任务内的一个阶段实例（TaskStage）；每次执行尝试对应一条 stage_run（MS1 表）。",
+  "properties": {
+    "id": {
+      "description": "如 STG-261226-001",
+      "pattern": "^STG-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "task_id": {
+      "description": "如 TASK-261226-001",
+      "pattern": "^TASK-\\d{6}-\\d{3}$",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "key": {
+      "description": "阶段 key，如 review / dry_run",
+      "pattern": "^[a-z][a-z0-9_]{1,31}$",
+      "title": "Key",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "seq": {
+      "maximum": 99,
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "kind": {
+      "$ref": "#/$defs/StageKind"
+    },
+    "executor": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Executor"
+    },
+    "status": {
+      "$ref": "#/$defs/StageStatus",
+      "default": "pending"
+    },
+    "attempt": {
+      "default": 0,
+      "maximum": 20,
+      "minimum": 0,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "input": {
+      "additionalProperties": true,
+      "title": "Input",
+      "type": "object"
+    },
+    "output": {
+      "additionalProperties": true,
+      "title": "Output",
+      "type": "object"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ended At"
+    }
+  },
+  "required": [
+    "id",
+    "task_id",
+    "key",
+    "name",
+    "seq",
+    "kind"
+  ],
+  "title": "Stage",
+  "type": "object"
+}

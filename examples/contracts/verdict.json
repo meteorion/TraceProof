@@ -1,0 +1,21 @@
+{
+  "id": "VRD-261226-001",
+  "run_id": "RUN-261226-001",
+  "manifest_id": "MAN-261226-001",
+  "case_id": "TC-0142",
+  "case_version": 2,
+  "attempt": 1,
+  "outcome": "fail",
+  "evidence_pack_id": "EP-261226-001",
+  "evidence_hash": "fef62fc394bd2315c7878936971c21eb8a922189d58398f148fb4dc223e1ced0",
+  "evidence_completeness": 1.0,
+  "labels": [
+    "flaky"
+  ],
+  "reason_codes": [
+    "assertion_mismatch"
+  ],
+  "summary": "a1 实付金额期望 ¥169.20，实际 ¥196.20（疑似 AC-3 优惠叠加缺陷）",
+  "engine_version": "verifier.v0",
+  "computed_at": "2026-12-26T09:21:00Z"
+}

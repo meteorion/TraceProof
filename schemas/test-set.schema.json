@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/test-set.schema.json",
+  "$defs": {
+    "RuleOp": {
+      "description": "集合规则运算：筛选 / 引用（嵌套）/ 并 / 差。",
+      "enum": [
+        "filter",
+        "ref",
+        "union",
+        "diff"
+      ],
+      "title": "RuleOp",
+      "type": "string"
+    },
+    "SetField": {
+      "description": "动态集规则可筛选的用例字段。",
+      "enum": [
+        "priority",
+        "status",
+        "tag",
+        "journey",
+        "scenario_type"
+      ],
+      "title": "SetField",
+      "type": "string"
+    },
+    "SetOperator": {
+      "description": "动态集筛选算子。",
+      "enum": [
+        "in",
+        "not_in",
+        "eq",
+        "neq",
+        "contains"
+      ],
+      "title": "SetOperator",
+      "type": "string"
+    },
+    "SetRule": {
+      "additionalProperties": false,
+      "description": "集合求值规则（递归）：\n\n- `filter`: `field operator values`（如 `priority in [\"P0\",\"P1\"]`、`status eq \"active\"`）；\n- `ref`: 引用另一个集合（嵌套）；\n- `union`: `operands` ≥ 2 个规则的并集；\n- `diff`: `include` 减去 `exclude`。",
+      "properties": {
+        "op": {
+          "$ref": "#/$defs/RuleOp"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetField"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetOperator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "values": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        },
+        "set_id": {
+          "anyOf": [
+            {
+              "description": "如 core / release-acceptance",
+              "pattern": "^[a-z][a-z0-9_-]{1,39}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set Id"
+        },
+        "operands": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SetRule"
+          },
+          "title": "Operands",
+          "type": "array"
+        },
+        "include": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exclude": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "SetRule",
+      "type": "object"
+    },
+    "TestSetKind": {
+      "description": "测试集形态：静态集只存引用，动态集只存规则（I2）。",
+      "enum": [
+        "static",
+        "dynamic"
+      ],
+      "title": "TestSetKind",
+      "type": "string"
+    },
+    "TestSetRef": {
+      "additionalProperties": false,
+      "description": "静态集成员：只存用例实体引用（不含版本 / 断言 / 步骤副本）。",
+      "properties": {
+        "case_id": {
+          "description": "如 TC-0142 / TC-SETTLE-01",
+          "pattern": "^TC-[A-Z0-9][A-Z0-9-]{2,}$",
+          "title": "Case Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "case_id"
+      ],
+      "title": "TestSetRef",
+      "type": "object"
+    },
+    "TestSetStatus": {
+      "description": "测试集生命周期：草稿 → 启用 → 归档（归档仅停用，不删引用）。",
+      "enum": [
+        "draft",
+        "enabled",
+        "archived"
+      ],
+      "title": "TestSetStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "测试集（集合）：静态存引用，动态存规则；两者互斥。",
+  "properties": {
+    "id": {
+      "description": "如 core / release-acceptance",
+      "pattern": "^[a-z][a-z0-9_-]{1,39}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "project_id": {
+      "description": "如 demo",
+      "pattern": "^[a-z][a-z0-9_-]{1,39}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/TestSetKind"
+    },
+    "status": {
+      "$ref": "#/$defs/TestSetStatus",
+      "default": "draft"
+    },
+    "refs": {
+      "default": [],
+      "description": "静态集成员引用（只存 case_id）",
+      "items": {
+        "$ref": "#/$defs/TestSetRef"
+      },
+      "title": "Refs",
+      "type": "array"
+    },
+    "rule": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SetRule"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "动态集规则（运行时求值）"
+    },
+    "created_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "updated_by": {
+      "default": "local",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Updated By",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "project_id",
+    "kind",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "TestSet",
+  "type": "object"
+}

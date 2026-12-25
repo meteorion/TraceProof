@@ -1,0 +1,14 @@
+{
+  "id": "EVT-261226-002",
+  "type": "task.confirmed",
+  "task_id": "TASK-261226-001",
+  "run_id": null,
+  "actor": "local",
+  "payload": {
+    "spec_version": 2,
+    "human_task_id": "HT-261226-001"
+  },
+  "created_at": "2026-12-26T08:57:00Z",
+  "prev_hash": "6896043f0caa51fda5fa4309d6a41a9b0338100f09b519d9866549f1c9ed8891",
+  "hash": "b7f40df0f4062928e5b500431c8973dbdb787aa47f55ad7486dfcd85e10f7224"
+}

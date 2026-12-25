@@ -1,0 +1,489 @@
+/* 通用组件样式：徽标 / 列表行 / 能力清单 / 端点 / 提示 / SSE 探针 / Toast。 */
+
+/* ---------- badge / tag ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.badge .dot {
+  width: 5px;
+  height: 5px;
+  flex-basis: 5px;
+}
+
+.b-pass {
+  color: var(--pass);
+  background: var(--pass-bg);
+  border-color: var(--pass-line);
+}
+
+.b-fail {
+  color: var(--fail);
+  background: var(--fail-bg);
+  border-color: var(--fail-line);
+}
+
+.b-cv {
+  color: var(--cv);
+  background: var(--cv-bg);
+  border-color: var(--cv-line);
+}
+
+.b-brand {
+  color: var(--brand-ink);
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+}
+
+.b-info {
+  color: var(--info);
+  background: var(--info-bg);
+  border-color: var(--info-line);
+}
+
+.b-draft {
+  color: var(--blocked);
+  background: var(--blocked-bg);
+  border-color: var(--blocked-line);
+}
+
+.tagx {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+/* ---------- 页面地图 / 列表行 ---------- */
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lrow:last-child {
+  border-bottom: 0;
+  padding-bottom: 3px;
+}
+
+.lrow.link-row {
+  transition: background 0.12s;
+}
+
+.lrow.link-row:hover {
+  background: var(--hover);
+}
+
+.lrow.current {
+  background: var(--sel);
+}
+
+.lrow-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+}
+
+.lrow-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+}
+
+.lrow-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.lrow-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.lrow-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+
+/* ---------- 能力清单（本页将承载） ---------- */
+.plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plan-item {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.plan-item:first-child {
+  padding-top: 2px;
+}
+
+.plan-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.plan-n {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  border-radius: 5px;
+  height: 20px;
+  min-width: 26px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.plan-t {
+  font-size: 12.5px;
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.plan-d {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 1px;
+}
+
+/* ---------- 接入状态元信息 ---------- */
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.meta-row:first-child {
+  padding-top: 0;
+}
+
+.meta-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.meta-row > span:last-child {
+  color: var(--ink-2);
+}
+
+/* ---------- 端点列表 ---------- */
+.endpoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.endpoint {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+
+.endpoint b {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+/* ---------- callout ---------- */
+.callout {
+  display: flex;
+  gap: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.callout .k {
+  font-weight: 600;
+  color: var(--ink);
+  flex: 0 0 auto;
+}
+
+/* ---------- 壳能力清单 ---------- */
+.cap-row {
+  display: flex;
+  gap: 9px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.cap-row:first-child {
+  padding-top: 2px;
+}
+
+.cap-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.cap-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pass-bg);
+  color: var(--pass);
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  margin-top: 1px;
+}
+
+.cap-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.cap-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 1px;
+}
+
+/* ---------- SSE 探针 ---------- */
+.spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.probe {
+  margin-top: 12px;
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+
+.probe-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.probe-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+.probe-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 11.5px;
+}
+
+.probe-err {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--fail);
+  background: var(--fail-bg);
+  border: 1px solid var(--fail-line);
+  border-radius: 7px;
+  padding: 6px 9px;
+  line-height: 1.5;
+}
+
+.probe-events {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.probe-events li {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- toast ---------- */
+.toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: none;
+  max-width: min(380px, calc(100vw - 24px));
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+  border-radius: 10px;
+  padding: 9px 10px 9px 12px;
+  font-size: 12.5px;
+  color: var(--ink);
+  max-width: 340px;
+  box-shadow: 0 8px 24px rgba(8, 12, 20, 0.16);
+  animation: toast-in 0.18s ease-out;
+  line-height: 1.5;
+}
+
+.toast.ok {
+  border-left-color: var(--dot-pass);
+}
+
+.toast.warn {
+  border-left-color: var(--dot-cv);
+}
+
+.toast.err {
+  border-left-color: var(--dot-fail);
+}
+
+.toast.info {
+  border-left-color: var(--brand);
+}
+
+.toast-msg {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-x {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 5px;
+}
+
+.toast-x:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- dense density ---------- */
+html[data-density='dense'] .lrow {
+  padding: 6px 8px;
+}
+
+html[data-density='dense'] .plan-item {
+  padding: 6px 0;
+}
+
+html[data-density='dense'] .cap-row {
+  padding: 6px 0;
+}
+
+html[data-density='dense'] .meta-row {
+  padding: 4px 0;
+}
+
+html[data-density='dense'] .callout {
+  padding: 7px 10px;
+}
+
+html[data-density='dense'] .toast {
+  padding: 7px 9px 7px 10px;
+}
+
+@media (max-width: 620px) {
+  .lrow-meta {
+    display: none;
+  }
+
+  .lrow-side .tagx {
+    display: none;
+  }
+}

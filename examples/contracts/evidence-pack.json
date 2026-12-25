@@ -1,0 +1,48 @@
+{
+  "id": "EP-261226-001",
+  "run_id": "RUN-261226-001",
+  "case_id": "TC-0142",
+  "case_version": 2,
+  "attempt": 1,
+  "items": [
+    {
+      "key": "e1",
+      "kind": "screenshot",
+      "sha256": "eb1de8e67a1e924413db4f8eb20825acfff9f41f03165f323b06c015b5cfd789",
+      "size_bytes": 84213,
+      "content_type": "image/png",
+      "required": true,
+      "truncated": false,
+      "redacted": false,
+      "step_key": "s3",
+      "label": "结算页截图（实付 ¥169.20）"
+    },
+    {
+      "key": "e2",
+      "kind": "network",
+      "sha256": "d18539ea852e587728ac4c7039f0f148bbc76473acb6104ac596e3b102e24105",
+      "size_bytes": 358,
+      "content_type": "application/json",
+      "required": true,
+      "truncated": false,
+      "redacted": true,
+      "step_key": "s3",
+      "label": "POST /api/orders 响应"
+    },
+    {
+      "key": "e3",
+      "kind": "console",
+      "sha256": "7cd4f8a0a4311207b2c9eca45ed277147246e07056fa4b97ea60c4096a807aa3",
+      "size_bytes": 128,
+      "content_type": "application/json",
+      "required": true,
+      "truncated": false,
+      "redacted": false,
+      "step_key": null,
+      "label": "浏览器 Console"
+    }
+  ],
+  "missing_required": [],
+  "completeness": 1.0,
+  "captured_at": "2026-12-26T09:20:00Z"
+}

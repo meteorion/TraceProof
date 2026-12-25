@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/evidence-pack.schema.json",
+  "$defs": {
+    "EvidenceItem": {
+      "additionalProperties": false,
+      "description": "单条证据（文件内容寻址，重命名 / 脱敏后重新计算 sha256）。",
+      "properties": {
+        "key": {
+          "description": "证据键，如 e1",
+          "pattern": "^e\\d+$",
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EvidenceKind"
+        },
+        "sha256": {
+          "description": "小写十六进制 sha256（64 位）",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "content_type": {
+          "description": "如 image/png / application/json",
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Content Type",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "truncated": {
+          "default": false,
+          "description": "响应体是否因上限被截断（截断即标缺项）",
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "redacted": {
+          "default": false,
+          "description": "是否经过脱敏",
+          "title": "Redacted",
+          "type": "boolean"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "pattern": "^s\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Key"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "如 结算页截图 / POST /api/orders 响应",
+          "title": "Label"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "sha256",
+        "size_bytes",
+        "content_type"
+      ],
+      "title": "EvidenceItem",
+      "type": "object"
+    },
+    "EvidenceKind": {
+      "description": "证据项类型。",
+      "enum": [
+        "screenshot",
+        "dom_snapshot",
+        "network",
+        "console",
+        "trace",
+        "video",
+        "db_snapshot",
+        "log"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "一次 attempt 的证据包清单。",
+  "properties": {
+    "id": {
+      "description": "如 EP-261226-001",
+      "pattern": "^EP-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "description": "如 RUN-261226-001",
+          "pattern": "^RUN-\\d{6}-\\d{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Id"
+    },
+    "case_id": {
+      "description": "如 TC-0142 / TC-SETTLE-01",
+      "pattern": "^TC-[A-Z0-9][A-Z0-9-]{2,}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "case_version": {
+      "description": "用例版本（v1 起，只增不改）",
+      "maximum": 9999,
+      "minimum": 1,
+      "title": "Case Version",
+      "type": "integer"
+    },
+    "attempt": {
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "items": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "missing_required": {
+      "default": [],
+      "description": "缺失的必需证据标签（如 支付回调响应体）",
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Required",
+      "type": "array"
+    },
+    "completeness": {
+      "description": "必需证据完整度；<1 时 Verdict 不得 pass",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Completeness",
+      "type": "number"
+    },
+    "captured_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Captured At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "case_version",
+    "attempt",
+    "completeness",
+    "captured_at"
+  ],
+  "title": "EvidencePack",
+  "type": "object"
+}

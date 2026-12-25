@@ -1,0 +1,15 @@
+{
+  "id": "ART-261226-001",
+  "case_id": "TC-0142",
+  "case_version": 2,
+  "spec_hash": "741e21bb1e30430d62b77804e75923ba062a57befcc4dae0482fa6c6f1674bef",
+  "spec_path": "cases/TC-0142/v2/spec.json",
+  "test_path": "cases/TC-0142/v2/test_settlement_coupon_stack.py",
+  "test_sha256": "eccb13852316fc7e1d27a15a7650b5edef4391f48e2529802bc9288131b0f1df",
+  "runner_contract": "traceproof_runner.v0",
+  "compiler_version": "compiler.v0",
+  "language": "python",
+  "status": "committed",
+  "git_commit": "4f2a9c1d7e8b3a6f5d0c9b8a7e6f5d4c3b2a1f09",
+  "compiled_at": "2026-12-26T09:05:00Z"
+}

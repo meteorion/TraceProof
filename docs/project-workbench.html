@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TraceProof 项目工作台 · 执行计划 v2.0</title>
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#ffffff; --panel2:#f9fafb; --line:#e3e6eb; --line2:#eef0f3;
+  --text:#1b2430; --muted:#687385; --faint:#98a2b3;
+  --accent:#2f5bea; --accent-soft:#eaf0ff; --accent-ink:#1f43b8;
+  --ok:#0f7a55; --ok-soft:#e4f5ee; --warn:#a85a08; --warn-soft:#fff2df; --bad:#b42318; --bad-soft:#fdeceb;
+  --m0:#2f5bea; --m1:#0d8f80; --m2:#7a5af8; --m3:#c25a1a; --m4:#bd1e72; --m5:#0b72b9; --m6:#4d7c0f; --mbuf:#8b95a5;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.04);
+  --radius:12px;
+}
+html[data-theme="dark"]{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1b222c; --line:#2a323d; --line2:#222a34;
+  --text:#e6edf3; --muted:#9aa7b8; --faint:#6f7c8d;
+  --accent:#7b9dff; --accent-soft:#1b2947; --accent-ink:#a9bfff;
+  --ok:#56d39a; --ok-soft:#12291f; --warn:#f0aa55; --warn-soft:#2e2415; --bad:#ff8073; --bad-soft:#341b18;
+  --m0:#7c9cff; --m1:#3ccbb6; --m2:#a98dff; --m3:#f0955a; --m4:#f07ab8; --m5:#5fb1f0; --m6:#96c95a; --mbuf:#7b8794;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  background:var(--bg); color:var(--text); font-size:13.5px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+button,select,input,textarea{font:inherit;color:inherit}
+code{font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-size:.92em;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+b,strong{font-weight:650}
+.wrap{max-width:1380px;margin:0 auto;padding:18px 20px 40px}
+
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px}
+.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#6b3ee8);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:.5px;font-size:15px}
+.brand h1{font-size:18px;margin:0;line-height:1.25;letter-spacing:.2px}
+.brand .sub{color:var(--muted);font-size:12px;margin-top:1px}
+.acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--muted);white-space:nowrap}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 11px;font-size:12.5px;cursor:pointer;line-height:1.4;transition:background .12s,border-color .12s}
+.btn:hover{background:var(--panel2);border-color:var(--faint)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.06);background:var(--accent)}
+.btn.ghost{background:transparent}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px;box-shadow:var(--shadow);min-width:0}
+.kpi .kl{font-size:11.5px;color:var(--muted);letter-spacing:.3px}
+.kpi .kv{font-size:21px;font-weight:700;line-height:1.3;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .kv small{font-size:12px;font-weight:500;color:var(--muted);margin-left:2px}
+.kpi .ks{font-size:11.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .kv.accent{color:var(--accent)}
+
+/* tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs button{background:transparent;border:0;border-bottom:2px solid transparent;padding:8px 14px;font-size:13.5px;color:var(--muted);cursor:pointer;white-space:nowrap;border-radius:6px 6px 0 0}
+.tabs button:hover{color:var(--text);background:var(--panel2)}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:650}
+
+/* cards & helpers */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:var(--shadow);margin-bottom:14px;min-width:0}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.card h3{font-size:14.5px;margin:0 0 9px;letter-spacing:.2px}
+.card-head h3{margin:0}
+.muted{color:var(--muted)}
+.faint{color:var(--faint)}
+.mono{font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+.small{font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:11.5px;line-height:1.65;white-space:nowrap;border:1px solid transparent}
+.chip.ms{background:color-mix(in srgb,var(--mc) 13%,transparent);color:var(--mc);border-color:color-mix(in srgb,var(--mc) 32%,transparent);font-weight:650}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.plain{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+.bar{height:7px;border-radius:99px;background:var(--line2);overflow:hidden}
+.bar > i{display:block;height:100%;border-radius:99px;background:var(--accent);min-width:0;transition:width .25s}
+
+/* overview */
+.ov-top{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-bottom:14px}
+.focus-card{position:relative;overflow:hidden}
+.focus-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--mc,var(--accent))}
+.focus-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.focus-name{font-size:19px;font-weight:700;margin:2px 0 3px}
+.focus-goal{color:var(--muted);margin:0 0 11px;font-size:12.8px}
+.focus-bar-row{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.focus-bar-row .bar{flex:1}
+.focus-stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:12px}
+.focus-stats b{color:var(--text);font-variant-numeric:tabular-nums}
+.next-title{font-size:12px;color:var(--muted);margin:2px 0 6px;font-weight:600;letter-spacing:.2px}
+.next-list{display:flex;flex-direction:column;gap:4px}
+.next-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--panel2);cursor:pointer;text-align:left;width:100%}
+.next-item:hover{border-color:var(--faint)}
+.next-item .nid{font-weight:650;font-size:12px;min-width:42px}
+.next-item .nt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next-item .nd{font-size:11.5px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;background:var(--faint)}
+.dot.doing{background:var(--accent)}
+.dot.done{background:var(--ok)}
+.dot.blocked{background:var(--bad)}
+.hardlines{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
+.hardlines span{font-size:11.8px;padding:3px 9px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);color:var(--text)}
+.mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini-stat{border:1px solid var(--line2);border-radius:9px;padding:8px 10px;background:var(--panel2)}
+.mini-stat .msl{font-size:11.5px;color:var(--muted)}
+.mini-stat .msv{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* milestone progress rows */
+.msrow{display:grid;grid-template-columns:92px minmax(120px,1.5fr) minmax(90px,2fr) 104px 92px;gap:10px;align-items:center;padding:7px 6px;border-radius:8px;cursor:pointer;border-bottom:1px solid var(--line2)}
+.msrow:last-child{border-bottom:0}
+.msrow:hover{background:var(--panel2)}
+.msrow .mr-name{font-weight:600;font-size:12.8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msrow .mr-name em{font-style:normal;color:var(--muted);font-weight:400;font-size:11.5px;margin-left:5px}
+.msrow .mr-days{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.msrow .bar > i{background:var(--mc)}
+.msrow .mr-gate{text-align:right}
+
+/* gantt */
+.gantt-wrap{overflow-x:auto;padding-bottom:4px}
+.gantt{min-width:980px}
+.g-row{display:grid;grid-template-columns:172px 1fr;align-items:center;gap:8px}
+.g-headrow{margin-bottom:4px}
+.g-head{display:grid;grid-template-columns:repeat(18,1fr);font-size:10.5px;color:var(--muted);text-align:center}
+.g-head .gw{padding:2px 0;border-left:1px solid var(--line2);line-height:1.25}
+.g-head .gw:last-child{border-right:1px solid var(--line2)}
+.g-head .gw b{display:block;color:var(--text);font-size:11px;font-weight:650}
+.g-head .gw.cur{background:var(--accent-soft);border-radius:5px}
+.g-label{display:flex;align-items:center;gap:6px;padding:5px 0;font-size:12.3px;white-space:nowrap}
+.g-label b{font-weight:700}
+.g-label em{font-style:normal;color:var(--muted);font-size:11px;margin-left:auto}
+.g-track{position:relative;height:30px;margin:2px 0}
+.g-cols{position:absolute;inset:0;display:grid;grid-template-columns:repeat(18,1fr);pointer-events:none}
+.g-cols i{border-left:1px solid var(--line2)}
+.g-cols i:last-child{border-right:1px solid var(--line2)}
+.g-cols i.cur{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.g-bar{position:absolute;top:7px;height:16px;border-radius:8px;background:var(--mc);color:#fff;font-size:10.5px;line-height:16px;padding:0 6px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 1px rgba(0,0,0,.12)}
+.g-bar.buf{background:repeating-linear-gradient(45deg,var(--mbuf),var(--mbuf) 4px,transparent 4px,transparent 8px);border:1px dashed var(--mbuf);color:var(--muted);box-shadow:none}
+.g-today{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--bad);opacity:.8;pointer-events:none;border-radius:2px}
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px;font-size:11.8px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block;background:var(--mc)}
+
+/* tables */
+.tbl{width:100%;border-collapse:collapse;font-size:12.3px}
+.tbl th{text-align:left;font-weight:650;color:var(--muted);font-size:11.5px;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--panel2)}
+.tbl td{padding:6px 8px;border-bottom:1px solid var(--line2);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr.cur-week td{background:var(--accent-soft)}
+.tbl tr.buf-row td{color:var(--muted)}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl .nowrap{white-space:nowrap}
+.tbl-wrap{overflow-x:auto}
+
+/* board */
+.board-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;padding:11px 14px}
+.bh-left{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.bh-left h3{margin:0}
+.bh-right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bh-right select,.bh-right input{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 9px;font-size:12.5px;outline:none}
+.bh-right input{width:230px}
+.bh-right select:focus,.bh-right input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:start}
+.kcol{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-height:180px;transition:border-color .12s,background .12s}
+.kcol.drag-over{border-color:var(--accent);background:var(--accent-soft)}
+.kcol-h{display:flex;align-items:center;gap:7px;padding:10px 12px;border-bottom:1px solid var(--line2)}
+.kcol-h .kname{font-weight:650;font-size:13px}
+.kcol-h .kcnt{font-size:11.5px;color:var(--muted);margin-left:auto;white-space:nowrap}
+.kcol-h .kdot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.kcol[data-status="doing"] .kdot{background:var(--accent)}
+.kcol[data-status="blocked"] .kdot{background:var(--bad)}
+.kcol[data-status="done"] .kdot{background:var(--ok)}
+.kbody{padding:9px;display:flex;flex-direction:column;gap:8px;min-height:110px}
+.kempty{font-size:11.5px;color:var(--faint);text-align:center;padding:16px 0;border:1px dashed var(--line);border-radius:8px}
+.task-card{background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--mc);border-radius:9px;padding:8px 9px 7px;cursor:grab;transition:box-shadow .12s,border-color .12s}
+.task-card:hover{border-color:var(--faint);box-shadow:var(--shadow)}
+.task-card.dragging{opacity:.45}
+.task-card .tc-top{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.task-card .tc-id{font-size:11.5px;font-weight:700;letter-spacing:.2px}
+.task-card .tc-ms{font-size:10.5px;color:var(--mc);font-weight:650}
+.task-card .tc-days{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.task-card .tc-title{font-size:12.8px;font-weight:600;line-height:1.4;margin-bottom:5px;word-break:break-word}
+.task-card .tc-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tc-tag{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 5px;line-height:1.55;white-space:nowrap}
+.tc-tag.note{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,transparent);background:var(--warn-soft)}
+.tc-acts{margin-left:auto;display:inline-flex;gap:4px}
+.mini-btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;font-size:10.8px;padding:1px 6px;cursor:pointer;line-height:1.6;white-space:nowrap}
+.mini-btn:hover{border-color:var(--accent);color:var(--accent)}
+.mini-btn.ok:hover{border-color:var(--ok);color:var(--ok)}
+.mini-btn.bad:hover{border-color:var(--bad);color:var(--bad)}
+
+/* gates */
+.gates-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.gate-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px;box-shadow:var(--shadow)}
+.gate-card.pass{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+.gate-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.gate-head .gid{font-weight:800;font-size:13px}
+.gate-head .gtitle{font-weight:650;font-size:13px}
+.gate-head .gcnt{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.gate-card .bar{margin-bottom:8px}
+.gate-card.pass .bar > i{background:var(--ok)}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;padding:3px 0;cursor:pointer}
+.chk input{margin:2.5px 0 0;accent-color:var(--accent);flex:none;cursor:pointer}
+.chk.checked span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--faint)}
+.chk span{min-width:0}
+.drill-list{display:flex;flex-direction:column}
+.drill-row{display:grid;grid-template-columns:64px 58px 1fr;gap:8px;align-items:start;padding:6px 2px;border-bottom:1px solid var(--line2);font-size:12.5px}
+.drill-row:last-child{border-bottom:0}
+.drill-row .dname{font-weight:650}
+.drill-row .dpass{color:var(--muted)}
+.drill-row.checked .dname,.drill-row.checked .dpass{color:var(--faint);text-decoration:line-through}
+.drill-row label{display:flex;gap:7px;align-items:flex-start;cursor:pointer;min-width:0}
+.drill-row input{margin:2.5px 0 0;accent-color:var(--accent)}
+
+/* risks */
+.risk-lvl{font-size:11px;padding:1px 6px;border-radius:5px;white-space:nowrap;font-weight:600;border:1px solid transparent}
+.risk-lvl.hh{background:var(--bad-soft);color:var(--bad)}
+.risk-lvl.h{background:var(--warn-soft);color:var(--warn)}
+.risk-lvl.m{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+.spike{border:1px solid var(--line2);border-radius:9px;padding:8px 10px;margin-bottom:7px;background:var(--panel2)}
+.spike:last-child{margin-bottom:0}
+.spike .sp-h{display:flex;gap:7px;align-items:baseline;font-weight:650;font-size:12.5px;margin-bottom:2px}
+.spike .sp-id{color:var(--accent);font-weight:800}
+.spike .sp-l{font-size:12px;color:var(--muted);margin-top:2px}
+.spike .sp-l b{color:var(--text);font-weight:600}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-mask{position:absolute;inset:0;background:rgba(10,15,25,.45)}
+.modal-card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:620px;width:100%;max-height:88vh;overflow:auto;padding:16px 18px 14px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.tm-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.tm-head .icon-btn{margin-left:auto;border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:var(--muted);padding:0 4px}
+.tm-head .icon-btn:hover{color:var(--text)}
+.modal-card h2{font-size:17px;margin:4px 0 7px;line-height:1.35}
+.tm-meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tm-sec{margin-top:10px}
+.tm-lab{font-size:11.5px;color:var(--muted);font-weight:650;letter-spacing:.2px;margin-bottom:3px}
+#tmDetail{font-size:12.8px;line-height:1.65}
+#tmDeps{font-size:12.5px}
+#tmDeps .dep{border:1px solid var(--line);border-radius:6px;padding:0 6px;margin:0 4px 4px 0;display:inline-block;font-size:11.5px;cursor:pointer;background:var(--panel2)}
+#tmDeps .dep:hover{border-color:var(--accent);color:var(--accent)}
+#tmNote{width:100%;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:7px 9px;font-size:12.5px;resize:vertical;outline:none}
+#tmNote:focus{border-color:var(--accent)}
+.tm-foot{display:flex;align-items:center;gap:8px;margin-top:13px;flex-wrap:wrap}
+.status-btns{display:flex;gap:4px;flex-wrap:wrap}
+.seg-btn{border:1px solid var(--line);background:var(--panel2);border-radius:7px;font-size:12px;padding:3px 9px;cursor:pointer}
+.seg-btn:hover{border-color:var(--accent)}
+.seg-btn.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650}
+.tm-foot > .btn.primary{margin-left:auto}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--text);color:var(--panel);padding:8px 15px;border-radius:9px;font-size:12.5px;z-index:80;box-shadow:0 6px 22px rgba(0,0,0,.25);max-width:80vw;text-align:center}
+
+@media (max-width:1100px){
+  .kpis{grid-template-columns:repeat(3,1fr)}
+  .ov-top{grid-template-columns:1fr}
+  .kanban{grid-template-columns:repeat(2,1fr)}
+  .gates-grid{grid-template-columns:1fr}
+}
+@media (max-width:720px){
+  .wrap{padding:12px}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .kanban{grid-template-columns:1fr}
+  .grid2{grid-template-columns:1fr}
+  .msrow{grid-template-columns:80px 1fr 90px;grid-auto-rows:auto}
+  .msrow .bar{grid-column:2 / 4}
+  .msrow .mr-days{display:none}
+  .msrow .mr-gate{grid-column:2 / 4;text-align:left}
+  .bh-right input{width:160px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">TP</div>
+      <div>
+        <h1>TraceProof 项目工作台</h1>
+        <div class="sub" id="subLine">Phase 0 执行面板 · 执行计划 v2.0 × 架构 v0.3</div>
+      </div>
+    </div>
+    <div class="acts">
+      <span class="pill" id="planWindow"></span>
+      <button class="btn" id="btnExport" title="导出当前状态快照 JSON">导出</button>
+      <button class="btn" id="btnImport" title="导入状态快照 JSON">导入</button>
+      <button class="btn" id="btnReset" title="清空状态回到初始（仅 G0-0 已完成）">重置</button>
+      <button class="btn ghost" id="btnTheme" title="切换浅色 / 暗色" aria-pressed="false">暗色</button>
+      <input type="file" id="fileImport" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button data-view="overview" class="on" role="tab" aria-selected="true">总览</button>
+    <button data-view="gantt" role="tab" aria-selected="false">里程碑甘特</button>
+    <button data-view="board" role="tab" aria-selected="false">WBS 看板</button>
+    <button data-view="gates" role="tab" aria-selected="false">门禁与验收</button>
+    <button data-view="risks" role="tab" aria-selected="false">风险与决策</button>
+  </nav>
+
+  <main>
+    <!-- ================= overview ================= -->
+    <section class="view" id="view-overview">
+      <div class="ov-top">
+        <div class="card focus-card" id="focusCard"></div>
+        <div class="card" id="sideCard"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>里程碑进度</h3><span class="small muted">按人日加权（完成 100% / 进行中 50%）· 点击行跳到对应看板；点门禁标签看门禁</span></div>
+        <div id="msProgress"></div>
+      </div>
+    </section>
+
+    <!-- ================= gantt ================= -->
+    <section class="view" id="view-gantt" hidden>
+      <div class="card">
+        <div class="card-head"><h3>里程碑甘特（W1–W18）</h3><span class="small muted" id="todayNote"></span></div>
+        <div class="gantt-wrap"><div class="gantt" id="gantt"></div></div>
+        <div class="legend" id="ganttLegend"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>周计划（资源加载）</h3><span class="small muted">2026-12-28 起 · 5 人日 / 周 · 周末应可见 = 当周演示 / 门禁口径</span></div>
+        <div class="tbl-wrap" id="weekTable"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>里程碑总览</h3><span class="small muted">数字与执行计划 §4.1 同口径</span></div>
+        <div class="tbl-wrap" id="msTable"></div>
+      </div>
+    </section>
+
+    <!-- ================= board ================= -->
+    <section class="view" id="view-board" hidden>
+      <div class="card board-head">
+        <div class="bh-left">
+          <h3>WBS 看板</h3>
+          <span class="small muted">拖动卡片或点卡片按钮改状态；点卡片看产出 / 验收 / 依赖 / 备注</span>
+        </div>
+        <div class="bh-right">
+          <select id="boardMs" aria-label="按里程碑筛选"></select>
+          <input id="boardSearch" type="search" placeholder="搜索 ID / 工作包 / 产出" aria-label="搜索工作包">
+        </div>
+      </div>
+      <div class="small muted" id="boardInfo" style="margin:-4px 2px 9px"></div>
+      <div class="kanban" id="kanban"></div>
+    </section>
+
+    <!-- ================= gates ================= -->
+    <section class="view" id="view-gates" hidden>
+      <div class="card" id="dodCard"></div>
+      <div class="gates-grid" id="gatesGrid"></div>
+      <div class="card" id="drillsCard"></div>
+      <div class="card" id="metricsCard"></div>
+    </section>
+
+    <!-- ================= risks ================= -->
+    <section class="view" id="view-risks" hidden>
+      <div class="card" id="decisionCard"></div>
+      <div class="card" id="riskCard"></div>
+      <div class="grid2">
+        <div class="card" id="spikeCard"></div>
+        <div class="card" id="triggerCard"></div>
+      </div>
+      <div class="card" id="estCard"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= task modal ================= -->
+<div class="modal" id="taskModal" hidden>
+  <div class="modal-mask" data-close="1"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tmTitle">
+    <div class="tm-head">
+      <span class="chip ms" id="tmMs"></span>
+      <span class="mono small" id="tmId"></span>
+      <span class="chip plain" id="tmOwner"></span>
+      <button class="icon-btn" data-close="1" aria-label="关闭" title="关闭">×</button>
+    </div>
+    <h2 id="tmTitle"></h2>
+    <div class="tm-meta" id="tmMeta"></div>
+    <div class="tm-sec"><div class="tm-lab">产出 / 验收</div><div id="tmDetail"></div></div>
+    <div class="tm-sec"><div class="tm-lab">依赖（点 ID 查看）</div><div id="tmDeps"></div></div>
+    <div class="tm-sec">
+      <div class="tm-lab">备注（阻塞原因 / 等谁 / 决策点）</div>
+      <textarea id="tmNote" rows="3" placeholder="例如：等 S1 镜像构建结果；预计阻塞 0.5d"></textarea>
+    </div>
+    <div class="tm-foot">
+      <div class="status-btns" id="tmStatusBtns"></div>
+      <button class="btn primary" data-close="1">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script id="tp-data" type="application/json">{"meta":{"planVersion":"v2.0","archVersion":"v0.3","date":"2026-12-25","startDate":"2026-12-28","weeks":18,"capacityPerWeek":5,"totalDays":76.5,"bufferDays":11.5,"bufferRate":0.15,"endDate":"2027-05-02"},"milestones":[{"id":"MS0","name":"工程地基与契约","theme":"地基","weeks":"W1–W3 初","days":11.0,"deliver":"monorepo + Web 壳 + 契约 v0 + demo SUT + S1–S4 结论","gateBrief":"G0：单进程可启动 / 契约样例过 / 8 缺陷可切 / spike 有结论","drills":"—","goal":"把“文档 + 单文件原型”变成可启动、可检查、可跑 demo 的工程骨架；提前验证最大技术假设。"},{"id":"MS1","name":"编排内核","theme":"内核","weeks":"W3–W4","days":8.0,"deliver":"SQLite 迁移 + 状态机 + 内嵌 worker + 租约恢复 + API / CLI 切片","gateBrief":"G1：3 类任务不自动执行 / 显式 start / 恢复 + 幂等 + 取消 / 审计链 / 10 并发","drills":"编排冒烟","goal":"任务模型、状态机、事件与恢复语义可测试；后续所有阶段都跑在这套内核上。"},{"id":"MS2","name":"Slice A 可信判定","theme":"A 可信判定","weeks":"W4–W7","days":11.5,"deliver":"薄 Runner + network.capture + Evidence Pack + 断言 / Verdict + 报告 / 确认","gateBrief":"G2：缺证不得 pass / 报告→证据 ≤2 次点击 / 改判留痕","drills":"V1","goal":"用 1 条手写用例证明“证据 → 判定 → 报告 → 人工确认”可验证。"},{"id":"MS3","name":"Slice B 可生成","theme":"B 可生成","weeks":"W7–W11","days":20.5,"deliver":"ModelGateway + PRD 锚点 + 拆解 / 确认点 + 候选池 + 草稿 + 探索 + 编译 + dry-run + 工作台","gateBrief":"G3：2 条 AC 全链入库 active v1 / 空断言四道阻断 / 黄金集达标 / 预算触顶","drills":"V2 V3 V4","goal":"从 PRD 到入库 active v1 全链可走通，人只做点选；拆解质量有黄金集度量。"},{"id":"MS4","name":"Slice C 管得住","theme":"C 管得住","weeks":"W11–W13","days":14.0,"deliver":"用例库 / 版本 + 断言 / 定位器 + 集合（并差嵌套）+ 清单 / 基线 + Runner 完整版 + UI","gateBrief":"G4：集合复用 v2 自动生效 / 旧清单钉 v1 / 基线 diff / 一任务多 Run / 清单留存 100%","drills":"V5 V6 V7","goal":"用例是唯一可复用实体，集合只存引用，运行清单钉版本，基线只指向清单。"},{"id":"MS5","name":"Slice D 护栏评测","theme":"D 护栏评测","weeks":"W14–W15","days":6.0,"deliver":"Runner 沙箱 + 版本锁定 + 种子缺陷基准 + 评测页","gateBrief":"G5：V8 沙箱负向 / V9 检出 ≥70% 误报 ≤10% / 真实环境开关 / 精确锁定","drills":"V8 V9","goal":"隔离与可度量：沙箱验收通过后才允许真实环境执行；种子缺陷基准给出可复算指标。"},{"id":"MS6","name":"试点发布","theme":"发布","weeks":"W15–W16","days":5.5,"deliver":"试点接入 + 运行 + 打包运维 + 文档 + v0.1.0 + 复盘","gateBrief":"G6：DoD 全满足 / 2 旅程连续 3 次一致 / 新机 30 分钟","drills":"全链回归","goal":"以 demo SUT 或真实应用完成试点，满足 Phase 0 DoD，打 v0.1.0。"},{"id":"BUF","name":"缓冲与收尾","theme":"缓冲","weeks":"W16 后半–W18","days":11.5,"deliver":"15% 缓冲（返工、缺陷、文档、外部依赖等待）","gateBrief":"—","drills":"—","goal":"只用于吸收返工、缺陷、文档与外部依赖等待；不得用于新增范围。"}],"weeks":[{"w":1,"date":"2026-12-28","alloc":{"MS0":5.0},"note":"monorepo 骨架 + Web 壳 + 契约 v0 + demo SUT 起；S1–S4 启动"},{"w":2,"date":"2027-01-04","alloc":{"MS0":5.0},"note":"契约 v0 定稿、`doctor` 可用、S1–S4 出结论"},{"w":3,"date":"2027-01-11","alloc":{"MS0":1.0,"MS1":4.0},"note":"**G0 通过**；SQLite 迁移 + 状态机"},{"w":4,"date":"2027-01-18","alloc":{"MS1":4.0,"MS2":1.0},"note":"**G1 通过**；薄 Runner 起步"},{"w":5,"date":"2027-01-25","alloc":{"MS2":5.0},"note":"证据包 + 断言 / 判定引擎"},{"w":6,"date":"2027-02-01","alloc":{"MS2":5.0},"note":"报告 / 证据查看 / 人工确认（春节 2/6，若休假用缓冲抵消）"},{"w":7,"date":"2027-02-08","alloc":{"MS2":0.5,"MS3":4.5},"note":"**G2 通过（V1）**；ModelGateway + PRD 锚点"},{"w":8,"date":"2027-02-15","alloc":{"MS3":5.0},"note":"拆解卡 / 确认点 / 候选池 + 黄金集首轮"},{"w":9,"date":"2027-02-22","alloc":{"MS3":5.0},"note":"草稿 / 评审 / 空断言规则 + 编译器"},{"w":10,"date":"2027-03-01","alloc":{"MS3":5.0},"note":"dry-run + 生成工作台 UI 联调"},{"w":11,"date":"2027-03-08","alloc":{"MS3":1.0,"MS4":4.0},"note":"**G3 通过（V2 / V3 / V4）**；用例库 / 版本 + 集合求值"},{"w":12,"date":"2027-03-15","alloc":{"MS4":5.0},"note":"运行清单 + 基线 + Runner 完整版"},{"w":13,"date":"2027-03-22","alloc":{"MS4":5.0},"note":"用例库 / 集合 / 执行中心 UI → **G4 通过（V5 / V6 / V7）**"},{"w":14,"date":"2027-03-29","alloc":{"MS5":5.0},"note":"沙箱 + 版本锁定 + 种子基准"},{"w":15,"date":"2027-04-05","alloc":{"MS5":1.0,"MS6":4.0},"note":"**G5 通过（V8 / V9）**；试点接入与运行"},{"w":16,"date":"2027-04-12","alloc":{"MS6":1.5,"BUF":3.5},"note":"**G6 通过 + v0.1.0**；缓冲消耗"},{"w":17,"date":"2027-04-19","alloc":{"BUF":5.0},"note":"缓冲：返工 / 缺陷 / 文档"},{"w":18,"date":"2027-04-26","alloc":{"BUF":3.0},"note":"缓冲：收尾（约 W18 中旬全部完成）"}],"tasks":[{"id":"G0-0","ms":"MS0","title":"项目工作面板（计划配套，已交付）","detail":"`docs/project-workbench.html`：里程碑甘特、WBS 看板、门禁 / 演练 checklist、风险与决策；本地持久化、导入导出、重置；与执行计划 v2.0 同口径；无控制台报错","days":0.5,"deps":[],"owner":"B","status":"done"},{"id":"G0-1","ms":"MS0","title":"Monorepo 骨架与构建入口","detail":"`backend/`（uv + pyproject + `traceproof` 包骨架）、`web/`（pnpm + Vite + React TS）、`docker/` 两个 Dockerfile、`Makefile`（`dev` / `check` / `test-int` / `bench` / `e2e`）、`.gitignore`（`data/` 等）；`make dev` 可起、`make check` 通过","days":1.5,"deps":[],"owner":"A","status":"todo"},{"id":"G0-2","ms":"MS0","title":"CLI 骨架 + 配置 + 日志 + `doctor`","detail":"Typer CLI（`start` / `doctor` / `task` / `run` / `eval` 骨架）；`config.toml` 加载与环境变量覆盖；结构化 JSON 日志带 `trace_id`；`doctor` 检查 Python / uv / SQLite / 构建链 / Playwright 浏览器 / Docker / 模型连通，缺项给可操作修复步骤","days":1.0,"deps":["G0-1"],"owner":"A","status":"todo"},{"id":"G0-3","ms":"MS0","title":"Web 壳（Vite + React TS）","detail":"7 页路由占位、布局与导航、API client（fetch + SSE hook + 错误 toast）、浅 / 暗主题与紧凑密度（沿用原型 CSS 变量）；`pnpm build` 产物由 FastAPI 托管；`tsc --noEmit` 通过","days":1.5,"deps":["G0-1"],"owner":"B","status":"todo"},{"id":"G0-4","ms":"MS0","title":"契约 v0（Pydantic v2 + JSON Schema 导出）","detail":"`CaseSpec`、`CompiledArtifact`、`EvidencePack`、`Verdict`（恰 5 态枚举，`flaky` 独立）、`RunManifest`、`Task`、`Stage`、`HumanTask`、`Event`、`TestSet` 规则；样例文件校验通过；`schemas/*.json` 生成","days":1.5,"deps":["G0-1"],"owner":"A","status":"todo"},{"id":"G0-5","ms":"MS0","title":"demo SUT + 示例 PRD","detail":"本地可启动的结算应用（购物车 → 优惠券 → 支付结果）；8 个缺陷注入开关（含 AC-3 优惠叠加缺陷：期望 `(218−30)×0.9 = ¥169.20`，错误 `¥196.20`）；示例 PRD（AC-1~AC-4，含章节 / 行号锚点）","days":2.5,"deps":["G0-1"],"owner":"B","status":"todo"},{"id":"G0-6","ms":"MS0","title":"技术 spike S1–S4","detail":"按 §8.3 逐项限时验证并记录结论：S1 单镜像 Python + Chromium + Playwright Python + browser-use 精确版；S2 薄 Runner 两进程分片 + 超时；S3 单进程托管 SPA + 内嵌 worker；S4 杀进程后租约恢复不重复；偏差写入变更记录","days":2.5,"deps":["G0-1","G0-4"],"owner":"A","status":"todo"},{"id":"G1-1","ms":"MS1","title":"SQLite schema v1 与 Alembic 迁移","detail":"任务 / 阶段 / 阶段运行 / 运行 / 清单 / 人工待办 / 产物 / 事件 / 审计表与约束（`(task_id, stage_key, attempt)` 唯一、外键）；WAL + `busy_timeout`；空库 upgrade → downgrade → upgrade 通过","days":1.5,"deps":["G0-4"],"owner":"A","status":"todo"},{"id":"G1-2","ms":"MS1","title":"状态机 + 事件 + 审计哈希链","detail":"`task_transition()` 单一入口；Task 9 态 / Stage 7 态 / HumanTask 4 态合法与非法迁移表驱动测试；事件 append-only 带 `prev_hash`；`traceproof audit verify` 可校验","days":2.0,"deps":["G1-1"],"owner":"A","status":"todo"},{"id":"G1-3","ms":"MS1","title":"内嵌 worker + 调度 + 租约恢复","detail":"单进程 asyncio worker 从 `queued` 取任务；优先级 FIFO、并发上限默认 1；`lease_until` 心跳；重启扫描过期 `running` → 新 attempt；`waiting_human` 保持等待；取消发信号并保留产物","days":2.0,"deps":["G1-2"],"owner":"A","status":"todo"},{"id":"G1-4","ms":"MS1","title":"API + CLI 切片（编排 §5.5）","detail":"`POST /api/tasks`（`Idempotency-Key`）、`GET /api/tasks`、`GET /api/tasks/{id}`、`POST /api/tasks/{id}/start`、`POST /api/tasks/{id}/cancel`、`POST /api/human-tasks/{id}/resolve`；`traceproof task create / get / start / cancel`；创建不自动执行，`--start` 是唯一立即执行入口","days":1.5,"deps":["G1-2"],"owner":"B","status":"todo"},{"id":"G1-5","ms":"MS1","title":"恢复、幂等、取消测试","detail":"杀进程重启后 `running` 从最后未完成阶段恢复、`waiting_human` 不丢；重复幂等键只建 1 个任务；取消保留产物与审计；10 并发创建无 `database is locked`；用假执行器验证多 Run 聚合","days":1.0,"deps":["G1-3","G1-4"],"owner":"A","status":"todo"},{"id":"G2-1","ms":"MS2","title":"薄 Runner 库 `traceproof_runner` + 执行骨架","detail":"输入 1 个 `case_version` + 环境 → 在 demo SUT 执行；封装上下文、单用例超时、trace、截图、Console；采集 DOM 快照 / 文本检查点 / Network；输出 `raw_result.json` + 证据目录；支持 `--shard i/n`","days":3.5,"deps":["G0-6","G0-4","G0-5"],"owner":"A","status":"todo"},{"id":"G2-2","ms":"MS2","title":"证据捕获与 Evidence Pack","detail":"归一化 + 关键头过滤（`authorization` / `cookie` / `set-cookie` 等不进包）+ 脱敏 + 响应体上限 256 KB；`data/evidence/<sha256>` 内容寻址；`EvidencePack` manifest（每项 sha256 + `completeness`）；分层保留策略配置与清理命令","days":2.0,"deps":["G0-4","G2-1"],"owner":"A","status":"todo"},{"id":"G2-3","ms":"MS2","title":"断言引擎 + 判定引擎","detail":"UI 文本 / 状态、Network / API JSON 的 expected / actual 求值；判定规则：匹配 → `pass`、不匹配 → `fail`、缺 expected 或缺证据 → `cannot_verify`、环境 / 登录失败 → `blocked`、脚本异常 → `error`；规则表驱动单测全覆盖；`flaky` 仅标签不进枚举","days":2.5,"deps":["G0-4"],"owner":"B","status":"todo"},{"id":"G2-4","ms":"MS2","title":"报告 + 证据查看 + 人工确认（最小 UI）","detail":"报告页：总览、失败 / 缺证用例、断言 expected / actual、证据查看（截图 / Network / Console / trace 文件）、确认 / 否决 / 备注并写审计（确认人、证据 hash、时间）；Verdict 不可改，改判追加新记录","days":2.5,"deps":["G0-3","G1-4","G2-2","G2-3"],"owner":"B","status":"todo"},{"id":"G2-5","ms":"MS2","title":"手写用例标定（V1）","detail":"手写 1 条用例 3 场景：正常 `pass` / 注入缺陷 `fail` 且定位到证据 / 去掉抓包 `cannot_verify`；全程可复跑，报告逐条可追溯证据","days":1.0,"deps":["G2-1","G2-2","G2-3","G2-4"],"owner":"B","status":"todo"},{"id":"G3-1","ms":"MS3","title":"进程内 ModelGateway","detail":"`complete(task_id, schema, messages, budget)`；OpenAI 兼容适配（`openai` SDK）；结构化输出 + Pydantic 校验 + 最多 2 次修复重试；token / 费用 / 延迟 / 模型版本记账；任务 $1 / 日 $10 硬上限，触顶 `blocked / budget_exceeded` 不自动重试；原始 prompt 可选留存、密钥不入日志","days":2.0,"deps":["G0-4"],"owner":"A","status":"todo"},{"id":"G3-2","ms":"MS3","title":"项目 / 应用 / 环境 + 密钥保险箱 + PRD 接入","detail":"项目 / 应用 / 环境 CRUD 与健康检查；密钥进 OS keychain（`keyring`），仅 gateway / 工具层读取；PRD 粘贴或上传，解析章节 / 行号 / 原句锚点并持久化；数据源配置页最小版","days":2.5,"deps":["G1-4","G0-3"],"owner":"B","status":"todo"},{"id":"G3-3","ms":"MS3","title":"AI 拆解 + 确认点 + 候选池","detail":"每条 AC 拆为候选：标题 / 前置 / 动作 / 数据 / 建议 expected（带原文引用或明标“无依据”留空）/ 建议类型（默认仅「正常」）/ 去向；确认点为带选项卡（采用 / 合并 / 忽略 / 改字）；整批采用排除冲突、多匹配、改过 expected 的卡；入池去重合并取最高权威级；已覆盖场景只建议补断言","days":4.0,"deps":["G3-1","G3-2"],"owner":"B","status":"todo"},{"id":"G3-4","ms":"MS3","title":"Case Spec 草稿 + 评审修订 + 空断言规则","detail":"缺 expected 存为空断言草稿；评审 / 编译 / dry-run / 入库四道守卫由后端强制（各返回 4xx + 原因）；编辑保存重置下游、旧产物标 `stale` 并回 `waiting_human`；版本 diff；评审通过 / 退回 + 评论","days":2.0,"deps":["G0-4","G1-2","G3-3"],"owner":"B","status":"todo"},{"id":"G3-5","ms":"MS3","title":"browser-use Adapter（探索取证薄版）","detail":"精确锁版本 + `uv.lock`；Adapter 接口（计划、步数 / 时间预算、域名白名单）；输出步骤、截图、Network、Console；发现回流候选池（L3 仅候选）；失败可跳过不阻塞主链；契约测试","days":3.0,"deps":["G0-6","G2-1"],"owner":"A","status":"todo"},{"id":"G3-6","ms":"MS3","title":"编译器 + dry-run","detail":"`CaseSpec` → Python pytest 测试（调用 `traceproof_runner`）写入 `cases-repo`，一次提交含 `spec.json` + 测试文件（与 Spec 同版本，可 diff / 回滚）；编译服务独占 Git 写权限；dry-run 1–2 次，失败回修订；flaky 仅打标","days":2.5,"deps":["G2-1","G3-4"],"owner":"B","status":"todo"},{"id":"G3-7","ms":"MS3","title":"生成工作台 UI","detail":"PRD 入口 → 拆解卡 / 确认点 → 草稿编辑（步骤 / 断言 / 元信息）→ 阶段条 → 评审 / 编译 / dry-run / 入库；空断言高亮与阻断提示；“开始执行”与任务状态一致","days":3.5,"deps":["G0-3","G1-4","G2-4","G3-3","G3-4"],"owner":"B","status":"todo"},{"id":"G3-8","ms":"MS3","title":"黄金集与拆解质量标定","detail":"10–20 条 AC 黄金集：引用准确率、候选采纳率、空断言拦截率；改 prompt / 模型必须回归；记录首轮失败样本与实测耗时 / 采纳率","days":1.0,"deps":["G3-3"],"owner":"B","status":"todo"},{"id":"G4-1","ms":"MS4","title":"用例库与版本","detail":"`case_entity` + 不可变 `case_version`；标签 / 优先级 / 负责人 / 状态机（draft → reviewed → active → deprecated）；搜索筛选；版本 diff；弃用从动态集求值消失、静态集标不可执行","days":2.0,"deps":["G3-4","G3-6"],"owner":"B","status":"todo"},{"id":"G4-2","ms":"MS4","title":"断言库 + 定位器注册表","detail":"断言模板（UI / Network / API JSON）；定位器优先级（role → testid → css）、登记、复用、静态失效检查与候选替换建议","days":1.5,"deps":["G3-3","G3-6"],"owner":"B","status":"todo"},{"id":"G4-3","ms":"MS4","title":"测试集（集合）：静态 / 动态规则 / 并差嵌套 / 引用反查","detail":"静态集存 `case_entity_id` 引用；动态集规则求值（priority / tag / journey / status + 并 / 差 / 嵌套）；求值为纯函数并有确定性单测；改成员只改引用、不升版本；引用反查“被 N 个集合引用”；删除 / 废弃前列出受影响集合","days":2.5,"deps":["G4-1"],"owner":"A","status":"todo"},{"id":"G4-4","ms":"MS4","title":"运行清单 + 基线","detail":"按集运行前求值并生成 `run_manifest` + `manifest_entry`（用例 ID + 版本），hash 固化；`baseline` 只指向 `run_manifest`；本次 vs 基线 diff（新增 / 缺失 / 版本差异）；历史清单查询与重放","days":1.5,"deps":["G4-3","G1-1"],"owner":"A","status":"todo"},{"id":"G4-5","ms":"MS4","title":"Runner 完整版：并行 / 重试 / 超时 / 触发 / flaky","detail":"按清单并行分片（默认 2）；仅瞬时错误自动重试、断言失败不重试；单用例超时；flaky 独立重跑并打标；CLI `traceproof run --set ... --start`；按清单写回 `case_execution` / `attempt` / `verdict` 并推进任务","days":3.0,"deps":["G2-1","G1-3","G4-4"],"owner":"A","status":"todo"},{"id":"G4-6","ms":"MS4","title":"用例库 / 测试集 / 执行中心 UI 与报告联调","detail":"集合树（动态 / 静态 / 归档、解析方式、引用条数、基线清单、差异）、规则查看、成员编辑、引用反查；用例详情 4 Tab；执行中心运行弹窗选集合、SSE 实时进度、清单号、成本；运行行展示清单号；报告绑定清单","days":3.5,"deps":["G0-3","G4-1","G4-3","G4-4","G4-5","G3-7"],"owner":"B","status":"todo"},{"id":"G5-1","ms":"MS5","title":"Runner 沙箱（每任务容器）","detail":"控制面经 Docker Engine 起 `runner` 容器：非 root、`--read-only` + tmpfs、无宿主挂载、无 docker socket、CPU / 内存 / 超时限制、出网仅白名单代理、任务后 `--rm`；真实环境开关（默认关，V8 通过后才可开）","days":2.5,"deps":["G2-1","G4-5"],"owner":"A","status":"todo"},{"id":"G5-2","ms":"MS5","title":"browser-use 版本锁定 + 契约测试","detail":"精确 patch pin + `uv.lock` + 镜像 digest 记录；Adapter 契约测试；升级演练步骤写入 README","days":1.0,"deps":["G3-5","G5-1"],"owner":"A","status":"todo"},{"id":"G5-3","ms":"MS5","title":"种子缺陷基准 + 指标","detail":"demo SUT 8 个缺陷 + 回归集；一键评测生成 `eval_run` / `eval_metric`：检出率、误报率、证据完整率、成本、人工耗时；同条件重复执行结果一致","days":2.0,"deps":["G4-3","G4-4","G5-1"],"owner":"A","status":"todo"},{"id":"G5-4","ms":"MS5","title":"评测与设置页（最小版）","detail":"基准结果、最近评测、模型与版本信息只读展示","days":0.5,"deps":["G0-3","G5-3"],"owner":"B","status":"todo"},{"id":"G6-1","ms":"MS6","title":"试点接入（真实应用或 demo）","detail":"项目 / 应用 / 环境 / 账号密钥 / 2 条核心旅程；健康检查；白名单覆盖测试域名；真实信息未就绪则以 demo 试点并记录顺延","days":2.0,"deps":["G5-1","G5-3","G3-2"],"owner":"A","status":"todo"},{"id":"G6-2","ms":"MS6","title":"试点运行与缺陷修复","detail":"2 条旅程（J1 结算主路径、J2 支付失败重试）各完成 生成 → 回归 → 报告；连续 3 次一致；指标记账；P0 清零、P1 / P2 归档","days":1.5,"deps":["G6-1","G4-5","G4-6"],"owner":"A","status":"todo"},{"id":"G6-3","ms":"MS6","title":"打包与运维","detail":"一键安装 / 启动；备份恢复说明；已知限制清单；新机器按 README 30 分钟内 `doctor` + demo 跑通","days":1.0,"deps":["G5-1"],"owner":"A","status":"todo"},{"id":"G6-4","ms":"MS6","title":"文档同步与发布","detail":"PRD 关联、架构偏差、编排决策、README、变更记录同步；打 `v0.1.0` tag","days":0.5,"deps":["G6-2"],"owner":"B","status":"todo"},{"id":"G6-5","ms":"MS6","title":"复盘","detail":"指标 vs 门槛；遗留 P1 / P2 清单；Phase 1 排期确认","days":0.5,"deps":["G6-2"],"owner":"B","status":"todo"}],"gates":[{"ms":"MS0","id":"G0","title":"退出门禁 G0","items":["`make dev` 启动单控制进程（FastAPI + 内嵌 worker + 静态 SPA），浏览器可访问 7 页路由的 Web 壳","`make check` 通过：ruff + 后端测试收集 + `tsc --noEmit` + `vite build`","`traceproof doctor` 全绿；缺项给出可操作修复步骤","契约 v0 导出 JSON Schema，样例文件校验通过；Verdict 枚举恰为 5 态（无 flaky）","demo SUT 8 个缺陷开关可复现 AC-3：正常 `¥169.20` / 注入缺陷 `¥196.20`","S1–S4 spike 均有结论（通过，或记录降级路径与排期调整）"]},{"ms":"MS1","id":"G1","title":"退出门禁 G1","items":["`generate` 任务创建并确认后为 `waiting_human`；`regression` / `eval` 为 `pending_execution`；均不自动执行","显式 `start` 后任务经 `queued → running`，由假执行器推进到终态；`--start` 是唯一立即执行入口","杀进程重启：过期 `running` 阶段由新 attempt 恢复；`waiting_human` 不丢、不重复提交已完成阶段","相同 `Idempotency-Key` 重复 `POST /tasks` 只生成 1 个任务","取消任务保留已产出产物、事件与审计；`traceproof audit verify` 通过","10 个并发创建请求全部成功，无 `database is locked`"]},{"ms":"MS2","id":"G2","title":"退出门禁 G2","items":["V1 三场景通过：正常 `pass` / 注入缺陷 `fail` 且定位到证据 / 去掉抓包 `cannot_verify`","缺 expected 或缺必需证据时任何路径都得不到 `pass`","从报告定位失败断言并打开对应证据（截图 / Network / Console / trace）≤2 次点击","确认 / 否决 / 改判写审计（确认人、证据 hash、时间）；原 Verdict 不可改，改判追加新记录","证据包 `sha256` 可复算；`authorization` / `cookie` 等关键头不落盘"]},{"ms":"MS3","id":"G3","title":"退出门禁 G3","items":["V2：示例 PRD 2 条 AC → 候选 100% 可点回原句 → 确认 → 草稿 → 评审 → 编译 → dry-run → 入库 active v1","V3：空断言草稿可保存；评审 / 编译 / dry-run / 入库四道后端均返回 4xx 并给原因","V4：评审 / 编译 / dry-run 后修改保存，下游产物标 `stale`、任务回 `waiting_human`","黄金集：引用准确率 ≥95%、空断言拦截 100%、无依据 expected 泄漏 0","预算：单任务 $1 / 日 $10 触顶 → `blocked` 且不自动重试","编译产物写入 `cases-repo` 的单次提交（`spec.json` + Python 测试），可 diff / 回滚","首轮实测人工耗时与草稿采纳率已记账"]},{"ms":"MS4","id":"G4","title":"退出门禁 G4","items":["V5：同一用例被 2 个集合引用；改用例生成 v2 后两集当前视图自动生效；历史清单仍钉 v1","V6：按集运行生成运行清单；标记基线；再次运行给出新增 / 缺失 / 版本差异","V7：1 个回归任务按集运行后聚合多条 Run 的 Verdict / 报告 / 成本","集合求值单测覆盖并集 / 差集 / 嵌套 / 空集 / 确定性；改成员只改引用不升版本","引用反查显示“被 N 个集合引用”；删除 / 废弃前列出受影响集合","运行清单留存率 100%（每次运行均可查到其 `run_manifest` 与 `manifest_entry`）"]},{"ms":"MS5","id":"G5","title":"退出门禁 G5","items":["V8：非白名单域名访问失败；宿主目录与密钥不可见；非 root、只读根；任务结束后容器销毁","真实环境执行开关默认关闭，且仅在 V8 通过后可开（有测试断言默认值）","V9：种子缺陷检出率 ≥70%、误报率 ≤10%、证据完整率 100%，同条件重复执行结果一致","版本锁定：`browser-use` 精确 patch + `uv.lock` + 镜像 digest；Adapter 契约测试通过","证据分层保留（全量 30 天 / 摘要 180 天 / 哈希长期）与清理命令可用"]},{"ms":"MS6","id":"G6","title":"退出门禁 G6","items":["§2.3 Phase 0 DoD 全部满足","2 条核心旅程各完成一次 生成 → 回归 → 报告；同用例版本 + 同环境 + 同 commit 连续 3 次判定一致","新机器按 README 在 30 分钟内跑通 `doctor` 与 demo SUT","`v0.1.0` tag 已打；PRD 关联、架构偏差、编排决策、README 同步","遗留 P1 / P2 清单归档；Phase 1 排期确认"]}],"dod":["一条命令 `traceproof start`（开发态 `make dev`）起单控制进程：FastAPI + 内嵌 worker + 静态 SPA；浏览器访问 `http://127.0.0.1:8765`；`traceproof doctor` 全绿或给出可操作修复步骤。","在 1 个应用、2 条核心旅程（J1 结算主路径含优惠券叠加；J2 支付失败重试 / 回滚）上走通全链：PRD → 候选 → 确认 → 草稿 → 评审 → 编译 → dry-run → 入库 active v1 → 动态集自动纳入 → 按集回归 → 运行清单 → 证据包 → Verdict → 人工确认 → 报告 → 标记基线。","关键规则可自动验证：空断言四道阻断；编辑重置下游并回 `waiting_human`；运行清单钉版本；用例 v2 自动被所有引用集合生效；缺证 `cannot_verify`；`flaky` 只是标签；预算触顶 `blocked` 不重试。","种子缺陷基准（8 个注入缺陷）产出：检出率、误报率、证据完整率、单用例成本、人工耗时；V1–V9 全部通过。","沙箱验收（V8）通过：非 root、只读根、无宿主挂载、出网仅白名单、任务后销毁；真实环境执行开关默认关闭，仅 V8 后可开。","新机器按 README 30 分钟内 `doctor` + demo 跑通；`v0.1.0` tag 已打。","文档与实现一致（PRD 关联、架构偏差、编排决策、已知限制）；无 P0 缺陷，P1 / P2 有记录并列入 Phase 1 待办。"],"drills":[{"id":"V1","ms":"MS2","name":"手写用例三态","pass":"正常 pass；注入缺陷 fail 且定位到证据；去掉抓包 cannot_verify"},{"id":"V2","ms":"MS3","name":"PRD 生成全链","pass":"2 条 AC → 候选带原句引用 → 确认 → 草稿 → 评审 → 编译 → dry-run → 入库 active v1"},{"id":"V3","ms":"MS3","name":"空断言护栏","pass":"空断言草稿可保存；评审 / 编译 / dry-run / 入库四道均被阻断；补齐 expected 后通过"},{"id":"V4","ms":"MS3","name":"编辑重置","pass":"评审 / 编译 / dry-run 后修改保存：下游重置、旧产物 stale、任务回 waiting_human"},{"id":"V5","ms":"MS4","name":"集合复用","pass":"同一用例被 2 个集合引用；改用例生成 v2 后两集当前视图自动生效；历史清单仍钉 v1"},{"id":"V6","ms":"MS4","name":"清单与基线","pass":"按集运行生成清单；标记基线；再次运行给出新增 / 缺失 / 版本差异"},{"id":"V7","ms":"MS4","name":"一任务多 Run","pass":"1 个回归任务按集运行后聚合多条 Run 的 Verdict / 报告 / 成本（Phase 0 用回归验证）"},{"id":"V8","ms":"MS5","name":"沙箱","pass":"非白名单域名失败；宿主目录与密钥不可见；非 root、只读根；任务后容器销毁"},{"id":"V9","ms":"MS5","name":"种子缺陷基准","pass":"检出率 ≥70%、误报率 ≤10%、证据完整率 100%；重复执行结果一致"}],"metrics":[{"name":"核心旅程测试点覆盖率","target":"100%（2 条旅程）","source":"双向追踪表"},{"name":"入库断言有据率","target":"100%（L1 原文或人工确认）","source":"`assertion_def` 依据字段审计"},{"name":"证据完整率","target":"100%","source":"Evidence Pack `completeness` + 报告抽查"},{"name":"运行清单留存率","target":"100%","source":"运行数 vs `run_manifest` 数"},{"name":"场景类型覆盖数","target":"发布前 ≥7 类（12 类口径）","source":"场景候选池统计"},{"name":"黄金集引用准确率","target":"≥95%（MS3 校准，新增）","source":"黄金集回归"},{"name":"草稿采纳率","target":"≥60%","source":"草稿审计"},{"name":"dry-run 通过率","target":"≥90%","source":"dry-run 记录"},{"name":"种子缺陷检出率","target":"≥70%","source":"基准评测"},{"name":"误报率","target":"≤10%","source":"基准评测"},{"name":"单用例运行成本","target":"≤$0.2","source":"Run 成本记录（模型 + 浏览器 + 重试）"},{"name":"人工耗时","target":"≤10 分钟 / 用例","source":"确认与编辑时间戳（单列）"}],"risks":[{"id":"R1","title":"AI 拆解质量不稳（引用错、拆太碎 / 太粗）","level":"高 / 高","rk":"—","mitigation":"结构化输出 + 原句锚点硬校验；默认仅「正常」；黄金集回归；确认点只给选项","trigger":"MS3 第 1 周 10–20 条 AC 反馈不达标 → 缩小拆解粒度 / 加规则后处理 / 降级为“候选 + 人工补 expected”"},{"id":"R2","title":"自建薄 Runner 缺 pytest 没有的分片 / 超时 / 重试能力","level":"中 / 高","rk":"RK1","mitigation":"只做最小必要能力；S2 先行验证；分片可延后不阻塞主链","trigger":"S2 不通过 → 先单进程顺序执行，分片移到 MS4 并记录"},{"id":"R3","title":"browser-use 精确版本不可用或 API 变化","level":"中 / 高","rk":"RK2","mitigation":"MS0 D1 由 S1 核实；Adapter 隔离；探索失败可跳过","trigger":"不可用 → 锁当前稳定版并记录 ADR 偏差；探索降级为手动补步骤"},{"id":"R4","title":"证据体积 / 敏感信息失控","level":"中 / 高","rk":"RK3","mitigation":"响应体上限 256 KB、默认不录 video、关键头过滤、分层保留与清理命令","trigger":"超限 → 截断并标缺项，保留哈希与完整性字段；需要时判 `cannot_verify`"},{"id":"R5","title":"沙箱逃逸 / 提示注入导致数据泄露","level":"中 / 高","rk":"RK4","mitigation":"非 root、只读根、无宿主挂载、无长期密钥、白名单代理；V8 负向测试","trigger":"V8 不通过 → 关闭真实环境开关、只跑 demo，修复前不试点"},{"id":"R6","title":"模型成本 / 额度超支","level":"中 / 中","rk":"RK7","mitigation":"任务 / 日硬上限；相同 prompt 缓存；触顶 `blocked` 不重试","trigger":"调预算或换模型；不改流程"},{"id":"R7","title":"真实应用 / 环境 / 账号未就绪","level":"高 / 中","rk":"—","mitigation":"demo SUT 完成全部开发与验收；W5 前收集信息；真实接入放 MS6","trigger":"继续用 demo SUT 发 v0.1，真实接入顺延并记录"},{"id":"R8","title":"范围蔓延（提前做 P1 入口 / 网关拆分 / 队列组件）","level":"高 / 高","rk":"RK8","mitigation":"P0 冻结；新增必须等量换出；架构 §4.6 触发条件写死","trigger":"未走 §9.4 变更控制的需求一律入 Phase 1 池"},{"id":"R9","title":"单人中断 / 上下文丢失","level":"中 / 中","rk":"—","mitigation":"工作包独立可交付；工作面板看板 + 周志；每 2 周可演示","trigger":"以最近一次演示版本为起点续做"},{"id":"R10","title":"控制进程故障域 / SQLite 写竞争","level":"低 / 中","rk":"RK5 / RK6","mitigation":"状态全在 SQLite；WAL + 单写队列 + 短事务 + `busy_timeout`；杀进程恢复测试","trigger":"触发条件满足（§3.4）再评估独立 worker / PostgreSQL"},{"id":"R11","title":"本机 Docker 不可用","level":"中 / 中","rk":"A2","mitigation":"无 Docker 只允许 demo SUT 运行；镜像保持单一","trigger":"真实环境执行顺延；不绕过隔离"},{"id":"R12","title":"原型与工程实现漂移","level":"中 / 低","rk":"—","mitigation":"原型 v0.6 冻结为交互规范；工程以文档 + API 为准；文档同步进度门禁","trigger":"每个里程碑末对照差异清单修正文档"}],"spikes":[{"id":"S1","what":"单 Runner 镜像内安装 Python 3.12 + Playwright Python + Chromium + `browser-use` 精确版本","pass":"同一镜像跑通 1 条 Playwright 用例（含 trace / network）与 1 次 browser-use 有界探索","fallback":"版本冲突 → 先拆两镜像或锁可用 patch，记录 ADR 偏差"},{"id":"S2","what":"薄 Runner：按清单分片、单用例超时、结果 JSON + 证据目录","pass":"3 条用例 2 个进程执行，结果与证据完整","fallback":"回退单进程顺序执行，分片延后到 MS4（不阻塞 MS2）"},{"id":"S3","what":"`traceproof start` 单进程托管 Vite 构建产物 + 内嵌 worker","pass":"单进程启动、浏览器可访问、任务状态可推进","fallback":"静态托管 / worker 拆分排期，记录触发条件"},{"id":"S4","what":"SQLite WAL + 租约恢复","pass":"杀掉控制进程重启后任务恢复且不重复提交已完成阶段","fallback":"调整租约 / 幂等策略后再继续，不进入 MS1 收口"}],"decisions":[{"id":"P1","subject":"首个被测对象","value":"随仓库 demo SUT + 示例 PRD；真实应用 MS6 接入；未就绪则以 demo 发 v0.1"},{"id":"P2","subject":"Phase 0 生成入口","value":"只验收 PRD；口述文本可附带复用同一拆解管线，不设验收门槛"},{"id":"P3","subject":"编译产物格式","value":"Playwright Python（pytest + `traceproof_runner` 库），Runner 与后端同语言、同一 Runner 镜像"},{"id":"P4","subject":"断言范围","value":"UI 文本 / 状态 + Network / API JSON；DB / 日志 / 视觉进 Phase 1 / 2"},{"id":"P5","subject":"预算默认值","value":"单任务模型调用上限 $1、每日 $10（可配置，试点校准）"},{"id":"P6","subject":"原型是否继续改造","value":"原型 v0.6 冻结为交互规范；不继续扩建单文件原型"},{"id":"P7","subject":"真实环境执行门禁","value":"只有 V8 沙箱验收通过后才允许对非 demo 环境执行；之前开关默认关闭"},{"id":"P8","subject":"Phase 0 任务类型","value":"`generate` / `regression` / `eval`；`diagnose` / `reconcile` / 独立 `explore` 进 Phase 1"},{"id":"P9","subject":"排期与估算口径","value":"5 有效人日 / 周；缓冲 15%；MS0–MS2 ±15%、MS3 ±25%、MS4–MS6 ±15%；节假日不预扣，用缓冲抵消"},{"id":"P10","subject":"文档真相源","value":"本计划 v2.0 管范围 / 工期 / 门禁；架构 v0.3 管选型 / 不变量；冲突以较新版本的变更记录为准"}],"triggers":[{"from":"单控制进程 + 内嵌 worker","to":"独立 / 多 worker 进程","when":"队列积压持续 > 5 分钟，或 API 延迟影响交互"},{"from":"SQLite","to":"PostgreSQL","when":"多机共享或并发写冲突成为实际问题"},{"from":"本地证据目录","to":"S3 / MinIO","when":"证据 > 50 GB 或需跨机共享 / 远端备份"},{"from":"进程内 ModelGateway / Evidence 校验","to":"LiteLLM Proxy / 独立 Evidence 服务","when":"≥2 模型提供方按任务路由，或接入 ≥2 类只读数据源（P1）"},{"from":"Docker 单机 Runner","to":"gVisor / Kata / K8s","when":"真实环境要求强化隔离或多机并发 Runner"},{"from":"Playwright Python Runner","to":"增补 TS Runner Adapter","when":"外部要求消费 TS 用例（先跑 benchmark，不改控制面）"}],"est":[{"ms":"MS0","old":"7.0","new":"11.0","delta":"+4.0","why":"补 S1–S4 spike 2.5、Vite Web 壳 1.5；G0-0 工作面板 0.5（已交付）"},{"ms":"MS1","old":"8.0","new":"8.0","delta":"0","why":"—"},{"ms":"MS2","old":"10.5","new":"11.5","delta":"+1.0","why":"薄 Runner 超时 / 分片 / 证据采集加固"},{"ms":"MS3","old":"19.0","new":"20.5","delta":"+1.5","why":"ModelGateway 结构化输出与预算；拆解 / 工作台加厚"},{"ms":"MS4","old":"12.0","new":"14.0","delta":"+2.0","why":"Runner 完整版；用例库 / 集合 UI"},{"ms":"MS5","old":"6.0","new":"6.0","delta":"0","why":"—"},{"ms":"MS6","old":"5.0","new":"5.5","delta":"+0.5","why":"打包 / 新机安装演练"}],"hardlines":["证据完整率 100%","运行清单留存率 100%","入库断言有据率 100%","空断言四道阻断","种子缺陷检出率 ≥70%","误报率 ≤10%","V8 前只跑 demo"]}</script>
+<script>
+(function () {
+  'use strict';
+
+  var D = JSON.parse(document.getElementById('tp-data').textContent);
+  var STORE_KEY = 'traceproof.workbench.v2';
+  var THEME_KEY = 'traceproof.workbench.theme';
+  var STATUS = ['todo', 'doing', 'blocked', 'done'];
+  var STATUS_LABEL = { todo: '待办', doing: '进行中', blocked: '阻塞', done: '已完成' };
+  var MS_ORDER = ['MS0', 'MS1', 'MS2', 'MS3', 'MS4', 'MS5', 'MS6', 'BUF'];
+  var MS_BY_ID = {};
+  D.milestones.forEach(function (m) { MS_BY_ID[m.id] = m; });
+  var TASK_BY_ID = {};
+  D.tasks.forEach(function (t) { TASK_BY_ID[t.id] = t; });
+  var TOTAL_DAYS = D.tasks.reduce(function (s, t) { return s + t.days; }, 0);
+  var TOTAL_WEEKS = D.meta.weeks;
+  var CAP_DAYS = TOTAL_WEEKS * D.meta.capacityPerWeek;
+
+  // ---------- state ----------
+  function freshState() {
+    var tasks = {};
+    D.tasks.forEach(function (t) { tasks[t.id] = t.status; });
+    return { tasks: tasks, checks: {}, notes: {} };
+  }
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return freshState();
+      var o = JSON.parse(raw);
+      var s = freshState();
+      if (o && typeof o === 'object') {
+        if (o.tasks) Object.keys(s.tasks).forEach(function (id) { if (STATUS.indexOf(o.tasks[id]) >= 0) s.tasks[id] = o.tasks[id]; });
+        if (o.checks && typeof o.checks === 'object') s.checks = o.checks;
+        if (o.notes && typeof o.notes === 'object') s.notes = o.notes;
+      }
+      return s;
+    } catch (e) { return freshState(); }
+  }
+  var state = loadState();
+  var currentView = 'overview';
+  var boardMs = 'ALL';
+  var boardQuery = '';
+  var openTaskId = null;
+
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+  // ---------- utils ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function mdInline(s) {
+    return esc(s)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+  function msVar(id) { return id === 'BUF' ? 'var(--mbuf)' : 'var(--m' + id.slice(2) + ')'; }
+  function msChip(id, extra) {
+    return '<span class="chip ms" style="--mc:' + msVar(id) + '">' + esc(id) + (extra ? ' · ' + esc(extra) : '') + '</span>';
+  }
+  function parseYMD(s) { var p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function midnight(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function fmtDate(d) {
+    var m = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + dd;
+  }
+  function todayMid() { return midnight(new Date()); }
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.hidden = true; }, 2400);
+  }
+
+  // ---------- derived ----------
+  function factor(st) { return st === 'done' ? 1 : st === 'doing' ? 0.5 : 0; }
+  function weightedDays() {
+    return D.tasks.reduce(function (s, t) { return s + t.days * factor(state.tasks[t.id]); }, 0);
+  }
+  function doneDays() {
+    return D.tasks.reduce(function (s, t) { return s + (state.tasks[t.id] === 'done' ? t.days : 0); }, 0);
+  }
+  function msStats(msId) {
+    var list = D.tasks.filter(function (t) { return t.ms === msId; });
+    var total = list.reduce(function (s, t) { return s + t.days; }, 0);
+    var w = list.reduce(function (s, t) { return s + t.days * factor(state.tasks[t.id]); }, 0);
+    var done = list.filter(function (t) { return state.tasks[t.id] === 'done'; }).length;
+    return { tasks: list, total: total, weighted: w, done: done, allDone: list.length > 0 && done === list.length };
+  }
+  function gateFor(msId) {
+    for (var i = 0; i < D.gates.length; i++) if (D.gates[i].ms === msId) return D.gates[i];
+    return null;
+  }
+  function gateCheckedCount(g) {
+    var n = 0;
+    g.items.forEach(function (_, i) { if (state.checks['gate:' + g.id + ':' + i]) n++; });
+    return n;
+  }
+  function gatePassed(g) { return gateCheckedCount(g) === g.items.length; }
+  function gateTotals() {
+    var total = 0, checked = 0, passed = 0;
+    D.gates.forEach(function (g) {
+      total += g.items.length;
+      var c = gateCheckedCount(g);
+      checked += c;
+      if (c === g.items.length) passed++;
+    });
+    return { total: total, checked: checked, passed: passed, gates: D.gates.length };
+  }
+  function drillPassedCount() {
+    var n = 0;
+    D.drills.forEach(function (d) { if (state.checks['drill:' + d.id]) n++; });
+    return n;
+  }
+  function dodChecked() {
+    var n = 0;
+    D.dod.forEach(function (_, i) { if (state.checks['dod:' + i]) n++; });
+    return n;
+  }
+  function currentMs() {
+    for (var i = 0; i < 7; i++) {
+      var id = MS_ORDER[i], st = msStats(id);
+      if (!st.allDone) return { id: id, stats: st };
+    }
+    return null;
+  }
+  function workdaysBetween(a, b) {
+    var n = 0, d = new Date(a);
+    while (d < b) { var wd = d.getDay(); if (wd !== 0 && wd !== 6) n++; d.setDate(d.getDate() + 1); }
+    return n;
+  }
+  function calendarInfo() {
+    var t = todayMid(), start = parseYMD(D.meta.startDate), end = parseYMD(D.meta.endDate);
+    var diff = Math.round((t - start) / 86400000);
+    var curWeek = 0;
+    if (t >= start && t <= end) curWeek = Math.min(TOTAL_WEEKS, Math.floor(diff / 7) + 1);
+    var pos = -1;
+    if (t >= start && t <= end) pos = Math.max(0, Math.min(1, workdaysBetween(start, t) / CAP_DAYS));
+    return { today: t, start: start, end: end, diff: diff, curWeek: curWeek, pos: pos };
+  }
+
+  // ---------- render: kpis ----------
+  function renderKpis() {
+    var w = weightedDays(), pct = TOTAL_DAYS ? (w / TOTAL_DAYS * 100) : 0;
+    var doneCnt = D.tasks.filter(function (t) { return state.tasks[t.id] === 'done'; }).length;
+    var doingCnt = D.tasks.filter(function (t) { return state.tasks[t.id] === 'doing'; }).length;
+    var blockedCnt = D.tasks.filter(function (t) { return state.tasks[t.id] === 'blocked'; }).length;
+    var gt = gateTotals(), dp = drillPassedCount();
+    var cur = currentMs();
+    var focusVal = cur ? cur.id : '完成', focusSub;
+    if (cur) {
+      focusSub = MS_BY_ID[cur.id].name + ' · ' + MS_BY_ID[cur.id].weeks;
+      if (cur.stats.allDone) focusSub = '工作包已完成，待 ' + gateFor(cur.id).id + ' 门禁';
+    } else { focusSub = 'Phase 0 全部工作包已完成'; }
+    var html = '' +
+      '<div class="kpi"><div class="kl">总体进度（人日加权）</div><div class="kv accent">' + pct.toFixed(1) + '<small>%</small></div><div class="ks">加权 ' + w.toFixed(1) + ' / ' + TOTAL_DAYS + ' 人日</div></div>' +
+      '<div class="kpi"><div class="kl">工作包</div><div class="kv">' + doneCnt + '<small>/ ' + D.tasks.length + '</small></div><div class="ks">进行中 ' + doingCnt + ' · 阻塞 ' + blockedCnt + ' · 已完成人日 ' + doneDays().toFixed(1) + '</div></div>' +
+      '<div class="kpi"><div class="kl">当前焦点</div><div class="kv">' + esc(focusVal) + '</div><div class="ks" title="' + esc(focusSub) + '">' + esc(focusSub) + '</div></div>' +
+      '<div class="kpi"><div class="kl">门禁项</div><div class="kv">' + gt.checked + '<small>/ ' + gt.total + '</small></div><div class="ks">G 门禁通过 ' + gt.passed + ' / ' + gt.gates + '</div></div>' +
+      '<div class="kpi"><div class="kl">必演演练</div><div class="kv">' + dp + '<small>/ ' + D.drills.length + '</small></div><div class="ks">V1–V9 门禁演练</div></div>' +
+      '<div class="kpi"><div class="kl">缓冲</div><div class="kv">' + D.meta.bufferDays.toFixed(1) + '<small>人日</small></div><div class="ks">15% · 排 W16 后半–W18</div></div>';
+    document.getElementById('kpis').innerHTML = html;
+
+    var start = parseYMD(D.meta.startDate), end = parseYMD(D.meta.endDate);
+    document.getElementById('planWindow').textContent = 'W1 ' + D.meta.startDate + ' → W' + TOTAL_WEEKS + ' ' + D.meta.endDate;
+    document.getElementById('subLine').textContent = 'Phase 0 执行面板 · 执行计划 ' + D.meta.planVersion + ' × 架构 ' + D.meta.archVersion + ' · ' + TOTAL_DAYS.toFixed(1) + ' 人日 + ' + D.meta.bufferDays.toFixed(1) + ' 缓冲';
+    void start; void end;
+  }
+
+  // ---------- render: overview ----------
+  function renderOverview() {
+    var cur = currentMs();
+    var focus = document.getElementById('focusCard');
+    if (cur) {
+      var m = MS_BY_ID[cur.id], st = cur.stats, g = gateFor(cur.id);
+      var pct = st.total ? st.weighted / st.total * 100 : 0;
+      var gca = gateCheckedCount(g);
+      var next = st.tasks.filter(function (t) { return state.tasks[t.id] === 'doing'; })
+        .concat(st.tasks.filter(function (t) { return state.tasks[t.id] === 'todo'; }))
+        .slice(0, 4);
+      var nextHtml = next.length ? next.map(function (t) {
+        var s = state.tasks[t.id];
+        return '<button class="next-item" data-open-task="' + esc(t.id) + '">' +
+          '<span class="dot ' + s + '"></span><span class="nid mono">' + esc(t.id) + '</span>' +
+          '<span class="nt">' + mdInline(t.title) + '</span>' +
+          '<span class="nd">' + (s === 'doing' ? '进行中' : STATUS_LABEL[s]) + ' · ' + t.days + 'd</span></button>';
+      }).join('') : '';
+      if (st.allDone) {
+        nextHtml = '<div class="small muted" style="padding:8px 9px;border:1px dashed var(--line);border-radius:8px">工作包已完成，逐条勾选 ' + esc(g.id) + ' 门禁后进入下一里程碑。</div>';
+      } else if (!next.length) {
+        nextHtml = '<div class="small muted">该里程碑暂无待办工作包。</div>';
+      }
+      focus.style.setProperty('--mc', msVar(cur.id));
+      focus.innerHTML =
+        '<div class="focus-head">' + msChip(cur.id) + '<span class="small muted">' + esc(m.weeks) + ' · ' + m.days.toFixed(1) + ' 人日</span>' +
+          '<span class="chip ' + (gatePassed(g) ? 'ok' : 'plain') + '" style="margin-left:auto">' + esc(g.id) + ' ' + gca + '/' + g.items.length + '</span></div>' +
+        '<div class="focus-name">' + esc(m.name) + '</div>' +
+        '<p class="focus-goal">' + esc(m.goal) + '</p>' +
+        '<div class="focus-bar-row"><div class="bar"><i style="width:' + pct.toFixed(1) + '%;background:' + msVar(cur.id) + '"></i></div><b class="mono">' + pct.toFixed(1) + '%</b></div>' +
+        '<div class="focus-stats">' +
+          '<span>加权 <b>' + st.weighted.toFixed(1) + '</b> / ' + st.total.toFixed(1) + ' 人日</span>' +
+          '<span>工作包 <b>' + st.done + '</b> / ' + st.tasks.length + ' 完成</span>' +
+          '<span>门禁 <b>' + gca + '</b> / ' + g.items.length + '</span>' +
+        '</div>' +
+        '<div class="next-title">' + (st.allDone ? '下一步' : '接下来（本里程碑）') + '</div>' +
+        '<div class="next-list">' + nextHtml + '</div>';
+    } else {
+      focus.style.setProperty('--mc', 'var(--ok)');
+      focus.innerHTML = '<div class="focus-head"><span class="chip ok">Phase 0 完成</span></div>' +
+        '<div class="focus-name">全部工作包已完成</div>' +
+        '<p class="focus-goal">核对 DoD、G6 门禁与 V1–V9，打 v0.1.0 标签并归档遗留 P1 / P2。</p>';
+    }
+
+    // side card
+    var riskHigh = D.risks.filter(function (r) { return r.level.indexOf('高 / 高') === 0; }).length;
+    var gt = gateTotals();
+    document.getElementById('sideCard').innerHTML =
+      '<h3>验收硬线（不可降级）</h3>' +
+      '<div class="hardlines">' + D.hardlines.map(function (h) { return '<span>' + esc(h) + '</span>'; }).join('') + '</div>' +
+      '<div class="mini-stats">' +
+        '<div class="mini-stat"><div class="msl">DoD 勾选</div><div class="msv">' + dodChecked() + ' / ' + D.dod.length + '</div></div>' +
+        '<div class="mini-stat"><div class="msl">G 门禁通过</div><div class="msv">' + gt.passed + ' / ' + gt.gates + '</div></div>' +
+        '<div class="mini-stat"><div class="msl">高 / 高风险</div><div class="msv">' + riskHigh + ' 项</div></div>' +
+        '<div class="mini-stat"><div class="msl">技术 spike</div><div class="msv">' + D.spikes.length + ' 项 · ≤1 天/项</div></div>' +
+      '</div>';
+
+    // milestone progress
+    var rows = D.milestones.map(function (m) {
+      if (m.id === 'BUF') {
+        return '<div class="msrow" style="--mc:var(--mbuf);cursor:default">' +
+          '<div>' + msChip('BUF') + '</div>' +
+          '<div class="mr-name">' + esc(m.name) + '<em>' + esc(m.weeks) + '</em></div>' +
+          '<div class="bar"><i style="width:100%;background:var(--mbuf)"></i></div>' +
+          '<div class="mr-days">' + m.days.toFixed(1) + ' 人日</div>' +
+          '<div class="mr-gate"><span class="chip plain">缓冲</span></div></div>';
+      }
+      var st = msStats(m.id), g = gateFor(m.id);
+      var pct = st.total ? st.weighted / st.total * 100 : 0;
+      var gca = gateCheckedCount(g);
+      return '<div class="msrow" style="--mc:' + msVar(m.id) + '" data-goto-ms="' + m.id + '" title="打开 ' + m.id + ' WBS 看板">' +
+        '<div>' + msChip(m.id) + '</div>' +
+        '<div class="mr-name">' + esc(m.name) + '<em>' + esc(m.weeks) + '</em></div>' +
+        '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+        '<div class="mr-days">' + st.weighted.toFixed(1) + ' / ' + st.total.toFixed(1) + ' 人日</div>' +
+        '<div class="mr-gate"><span class="chip ' + (gca === g.items.length ? 'ok' : 'plain') + '" data-goto-gate="' + g.id + '">' + esc(g.id) + ' ' + gca + '/' + g.items.length + '</span></div></div>';
+    }).join('');
+    document.getElementById('msProgress').innerHTML = rows;
+  }
+
+  // ---------- render: gantt ----------
+  function renderGantt() {
+    var cal = calendarInfo();
+    var todayLine = cal.pos >= 0 ? '<span class="g-today" style="left:' + (cal.pos * 100).toFixed(3) + '%"></span>' : '';
+    var note;
+    if (cal.today < cal.start) {
+      note = '今天 ' + fmtDate(cal.today) + ' · 距 W1 开工 ' + (-cal.diff) + ' 天（' + D.meta.startDate + ' 起）';
+    } else if (cal.today > cal.end) {
+      note = '今天 ' + fmtDate(cal.today) + ' · 已过计划终点 ' + D.meta.endDate + '，进入变更控制';
+    } else {
+      note = '今天 ' + fmtDate(cal.today) + ' · W' + cal.curWeek;
+    }
+    document.getElementById('todayNote').textContent = note;
+
+    var head = '<div class="g-row g-headrow"><div></div><div class="g-head">';
+    D.weeks.forEach(function (w) {
+      head += '<div class="gw' + (w.w === cal.curWeek ? ' cur' : '') + '" title="' + w.date + ' · ' + esc(w.note.replace(/\*\*/g, '')) + '"><b>W' + w.w + '</b>' + w.date.slice(5) + '</div>';
+    });
+    head += '</div></div>';
+
+    // cumulative start offsets (days) in milestone order
+    var acc = 0, rows = '';
+    D.milestones.forEach(function (m) {
+      var left = acc / CAP_DAYS * 100;
+      var width = m.days / CAP_DAYS * 100;
+      acc += m.days;
+      var cols = '';
+      for (var i = 1; i <= TOTAL_WEEKS; i++) cols += '<i class="' + (i === cal.curWeek ? 'cur' : '') + '"></i>';
+      var barCls = 'g-bar' + (m.id === 'BUF' ? ' buf' : '');
+      var barTxt = width >= 4 ? m.days.toFixed(1) + 'd' : '';
+      rows += '<div class="g-row">' +
+        '<div class="g-label" style="--mc:' + msVar(m.id) + '" title="' + esc(m.name) + '">' +
+          '<span class="chip ms" style="--mc:' + msVar(m.id) + '">' + esc(m.id) + '</span><span>' + esc(m.theme) + '</span><em>' + m.days.toFixed(1) + 'd</em></div>' +
+        '<div class="g-track" style="--mc:' + msVar(m.id) + '">' +
+          '<div class="g-cols">' + cols + '</div>' +
+          '<div class="' + barCls + '" style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%" title="' + esc(m.id + ' ' + m.name + ' · ' + m.weeks + ' · ' + m.days.toFixed(1) + ' 人日') + '">' + barTxt + '</div>' +
+          todayLine +
+        '</div></div>';
+    });
+    document.getElementById('gantt').innerHTML = head + rows;
+
+    document.getElementById('ganttLegend').innerHTML = D.milestones.map(function (m) {
+      return '<span style="--mc:' + msVar(m.id) + '"><i></i>' + esc(m.id) + ' ' + esc(m.theme) + '（' + m.days.toFixed(1) + 'd）</span>';
+    }).join('') + '<span>周容量 ' + D.meta.capacityPerWeek + ' 人日 · W18 仅排 3 人日（约中旬收口）</span>';
+
+    // week plan table
+    var rowsHtml = D.weeks.map(function (w) {
+      var alloc = Object.keys(w.alloc).sort(function (a, b) { return MS_ORDER.indexOf(a) - MS_ORDER.indexOf(b); })
+        .map(function (k) { return '<span class="mono">' + esc(k) + '</span> ' + w.alloc[k].toFixed(1); }).join(' · ');
+      return '<tr class="' + (w.w === cal.curWeek ? 'cur-week' : '') + (Object.keys(w.alloc).length === 1 && w.alloc.BUF ? ' buf-row' : '') + '">' +
+        '<td class="nowrap"><b>W' + w.w + '</b></td><td class="nowrap mono">' + w.date + '</td>' +
+        '<td class="nowrap">' + alloc + '</td><td>' + mdInline(w.note) + '</td></tr>';
+    }).join('');
+    document.getElementById('weekTable').innerHTML = '<table class="tbl"><thead><tr><th>周</th><th>周一</th><th>人日分配</th><th>周末应可见（演示 / 门禁）</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+
+    // milestone overview table
+    var mrows = D.milestones.map(function (m) {
+      return '<tr><td class="nowrap">' + msChip(m.id) + '</td><td class="nowrap">' + esc(m.weeks) + '</td><td class="num">' + m.days.toFixed(1) + '</td>' +
+        '<td class="nowrap">' + esc(m.theme) + '</td><td>' + mdInline(m.deliver) + '</td><td>' + mdInline(m.gateBrief) + '</td><td class="nowrap">' + esc(m.drills) + '</td></tr>';
+    }).join('');
+    document.getElementById('msTable').innerHTML = '<table class="tbl"><thead><tr><th>里程碑</th><th>周次</th><th>人日</th><th>主题</th><th>核心交付</th><th>准出门禁（摘要）</th><th>演练</th></tr></thead><tbody>' + mrows + '</tbody></table>';
+  }
+
+  // ---------- render: board ----------
+  var COLS = [
+    { k: 'todo', name: '待办', hint: '按依赖开工' },
+    { k: 'doing', name: '进行中', hint: 'WIP = 1' },
+    { k: 'blocked', name: '阻塞', hint: '必须写备注' },
+    { k: 'done', name: '已完成', hint: '测试 + 演示' }
+  ];
+  function boardTasks() {
+    var q = boardQuery.trim().toLowerCase();
+    return D.tasks.filter(function (t) {
+      if (boardMs !== 'ALL' && t.ms !== boardMs) return false;
+      if (!q) return true;
+      return (t.id + ' ' + t.title + ' ' + t.detail + ' ' + t.ms).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function cardActions(t, st) {
+    if (st === 'todo') return '<button class="mini-btn" data-act="doing" data-id="' + t.id + '">开始</button>';
+    if (st === 'doing') return '<button class="mini-btn ok" data-act="done" data-id="' + t.id + '">完成</button><button class="mini-btn bad" data-act="blocked" data-id="' + t.id + '">阻塞</button>';
+    if (st === 'blocked') return '<button class="mini-btn" data-act="doing" data-id="' + t.id + '">恢复</button><button class="mini-btn ok" data-act="done" data-id="' + t.id + '">完成</button>';
+    return '<button class="mini-btn" data-act="todo" data-id="' + t.id + '">重开</button>';
+  }
+  function renderBoard() {
+    var list = boardTasks();
+    var counts = { todo: 0, doing: 0, blocked: 0, done: 0 };
+    var days = { todo: 0, doing: 0, blocked: 0, done: 0 };
+    list.forEach(function (t) { var s = state.tasks[t.id]; counts[s]++; days[s] += t.days; });
+    var info = '显示 ' + list.length + ' / ' + D.tasks.length + ' 张';
+    if (boardMs !== 'ALL') info += ' · 筛选 ' + boardMs;
+    if (boardQuery.trim()) info += ' · 搜索“' + boardQuery.trim() + '”';
+    document.getElementById('boardInfo').textContent = info;
+
+    var html = COLS.map(function (c) {
+      var cards = list.filter(function (t) { return state.tasks[t.id] === c.k; }).map(function (t) {
+        var st = state.tasks[t.id];
+        var note = (state.notes[t.id] || '').trim();
+        var tags = '';
+        if (t.deps.length) tags += '<span class="tc-tag" title="依赖：' + esc(t.deps.join('、')) + '">依赖 ' + t.deps.length + '</span>';
+        if (note) tags += '<span class="tc-tag note" title="' + esc(note) + '">备注</span>';
+        if (st === 'blocked' && !note) tags += '<span class="tc-tag note">待写备注</span>';
+        return '<article class="task-card" draggable="true" data-id="' + t.id + '" data-open-task="' + t.id + '" style="--mc:' + msVar(t.ms) + '">' +
+          '<div class="tc-top"><span class="tc-id mono">' + t.id + '</span><span class="tc-ms">' + t.ms + '</span>' + (t.owner === 'A' ? '<span class="tc-tag" title="负责：A 平台 / 执行">A</span>' : '<span class="tc-tag" title="负责：B 生成 / 前端">B</span>') + '<span class="tc-days">' + t.days + 'd</span></div>' +
+          '<div class="tc-title">' + mdInline(t.title) + '</div>' +
+          '<div class="tc-foot">' + tags + '<span class="tc-acts">' + cardActions(t, st) + '</span></div>' +
+          '</article>';
+      }).join('');
+      return '<div class="kcol" data-status="' + c.k + '">' +
+        '<div class="kcol-h"><span class="kdot"></span><span class="kname">' + c.name + '</span><span class="kcnt">' + counts[c.k] + ' 张 · ' + days[c.k].toFixed(1) + 'd</span></div>' +
+        '<div class="kbody">' + (cards || '<div class="kempty">' + c.hint + '</div>') + '</div></div>';
+    }).join('');
+    document.getElementById('kanban').innerHTML = html;
+  }
+
+  function initBoardControls() {
+    var sel = document.getElementById('boardMs');
+    sel.innerHTML = '<option value="ALL">全部里程碑</option>' + MS_ORDER.slice(0, 7).map(function (id) {
+      return '<option value="' + id + '">' + id + ' ' + esc(MS_BY_ID[id].name) + '</option>';
+    }).join('');
+    sel.value = boardMs;
+    sel.addEventListener('change', function () { boardMs = sel.value; renderBoard(); });
+    var q = document.getElementById('boardSearch');
+    q.addEventListener('input', function () { boardQuery = q.value; renderBoard(); });
+  }
+
+  // ---------- render: gates ----------
+  function renderGates() {
+    // DoD
+    var dc = dodChecked();
+    document.getElementById('dodCard').innerHTML =
+      '<div class="card-head"><h3>Phase 0 完成定义（DoD）</h3><span class="chip ' + (dc === D.dod.length ? 'ok' : 'plain') + '">' + dc + ' / ' + D.dod.length + '</span></div>' +
+      D.dod.map(function (x, i) {
+        var on = !!state.checks['dod:' + i];
+        return '<label class="chk' + (on ? ' checked' : '') + '"><input type="checkbox" data-kind="dod" data-i="' + i + '"' + (on ? ' checked' : '') + '><span>' + mdInline(x) + '</span></label>';
+      }).join('');
+
+    // gates
+    document.getElementById('gatesGrid').innerHTML = D.gates.map(function (g) {
+      var c = gateCheckedCount(g), ok = c === g.items.length, pct = c / g.items.length * 100;
+      return '<div class="gate-card' + (ok ? ' pass' : '') + '">' +
+        '<div class="gate-head"><span class="gid">' + g.id + '</span>' + msChip(g.ms) + '<span class="gtitle">' + esc(g.title) + '</span>' +
+          '<span class="gcnt">' + c + ' / ' + g.items.length + '</span></div>' +
+        '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+        g.items.map(function (x, i) {
+          var on = !!state.checks['gate:' + g.id + ':' + i];
+          return '<label class="chk' + (on ? ' checked' : '') + '"><input type="checkbox" data-kind="gate" data-gate="' + g.id + '" data-i="' + i + '"' + (on ? ' checked' : '') + '><span>' + mdInline(x) + '</span></label>';
+        }).join('') + '</div>';
+    }).join('');
+
+    // drills
+    var dp = drillPassedCount();
+    document.getElementById('drillsCard').innerHTML =
+      '<div class="card-head"><h3>必演演练 V1–V9（不只看单测）</h3><span class="chip ' + (dp === D.drills.length ? 'ok' : 'plain') + '">' + dp + ' / ' + D.drills.length + '</span></div>' +
+      '<div class="drill-list">' + D.drills.map(function (d) {
+        var on = !!state.checks['drill:' + d.id];
+        return '<div class="drill-row' + (on ? ' checked' : '') + '">' +
+          '<label><input type="checkbox" data-kind="drill" data-id="' + d.id + '"' + (on ? ' checked' : '') + '><span class="mono"><b>' + d.id + '</b></span></label>' +
+          '<div>' + msChip(d.ms) + '</div>' +
+          '<div><span class="dname">' + esc(d.name) + '</span> <span class="dpass">— ' + esc(d.pass) + '</span></div></div>';
+      }).join('') + '</div>';
+
+    // metrics
+    document.getElementById('metricsCard').innerHTML =
+      '<div class="card-head"><h3>Phase 0 收口指标</h3><span class="small muted">门槛沿用 PRD §8；MS3 / MS5 实测校准</span></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>指标</th><th>门槛</th><th>取数</th></tr></thead><tbody>' +
+      D.metrics.map(function (m) {
+        return '<tr><td>' + mdInline(m.name) + '</td><td class="nowrap"><b>' + mdInline(m.target) + '</b></td><td class="muted">' + mdInline(m.source) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  // ---------- render: risks ----------
+  function lvlClass(level) {
+    if (level.indexOf('高 / 高') === 0) return 'hh';
+    if (level.indexOf('高') === 0) return 'h';
+    return 'm';
+  }
+  function renderRisks() {
+    document.getElementById('decisionCard').innerHTML =
+      '<div class="card-head"><h3>默认决策（未确认则按此执行）</h3><span class="small muted">P1–P10 · 执行计划 §9.3</span></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>编号</th><th>决策项</th><th>默认</th></tr></thead><tbody>' +
+      D.decisions.map(function (d) {
+        return '<tr><td class="nowrap mono"><b>' + d.id + '</b></td><td class="nowrap">' + esc(d.subject) + '</td><td>' + mdInline(d.value) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    document.getElementById('riskCard').innerHTML =
+      '<div class="card-head"><h3>风险登记（R1–R12）</h3><span class="small muted">含架构 RK1–RK8 · 触发后的动作写明</span></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>编号</th><th>风险</th><th>可能性 / 影响</th><th>应对</th><th>触发后的动作</th><th>架构</th></tr></thead><tbody>' +
+      D.risks.map(function (r) {
+        return '<tr><td class="nowrap mono"><b>' + r.id + '</b></td><td>' + esc(r.title) + '</td>' +
+          '<td class="nowrap"><span class="risk-lvl ' + lvlClass(r.level) + '">' + esc(r.level) + '</span></td>' +
+          '<td>' + mdInline(r.mitigation) + '</td><td>' + mdInline(r.trigger) + '</td><td class="nowrap muted small">' + esc(r.rk) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    document.getElementById('spikeCard').innerHTML =
+      '<h3>技术 spike S1–S4（MS0，逐项 ≤1 天）</h3>' +
+      D.spikes.map(function (s) {
+        return '<div class="spike"><div class="sp-h"><span class="sp-id">' + s.id + '</span><span>' + esc(s.what) + '</span></div>' +
+          '<div class="sp-l"><b>通过：</b>' + mdInline(s.pass) + '</div>' +
+          '<div class="sp-l"><b>不通过：</b>' + mdInline(s.fallback) + '</div></div>';
+      }).join('');
+
+    document.getElementById('triggerCard').innerHTML =
+      '<h3>演进触发条件（不提前做）</h3>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>当前形态</th><th>升级形态</th><th>触发条件</th></tr></thead><tbody>' +
+      D.triggers.map(function (t) {
+        return '<tr><td>' + esc(t.from) + '</td><td>' + esc(t.to) + '</td><td>' + esc(t.when) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<div class="small muted" style="margin-top:8px">每个里程碑末复核一次（架构 §8.3 A5）；未触发不改选型。</div>';
+
+    document.getElementById('estCard').innerHTML =
+      '<div class="card-head"><h3>估算修订（v1.1 → v2.0）</h3><span class="small muted">总计 67.5 → 76.5 人日；含 15% 缓冲 88.0 人日 ≈ 17.6 周</span></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>里程碑</th><th class="num">v1.1</th><th class="num">v2.0</th><th class="num">变化</th><th>修订原因</th></tr></thead><tbody>' +
+      D.est.map(function (e) {
+        return '<tr><td class="nowrap"><b>' + e.ms + '</b></td><td class="num">' + e.old + '</td><td class="num"><b>' + e.new + '</b></td><td class="num">' + e.delta + '</td><td>' + mdInline(e.why) + '</td></tr>';
+      }).join('') +
+      '<tr><td><b>合计</b></td><td class="num">67.5</td><td class="num"><b>76.5</b></td><td class="num">+9.0</td><td>施工 15.3 周 @5 人日 / 周</td></tr>' +
+      '<tr><td><b>含 15% 缓冲</b></td><td class="num">约 78</td><td class="num"><b>88.0</b></td><td class="num">+10.0</td><td>≈ 17.6 周 → 约 17–18 周</td></tr>' +
+      '</tbody></table></div>';
+  }
+
+  // ---------- modal ----------
+  function statusButtons(id) {
+    var cur = state.tasks[id];
+    return STATUS.map(function (s) {
+      return '<button class="seg-btn' + (s === cur ? ' on' : '') + '" data-set-status="' + s + '" data-id="' + id + '">' + STATUS_LABEL[s] + '</button>';
+    }).join('');
+  }
+  function openTask(id) {
+    var t = TASK_BY_ID[id];
+    if (!t) return;
+    openTaskId = id;
+    var st = state.tasks[id];
+    document.getElementById('tmMs').textContent = t.ms;
+    document.getElementById('tmMs').style.setProperty('--mc', msVar(t.ms));
+    document.getElementById('tmId').textContent = t.id;
+    document.getElementById('tmOwner').textContent = t.owner === 'A' ? '负责 A · 平台 / 执行' : '负责 B · 生成 / 前端';
+    document.getElementById('tmTitle').innerHTML = mdInline(t.title);
+    document.getElementById('tmMeta').innerHTML =
+      '<span class="chip ' + (st === 'done' ? 'ok' : st === 'blocked' ? 'bad' : st === 'doing' ? 'plain' : 'plain') + '">' + STATUS_LABEL[st] + '</span>' +
+      '<span class="chip plain">估算 ' + t.days + ' 人日</span>' +
+      '<span class="chip plain">' + esc(MS_BY_ID[t.ms].name) + '</span>';
+    document.getElementById('tmDetail').innerHTML = mdInline(t.detail);
+    document.getElementById('tmDeps').innerHTML = t.deps.length
+      ? t.deps.map(function (d) { return '<span class="dep mono" data-open-task="' + d + '">' + d + '</span>'; }).join('')
+      : '<span class="muted small">无前置依赖</span>';
+    document.getElementById('tmNote').value = state.notes[id] || '';
+    document.getElementById('tmStatusBtns').innerHTML = statusButtons(id);
+    document.getElementById('taskModal').hidden = false;
+  }
+  function closeModal() {
+    document.getElementById('taskModal').hidden = true;
+    openTaskId = null;
+  }
+
+  // ---------- state mutations ----------
+  function setStatus(id, st) {
+    if (!TASK_BY_ID[id] || STATUS.indexOf(st) < 0) return;
+    state.tasks[id] = st;
+    save(); renderAll();
+    if (openTaskId === id) openTask(id);
+  }
+  function toggleCheck(key, on) {
+    if (on) state.checks[key] = true; else delete state.checks[key];
+    save(); renderAll();
+  }
+
+  // ---------- views ----------
+  function showView(name) {
+    currentView = name;
+    Array.prototype.forEach.call(document.querySelectorAll('.view'), function (v) { v.hidden = v.id !== 'view-' + name; });
+    Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
+      var on = b.getAttribute('data-view') === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  function renderAll() {
+    renderKpis();
+    renderOverview();
+    renderGantt();
+    renderBoard();
+    renderGates();
+  }
+
+  // ---------- events ----------
+  document.getElementById('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-view]');
+    if (b) showView(b.getAttribute('data-view'));
+  });
+
+  document.addEventListener('click', function (e) {
+    // close modal
+    if (e.target.closest('[data-close]')) { closeModal(); return; }
+    // quick status buttons on cards & modal
+    var sb = e.target.closest('[data-set-status]');
+    if (sb) { e.stopPropagation(); setStatus(sb.getAttribute('data-id'), sb.getAttribute('data-set-status')); return; }
+    var mb = e.target.closest('button[data-act]');
+    if (mb) { e.stopPropagation(); var id = mb.getAttribute('data-id'); setStatus(id, mb.getAttribute('data-act')); return; }
+    // task openers (card, next item, dep chip)
+    var ot = e.target.closest('[data-open-task]');
+    if (ot) { e.stopPropagation(); openTask(ot.getAttribute('data-open-task')); return; }
+    // overview gate chip -> gates view; ms row -> board filter
+    var gg = e.target.closest('[data-goto-gate]');
+    if (gg) { e.stopPropagation(); showView('gates'); return; }
+    var gm = e.target.closest('[data-goto-ms]');
+    if (gm) { boardMs = gm.getAttribute('data-goto-ms'); document.getElementById('boardMs').value = boardMs; renderBoard(); showView('board'); return; }
+  });
+
+  // gates checkboxes
+  document.getElementById('view-gates').addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || el.type !== 'checkbox') return;
+    var kind = el.getAttribute('data-kind');
+    if (kind === 'dod') toggleCheck('dod:' + el.getAttribute('data-i'), el.checked);
+    else if (kind === 'gate') toggleCheck('gate:' + el.getAttribute('data-gate') + ':' + el.getAttribute('data-i'), el.checked);
+    else if (kind === 'drill') toggleCheck('drill:' + el.getAttribute('data-id'), el.checked);
+  });
+
+  // board drag & drop
+  var dragId = null;
+  var kanban = document.getElementById('kanban');
+  kanban.addEventListener('dragstart', function (e) {
+    var card = e.target.closest('.task-card');
+    if (!card) return;
+    dragId = card.getAttribute('data-id');
+    card.classList.add('dragging');
+    try { e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+  });
+  kanban.addEventListener('dragend', function (e) {
+    var card = e.target.closest('.task-card');
+    if (card) card.classList.remove('dragging');
+    Array.prototype.forEach.call(document.querySelectorAll('.kcol.drag-over'), function (c) { c.classList.remove('drag-over'); });
+    dragId = null;
+  });
+  kanban.addEventListener('dragover', function (e) {
+    var col = e.target.closest('.kcol');
+    if (!col) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+    if (!col.classList.contains('drag-over')) {
+      Array.prototype.forEach.call(document.querySelectorAll('.kcol.drag-over'), function (c) { c.classList.remove('drag-over'); });
+      col.classList.add('drag-over');
+    }
+  });
+  kanban.addEventListener('drop', function (e) {
+    var col = e.target.closest('.kcol');
+    if (!col) return;
+    e.preventDefault();
+    var id = dragId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+    if (id) setStatus(id, col.getAttribute('data-status'));
+  });
+
+  // modal note
+  document.getElementById('tmNote').addEventListener('input', function (e) {
+    if (!openTaskId) return;
+    var v = e.target.value;
+    if (v.trim()) state.notes[openTaskId] = v; else delete state.notes[openTaskId];
+    save();
+  });
+
+  // confirm shortcuts
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && openTaskId) closeModal();
+  });
+
+  // theme
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    var btn = document.getElementById('btnTheme');
+    btn.textContent = t === 'dark' ? '浅色' : '暗色';
+    btn.setAttribute('aria-pressed', t === 'dark' ? 'true' : 'false');
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  }
+  document.getElementById('btnTheme').addEventListener('click', function () {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+
+  // export / import / reset
+  function exportState() {
+    var payload = {
+      app: 'traceproof-workbench', version: 2, plan: D.meta.planVersion,
+      exportedAt: new Date().toISOString(), state: state
+    };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var d = new Date();
+    var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    a.href = url; a.download = 'workbench-' + stamp + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast('已导出快照 workbench-' + stamp + '.json');
+  }
+  document.getElementById('btnExport').addEventListener('click', exportState);
+
+  function importStateObject(obj) {
+    if (!obj || !obj.state || !obj.state.tasks) throw new Error('bad format');
+    var s = freshState(), src = obj.state;
+    Object.keys(s.tasks).forEach(function (id) { if (STATUS.indexOf(src.tasks[id]) >= 0) s.tasks[id] = src.tasks[id]; });
+    if (src.checks && typeof src.checks === 'object') s.checks = src.checks;
+    if (src.notes && typeof src.notes === 'object') s.notes = src.notes;
+    state = s; save(); renderAll();
+    if (openTaskId && TASK_BY_ID[openTaskId]) openTask(openTaskId);
+  }
+  document.getElementById('btnImport').addEventListener('click', function () {
+    document.getElementById('fileImport').click();
+  });
+  document.getElementById('fileImport').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        importStateObject(JSON.parse(String(r.result)));
+        toast('已导入快照：' + f.name);
+      } catch (err) {
+        toast('导入失败：不是有效的工作台快照');
+      }
+      e.target.value = '';
+    };
+    r.readAsText(f);
+  });
+  document.getElementById('btnReset').addEventListener('click', function () {
+    if (!window.confirm('重置会清空所有状态、门禁勾选与备注，回到初始（仅 G0-0 已完成）。\n建议先「导出」当前快照。确定继续？')) return;
+    state = freshState();
+    save(); closeModal(); renderAll();
+    toast('已重置为初始状态');
+  });
+
+  // ---------- boot ----------
+  var savedTheme = 'light';
+  try {
+    savedTheme = localStorage.getItem(THEME_KEY) || 'light';
+  } catch (e) {}
+  applyTheme(savedTheme);
+  initBoardControls();
+  renderRisks();
+  renderAll();
+  showView('overview');
+
+  // expose a tiny read-only-ish debug hook for automated verification (no UI impact)
+  window.__tpWorkbench = {
+    data: D,
+    getState: function () { return JSON.parse(JSON.stringify(state)); },
+    setStatus: setStatus,
+    showView: showView,
+    openTask: openTask,
+    reset: function () { state = freshState(); save(); renderAll(); }
+  };
+})();
+</script>
+</body>
+</html>

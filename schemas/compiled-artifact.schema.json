@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/compiled-artifact.schema.json",
+  "$defs": {
+    "ArtifactStatus": {
+      "description": "编译产物状态：生成 → 提交 Git → 被编辑重置为 stale。",
+      "enum": [
+        "generated",
+        "committed",
+        "stale"
+      ],
+      "title": "ArtifactStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "一次编译的结果（I7：只由编译服务写入 Git；用例编辑后旧产物标 stale）。",
+  "properties": {
+    "id": {
+      "description": "如 ART-261226-001",
+      "pattern": "^ART-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "case_id": {
+      "description": "如 TC-0142 / TC-SETTLE-01",
+      "pattern": "^TC-[A-Z0-9][A-Z0-9-]{2,}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "case_version": {
+      "description": "用例版本（v1 起，只增不改）",
+      "maximum": 9999,
+      "minimum": 1,
+      "title": "Case Version",
+      "type": "integer"
+    },
+    "spec_hash": {
+      "description": "编译时 CaseSpec 的 canonical sha256",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Spec Hash",
+      "type": "string"
+    },
+    "spec_path": {
+      "description": "如 cases/TC-0142/v2/spec.json",
+      "pattern": "^cases/TC-[A-Za-z0-9-]+/v\\d+/spec\\.json$",
+      "title": "Spec Path",
+      "type": "string"
+    },
+    "test_path": {
+      "description": "如 cases/TC-0142/v2/test_settlement_coupon.py",
+      "pattern": "^cases/TC-[A-Za-z0-9-]+/v\\d+/test_[a-z0-9_]+\\.py$",
+      "title": "Test Path",
+      "type": "string"
+    },
+    "test_sha256": {
+      "description": "生成的 Python 测试文件 sha256",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Test Sha256",
+      "type": "string"
+    },
+    "runner_contract": {
+      "default": "traceproof_runner.v0",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Runner Contract",
+      "type": "string"
+    },
+    "compiler_version": {
+      "default": "compiler.v0",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Compiler Version",
+      "type": "string"
+    },
+    "language": {
+      "const": "python",
+      "default": "python",
+      "title": "Language",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ArtifactStatus",
+      "default": "generated"
+    },
+    "git_commit": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{7,40}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "用例仓库提交 SHA（committed 时必填）",
+      "title": "Git Commit"
+    },
+    "compiled_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Compiled At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "case_version",
+    "spec_hash",
+    "spec_path",
+    "test_path",
+    "test_sha256",
+    "compiled_at"
+  ],
+  "title": "CompiledArtifact",
+  "type": "object"
+}

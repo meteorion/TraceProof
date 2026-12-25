@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/task.schema.json",
+  "$defs": {
+    "Entry": {
+      "description": "任务入口。",
+      "enum": [
+        "prd",
+        "dictation",
+        "pr_issue",
+        "ci_failure",
+        "case_doc",
+        "explore",
+        "test_set",
+        "eval"
+      ],
+      "title": "Entry",
+      "type": "string"
+    },
+    "ErrorInfo": {
+      "additionalProperties": false,
+      "description": "任务 / 阶段错误摘要。",
+      "properties": {
+        "code": {
+          "description": "如 budget_exceeded / env_unavailable",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorInfo",
+      "type": "object"
+    },
+    "TaskBudget": {
+      "additionalProperties": false,
+      "description": "任务级模型费用硬上限（触顶 blocked / budget_exceeded，不自动重试，I10）。",
+      "properties": {
+        "limit_usd": {
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Limit Usd",
+          "type": "number"
+        },
+        "spent_usd": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Spent Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "limit_usd"
+      ],
+      "title": "TaskBudget",
+      "type": "object"
+    },
+    "TaskStatus": {
+      "description": "Task 9 态（编排方案 §3.1）。",
+      "enum": [
+        "draft",
+        "pending_execution",
+        "waiting_human",
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "archived"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    },
+    "TaskType": {
+      "description": "任务类型（六类；Phase 0 仅启用 generate / regression / eval）。",
+      "enum": [
+        "generate",
+        "diagnose",
+        "reconcile",
+        "explore",
+        "regression",
+        "eval"
+      ],
+      "title": "TaskType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "一次业务意图（创建即 draft，不自动执行；显式 start 才进入 queued）。",
+  "properties": {
+    "id": {
+      "description": "如 TASK-261226-001",
+      "pattern": "^TASK-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "type": {
+      "$ref": "#/$defs/TaskType"
+    },
+    "entry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Entry"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "goal": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+    },
+    "project_id": {
+      "description": "如 demo",
+      "pattern": "^[a-z][a-z0-9_-]{1,39}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "app_id": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "App Id"
+    },
+    "env": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Env",
+      "type": "string"
+    },
+    "journey": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Journey"
+    },
+    "priority": {
+      "default": "P1",
+      "description": "优先级 P0–P3",
+      "pattern": "^P[0-3]$",
+      "title": "Priority",
+      "type": "string"
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source"
+    },
+    "status": {
+      "$ref": "#/$defs/TaskStatus",
+      "default": "draft"
+    },
+    "current_stage": {
+      "anyOf": [
+        {
+          "description": "阶段 key，如 review / dry_run",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Stage"
+    },
+    "auto_start": {
+      "default": false,
+      "title": "Auto Start",
+      "type": "boolean"
+    },
+    "budget": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TaskBudget"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "created_by": {
+      "default": "local",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ended At"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "goal",
+    "project_id",
+    "env",
+    "created_at"
+  ],
+  "title": "Task",
+  "type": "object"
+}

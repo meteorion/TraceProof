@@ -1,0 +1,27 @@
+{
+  "id": "MAN-261226-001",
+  "mode": "set",
+  "set_id": "core",
+  "env": "demo",
+  "commit": "4f2a9c1d7e8b3a6f5d0c9b8a7e6f5d4c3b2a1f09",
+  "entries": [
+    {
+      "case_id": "TC-0142",
+      "case_version": 2,
+      "priority": "P0"
+    },
+    {
+      "case_id": "TC-0144",
+      "case_version": 3,
+      "priority": "P1"
+    },
+    {
+      "case_id": "TC-0145",
+      "case_version": 1,
+      "priority": "P2"
+    }
+  ],
+  "hash": "0542ea0b1f83408462119a24f9b01fe1dec634e18cf61e0a8bef92f32a69141a",
+  "created_at": "2026-12-26T09:10:00Z",
+  "created_by": "local"
+}

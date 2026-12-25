@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/audit-record.schema.json",
+  "additionalProperties": false,
+  "description": "人工动作审计记录（确认 / 否决 / 改判 / 改集合 / 改断言），只追加不覆盖。",
+  "properties": {
+    "id": {
+      "description": "如 AUD-261226-001",
+      "pattern": "^AUD-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "actor": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Actor",
+      "type": "string"
+    },
+    "action": {
+      "description": "如 task.create / human.resolve / spec.edit",
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Action",
+      "type": "string"
+    },
+    "resource": {
+      "description": "如 task:TASK-261226-001",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Resource",
+      "type": "string"
+    },
+    "before": {
+      "default": null,
+      "title": "Before"
+    },
+    "after": {
+      "default": null,
+      "title": "After"
+    },
+    "evidence_hash": {
+      "anyOf": [
+        {
+          "description": "小写十六进制 sha256（64 位）",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence Hash"
+    },
+    "timestamp": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "prev_hash": {
+      "anyOf": [
+        {
+          "description": "小写十六进制 sha256（64 位）",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "前一条审计 hash；首条为 null",
+      "title": "Prev Hash"
+    },
+    "hash": {
+      "description": "小写十六进制 sha256（64 位）",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "actor",
+    "action",
+    "resource",
+    "timestamp",
+    "hash"
+  ],
+  "title": "AuditRecord",
+  "type": "object"
+}

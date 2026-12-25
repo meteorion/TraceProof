@@ -1,0 +1,211 @@
+/* TraceProof 设计令牌：沿用 docs/prototype/index.html 的 CSS 变量（浅色 + 暗色）。 */
+
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --panel-2: #fafbfc;
+  --ink: #101828;
+  --ink-2: #344054;
+  --muted: #667085;
+  --faint: #98a2b3;
+  --line: #e7e9ee;
+  --line-2: #d0d5dd;
+  --brand: #4f46e5;
+  --brand-ink: #3730a3;
+  --brand-soft: #eef0ff;
+  --brand-line: #c7cbff;
+  --brand-solid: #4f46e5;
+  --brand-solid-h: #3730a3;
+  --pass: #0b7a55;
+  --pass-bg: #e6f5ef;
+  --pass-line: #b7e4d2;
+  --fail: #b42318;
+  --fail-bg: #fdecea;
+  --fail-line: #f5c2bc;
+  --cv: #a15c07;
+  --cv-bg: #fef3e2;
+  --cv-line: #f3d6a6;
+  --blocked: #475467;
+  --blocked-bg: #eef1f5;
+  --blocked-line: #d5dae2;
+  --flaky: #5b34c9;
+  --flaky-bg: #f1ecfe;
+  --flaky-line: #d6c8fb;
+  --info: #175cd3;
+  --info-bg: #eaf2fe;
+  --info-line: #c7dbfb;
+  --track: #edf0f4;
+  --hover: #f1f3f6;
+  --sel: #f5f6ff;
+  --dot-pass: #2fa37c;
+  --dot-fail: #e06054;
+  --dot-cv: #e3a44b;
+  --dot-blocked: #aab3c0;
+  --arrow: #cbd2db;
+  --avatar: #e4e7ec;
+  --scroll: #d5d9e0;
+  --switch-off: #cdd3dc;
+  --topbar-bg: rgba(255, 255, 255, 0.92);
+  --code-del-bg: #fef1ef;
+  --code-del: #8f1d14;
+  --code-add-bg: #ebf8f1;
+  --code-add: #085e42;
+  --note-bg: #101828;
+  --note-ink: #e7eaf0;
+  --mask: rgba(16, 24, 40, 0.46);
+  --radius: 10px;
+  --radius-sm: 7px;
+  --mono: ui-monospace, 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    sans-serif;
+  --sidebar-w: 228px;
+  --focus: #4f46e5;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e1116;
+  --panel: #161a21;
+  --panel-2: #1b2028;
+  --ink: #e8ebf1;
+  --ink-2: #c3cad6;
+  --muted: #8c96a8;
+  --faint: #6b7688;
+  --line: #242a34;
+  --line-2: #343c4a;
+  --brand: #818cf8;
+  --brand-ink: #c7d2fe;
+  --brand-soft: rgba(129, 140, 248, 0.16);
+  --brand-line: rgba(129, 140, 248, 0.38);
+  --brand-solid: #5558e8;
+  --brand-solid-h: #6468f2;
+  --pass: #4ade80;
+  --pass-bg: rgba(74, 222, 128, 0.12);
+  --pass-line: rgba(74, 222, 128, 0.28);
+  --fail: #f87171;
+  --fail-bg: rgba(248, 113, 113, 0.13);
+  --fail-line: rgba(248, 113, 113, 0.32);
+  --cv: #fbbf24;
+  --cv-bg: rgba(251, 191, 36, 0.12);
+  --cv-line: rgba(251, 191, 36, 0.3);
+  --blocked: #a3aebf;
+  --blocked-bg: rgba(148, 163, 184, 0.14);
+  --blocked-line: rgba(148, 163, 184, 0.28);
+  --flaky: #b79cfb;
+  --flaky-bg: rgba(167, 139, 250, 0.14);
+  --flaky-line: rgba(167, 139, 250, 0.32);
+  --info: #7cb2ff;
+  --info-bg: rgba(96, 165, 250, 0.14);
+  --info-line: rgba(96, 165, 250, 0.3);
+  --track: #232934;
+  --hover: #1d232c;
+  --sel: rgba(129, 140, 248, 0.12);
+  --dot-pass: #34d399;
+  --dot-fail: #f87171;
+  --dot-cv: #fbbf24;
+  --dot-blocked: #7c8aa0;
+  --arrow: #3a4352;
+  --avatar: #262d39;
+  --scroll: #2a313d;
+  --switch-off: #3a4352;
+  --topbar-bg: rgba(22, 26, 33, 0.9);
+  --code-del-bg: rgba(248, 113, 113, 0.12);
+  --code-del: #fca5a5;
+  --code-add-bg: rgba(74, 222, 128, 0.1);
+  --code-add: #86efac;
+  --note-bg: #232a35;
+  --note-ink: #c3cad6;
+  --mask: rgba(2, 4, 8, 0.62);
+  --focus: #a5b4fc;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--brand-soft);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

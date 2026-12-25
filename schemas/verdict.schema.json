@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/verdict.schema.json",
+  "$defs": {
+    "VerdictLabel": {
+      "description": "Verdict 独立属性标签，与 outcome 正交。",
+      "enum": [
+        "flaky"
+      ],
+      "title": "VerdictLabel",
+      "type": "string"
+    },
+    "VerdictOutcome": {
+      "description": "Verdict 判定结果：恰 5 态（I5；flaky 是独立标签，不在此枚举）。",
+      "enum": [
+        "pass",
+        "fail",
+        "blocked",
+        "cannot_verify",
+        "error"
+      ],
+      "title": "VerdictOutcome",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "一次 attempt 的判定结果（不可变；改判 = 追加新 Verdict，确认 = 追加 human_confirmation）。",
+  "properties": {
+    "id": {
+      "description": "如 VRD-261226-001",
+      "pattern": "^VRD-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "run_id": {
+      "description": "如 RUN-261226-001",
+      "pattern": "^RUN-\\d{6}-\\d{3}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "manifest_id": {
+      "description": "判定只引用运行清单（I3），不读当前最新版本",
+      "pattern": "^MAN-\\d{6}-\\d{3}$",
+      "title": "Manifest Id",
+      "type": "string"
+    },
+    "case_id": {
+      "description": "如 TC-0142 / TC-SETTLE-01",
+      "pattern": "^TC-[A-Z0-9][A-Z0-9-]{2,}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "case_version": {
+      "description": "用例版本（v1 起，只增不改）",
+      "maximum": 9999,
+      "minimum": 1,
+      "title": "Case Version",
+      "type": "integer"
+    },
+    "attempt": {
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "outcome": {
+      "$ref": "#/$defs/VerdictOutcome"
+    },
+    "evidence_pack_id": {
+      "description": "如 EP-261226-001",
+      "pattern": "^EP-\\d{6}-\\d{3}$",
+      "title": "Evidence Pack Id",
+      "type": "string"
+    },
+    "evidence_hash": {
+      "description": "证据包清单 sha256，判定与证据绑定",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Evidence Hash",
+      "type": "string"
+    },
+    "evidence_completeness": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Evidence Completeness",
+      "type": "number"
+    },
+    "labels": {
+      "default": [],
+      "description": "独立标签（如 flaky），与 outcome 正交",
+      "items": {
+        "$ref": "#/$defs/VerdictLabel"
+      },
+      "title": "Labels",
+      "type": "array"
+    },
+    "reason_codes": {
+      "default": [],
+      "description": "机器可读原因，如 assertion_mismatch / expected_missing / evidence_missing",
+      "items": {
+        "type": "string"
+      },
+      "title": "Reason Codes",
+      "type": "array"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Summary"
+    },
+    "engine_version": {
+      "default": "verifier.v0",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Engine Version",
+      "type": "string"
+    },
+    "computed_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Computed At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "run_id",
+    "manifest_id",
+    "case_id",
+    "case_version",
+    "attempt",
+    "outcome",
+    "evidence_pack_id",
+    "evidence_hash",
+    "evidence_completeness",
+    "computed_at"
+  ],
+  "title": "Verdict",
+  "type": "object"
+}

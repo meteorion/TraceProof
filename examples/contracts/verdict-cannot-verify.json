@@ -1,0 +1,19 @@
+{
+  "id": "VRD-261226-002",
+  "run_id": "RUN-261226-002",
+  "manifest_id": "MAN-261226-002",
+  "case_id": "TC-0142",
+  "case_version": 2,
+  "attempt": 1,
+  "outcome": "cannot_verify",
+  "evidence_pack_id": "EP-261226-002",
+  "evidence_hash": "4a253f2ab1f8fd29fb7c6bf6eca99879eeca86b3f2aed5d87b85ab893731f4b1",
+  "evidence_completeness": 0.6,
+  "labels": [],
+  "reason_codes": [
+    "evidence_missing"
+  ],
+  "summary": "证据包不完整（缺支付回调响应体且响应体截断），无法判定断言 a2",
+  "engine_version": "verifier.v0",
+  "computed_at": "2026-12-26T09:26:00Z"
+}

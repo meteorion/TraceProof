@@ -1,0 +1,19 @@
+{
+  "id": "AUD-261226-001",
+  "actor": "local",
+  "action": "human.resolve",
+  "resource": "human_task:HT-261226-001",
+  "before": {
+    "status": "pending"
+  },
+  "after": {
+    "status": "resolved",
+    "decision": "approve",
+    "case_id": "TC-0142",
+    "version": 2
+  },
+  "evidence_hash": "741e21bb1e30430d62b77804e75923ba062a57befcc4dae0482fa6c6f1674bef",
+  "timestamp": "2026-12-26T09:00:00Z",
+  "prev_hash": null,
+  "hash": "8864e101db1dd78943bc5be8183106ca55da7dfe7f53bf8c404900fb7e426e88"
+}

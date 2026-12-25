@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/event.schema.json",
+  "$defs": {
+    "EventType": {
+      "description": "18 个核心事件（执行计划 §6.4）。",
+      "enum": [
+        "task.created",
+        "task.confirmed",
+        "task.start_requested",
+        "task.queued",
+        "stage.started",
+        "stage.completed",
+        "stage.failed",
+        "stage.waiting_human",
+        "human.requested",
+        "human.resolved",
+        "run.manifest.created",
+        "run.started",
+        "run.completed",
+        "verdict.computed",
+        "artifact.produced",
+        "task.succeeded",
+        "task.failed",
+        "task.cancelled"
+      ],
+      "title": "EventType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "append-only 任务事件；`hash = sha256(canonical_json(事件体含 prev_hash))`（I8）。",
+  "properties": {
+    "id": {
+      "description": "如 EVT-261226-001",
+      "pattern": "^EVT-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "type": {
+      "$ref": "#/$defs/EventType"
+    },
+    "task_id": {
+      "anyOf": [
+        {
+          "description": "如 TASK-261226-001",
+          "pattern": "^TASK-\\d{6}-\\d{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "description": "如 RUN-261226-001",
+          "pattern": "^RUN-\\d{6}-\\d{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Id"
+    },
+    "actor": {
+      "default": "system",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Actor",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    },
+    "created_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "prev_hash": {
+      "anyOf": [
+        {
+          "description": "小写十六进制 sha256（64 位）",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "前一条事件 hash；首条为 null",
+      "title": "Prev Hash"
+    },
+    "hash": {
+      "description": "小写十六进制 sha256（64 位）",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "created_at",
+    "hash"
+  ],
+  "title": "Event",
+  "type": "object"
+}

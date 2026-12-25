@@ -1,0 +1,18 @@
+{
+  "id": "STG-261226-001",
+  "task_id": "TASK-261226-001",
+  "key": "review",
+  "name": "评审修订",
+  "seq": 4,
+  "kind": "human",
+  "executor": "local",
+  "status": "waiting_human",
+  "attempt": 1,
+  "input": {
+    "spec_version": 2
+  },
+  "output": {},
+  "error": null,
+  "started_at": "2026-12-26T08:55:00Z",
+  "ended_at": null
+}

@@ -1,0 +1,38 @@
+{
+  "id": "EP-261226-002",
+  "run_id": "RUN-261226-002",
+  "case_id": "TC-0142",
+  "case_version": 2,
+  "attempt": 1,
+  "items": [
+    {
+      "key": "e1",
+      "kind": "screenshot",
+      "sha256": "cb40025cd21b070952c4ebe0feec12a98a2ff91a8e9e184e034ceea1d0d36467",
+      "size_bytes": 71220,
+      "content_type": "image/png",
+      "required": true,
+      "truncated": false,
+      "redacted": false,
+      "step_key": "s3",
+      "label": "结算页截图（提交订单后无响应）"
+    },
+    {
+      "key": "e2",
+      "kind": "network",
+      "sha256": "032b07061493dbbab9ecdae038ddc86dad47335f18a02738cc6f1526348b8eda",
+      "size_bytes": 262144,
+      "content_type": "application/json",
+      "required": true,
+      "truncated": true,
+      "redacted": true,
+      "step_key": "s3",
+      "label": "POST /api/orders 响应（超过 256KB 上限截断）"
+    }
+  ],
+  "missing_required": [
+    "支付回调响应体"
+  ],
+  "completeness": 0.6,
+  "captured_at": "2026-12-26T09:25:00Z"
+}

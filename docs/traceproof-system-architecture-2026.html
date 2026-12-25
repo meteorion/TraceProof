@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TraceProof · 系统架构设计 · 2026</title>
+<style>
+:root{--paper:#f5f1e8;--card:#fffdf8;--ink:#1c2420;--muted:#5f6a62;--line:#ddd5c6;--accent:#0e6b5c;--accent-soft:#e3f0eb;--amber:#a85a12;--amber-soft:#fbefdc;--red:#a9342a;--red-soft:#fbe7e3;--blue:#244f77;--blue-soft:#e6eff7;--shadow:0 1px 2px rgba(28,36,32,.04),0 8px 26px rgba(28,36,32,.06)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;font-size:15.5px;line-height:1.8;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:Georgia,"Songti SC","Noto Serif SC","Source Han Serif SC",serif;font-weight:700;line-height:1.3}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(14,107,92,.28)}
+a:hover{border-bottom-color:var(--accent)}
+p{margin:.5em 0 .85em}
+ul,ol{padding-left:1.2em;margin:.35em 0 .85em}
+li{margin:.25em 0}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.hero{background:linear-gradient(135deg,#0b3f37 0%,#0e5a4e 55%,#123f36 100%);color:#f8f4ea;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle at 16% 18%,rgba(255,255,255,.13),transparent 34%),radial-gradient(circle at 88% 10%,rgba(240,186,92,.16),transparent 32%),repeating-linear-gradient(115deg,transparent 0 46px,rgba(255,255,255,.035) 46px 47px);pointer-events:none}
+.hero-inner{position:relative;padding:54px 0 34px}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.16em;color:#d9efe7;border:1px solid rgba(217,239,231,.35);border-radius:999px;padding:5px 13px}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:#f0ba5c}
+h1{font-size:clamp(32px,4.6vw,52px);margin:18px 0 10px;letter-spacing:.01em}
+.sub{font-size:clamp(15px,1.7vw,19px);color:#cfe5dd;margin:0 0 20px;font-family:Georgia,"Songti SC","Noto Serif SC",serif}
+.meta{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:12px;color:#a9cdc2}
+.meta span{display:inline-flex;align-items:center;gap:7px}
+.meta span::before{content:"";width:4px;height:4px;border-radius:50%;background:#7fb9a8}
+.verdict-strip{margin-top:22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:rgba(255,253,248,.09);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:14px 18px}
+.verdict-strip .badge{font-family:Georgia,"Songti SC",serif;font-size:19px;color:#ffe9bd;white-space:nowrap}
+.verdict-strip p{margin:0;font-size:13.5px;color:#d6e9e1;line-height:1.65}
+.kpi-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:0 0 32px;position:relative}
+.kpi{background:rgba(255,253,248,.08);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:13px 13px 12px}
+.kpi small{display:block;font-size:10.5px;letter-spacing:.06em;color:#9fc7b9;text-transform:uppercase}
+.kpi b{display:block;font-size:19px;margin:3px 0 2px;font-family:Georgia,"Songti SC",serif;color:#fff7e6}
+.kpi span{display:block;font-size:11px;line-height:1.45;color:#bcd9cf}
+.topnav{position:sticky;top:0;z-index:20;background:rgba(245,241,232,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.topnav .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:9px;padding-bottom:9px}
+.topnav a{border:0;font-size:12px;color:var(--muted);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.topnav a:hover,.topnav a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+main{padding:30px 0 60px}
+section{margin:0 0 58px;scroll-margin-top:70px}
+.sec-head{display:flex;align-items:baseline;gap:13px;border-bottom:2px solid var(--ink);padding-bottom:9px;margin-bottom:20px}
+.sec-num{font-family:Georgia,serif;font-size:13px;letter-spacing:.08em;color:var(--accent);white-space:nowrap}
+h2{font-size:clamp(24px,2.8vw,31px);margin:0}
+h3{font-size:19.5px;margin:28px 0 9px;color:#163c33}
+h4{font-size:15.5px;margin:16px 0 6px}
+.lead{font-size:16.5px;line-height:1.8;color:#2c3832}
+.note{font-size:12.5px;color:var(--muted);line-height:1.65}
+.callout{border-radius:12px;padding:15px 19px;margin:16px 0;border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--card);box-shadow:var(--shadow)}
+.callout h4{margin:0 0 5px;font-family:-apple-system,"PingFang SC",sans-serif;font-size:12.8px;letter-spacing:.05em;color:var(--accent)}
+.callout p:last-child,.callout ul:last-child{margin-bottom:0}
+.callout.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout.warn h4{color:var(--amber)}
+.callout.risk{border-left-color:var(--red);background:var(--red-soft)}
+.callout.risk h4{color:var(--red)}
+.callout.blue{border-left-color:var(--blue);background:var(--blue-soft)}
+.callout.blue h4{color:var(--blue)}
+.verdict{border-radius:16px;padding:20px 24px;margin:20px 0;background:linear-gradient(135deg,#0e5a4e,#12463d);color:#f7f3e9;box-shadow:0 12px 32px rgba(14,90,78,.2)}
+.verdict .label{font-size:10.5px;letter-spacing:.2em;color:#9fd0c1;text-transform:uppercase}
+.verdict p{font-size:17.5px;line-height:1.65;margin:7px 0 0;font-family:Georgia,"Songti SC","Noto Serif SC",serif}
+.judgments{counter-reset:j;list-style:none;padding:0;margin:16px 0}
+.judgments li{position:relative;padding:13px 17px 13px 52px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 9px;box-shadow:var(--shadow);font-size:14.3px;line-height:1.75}
+.judgments li::before{counter-increment:j;content:counter(j);position:absolute;left:15px;top:13px;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-family:Georgia,serif;font-size:13px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.judgments li b{display:block;font-family:Georgia,"Songti SC",serif;font-size:15.5px;margin-bottom:1px;color:#173d34}
+.grid{display:grid;gap:13px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.card h4{margin:0 0 5px;font-size:15.5px}
+.card p{font-size:13.8px;margin:.25em 0 .45em}
+.card ul{font-size:13.2px;margin:.3em 0 0;padding-left:1.1em}
+.card .num{font-family:Georgia,serif;font-size:11.5px;color:var(--accent);letter-spacing:.09em;display:block;margin-bottom:1px}
+.tag{display:inline-block;font-size:10.5px;line-height:1.5;padding:1px 7px;border-radius:999px;vertical-align:1px;margin-left:3px;font-weight:500;white-space:nowrap}
+.tag.ok{background:var(--accent-soft);color:var(--accent)}
+.tag.mid{background:var(--amber-soft);color:var(--amber)}
+.tag.bad{background:var(--red-soft);color:var(--red)}
+.tag.info{background:var(--blue-soft);color:var(--blue)}
+.table-wrap{overflow-x:auto;margin:12px 0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.62;min-width:660px}
+th{background:#f0ebdf;text-align:left;font-weight:650;padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.2px}
+td{padding:8px 11px;border-bottom:1px solid #ebe4d7;vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr:nth-child(even){background:#fbf8f1}
+code{background:#f0ebdf;border-radius:4px;padding:1px 5px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre{background:#15201c;color:#e7f1ea;border-radius:12px;padding:15px 17px;overflow-x:auto;font-size:12px;line-height:1.6;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:12px 0 16px}
+pre .k{color:#9fd0c1}
+pre .s{color:#f0c47c}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:14px 0 8px}
+.fnode{flex:1;min-width:118px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 11px;box-shadow:var(--shadow)}
+.fnode .fn{font-size:9.5px;letter-spacing:.12em;color:var(--accent);font-weight:700}
+.fnode h4{font-size:13.5px;margin:1px 0 3px;font-family:-apple-system,"PingFang SC",sans-serif}
+.fnode p{font-size:11px;line-height:1.45;color:var(--muted);margin:0}
+.farrow{flex:0 0 22px;display:flex;align-items:center;justify-content:center;color:#9a917f;font-weight:700}
+.arch-svg{width:100%;height:auto;display:block;margin:14px 0 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--shadow)}
+.arch-svg text{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:11.5px;color:var(--muted);margin:4px 0 14px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.state-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 14px}
+.pill{display:inline-flex;align-items:center;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:3px 11px;font-weight:600}
+.pill.fail{background:var(--red-soft);color:var(--red)}
+.pill.warn{background:var(--amber-soft);color:var(--amber)}
+.pill.info{background:var(--blue-soft);color:var(--blue)}
+.pill.plain{background:#eee8dc;color:#6c6252}
+.arrow-t{color:#9a917f;font-weight:700;font-size:13px}
+.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:2px 14px;font-size:13px;margin:8px 0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.phase{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:0 0 14px}
+.phase b{display:block;font-family:Georgia,"Songti SC",serif;font-size:15.5px}
+.phase p{font-size:13.2px;margin:2px 0 0;color:#3e4a43}
+.refs{font-size:12.3px;line-height:1.65;padding-left:1.6em}
+.refs li{margin:4px 0;color:#3e4a43}
+footer{background:#132e28;color:#b9d4ca;padding:26px 0;font-size:12px}
+footer b{color:#f3ecdd;font-family:Georgia,"Songti SC",serif;font-size:15px}
+footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:900px){.kpi-grid{grid-template-columns:repeat(3,1fr)}.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:680px){body{font-size:15px}.wrap{padding:0 15px}.kpi-grid{grid-template-columns:repeat(2,1fr)}.g2,.g3,.g4{grid-template-columns:1fr}.flow{flex-direction:column}.farrow{flex:0 0 20px;transform:rotate(90deg)}.hero-inner{padding:38px 0 26px}}
+@media print{.topnav{display:none}body{background:#fff}section{page-break-inside:avoid}.card,.callout,.table-wrap,.arch-svg{box-shadow:none}.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c8a82"/></marker>
+  <marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0e6b5c"/></marker>
+  <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a85a12"/></marker>
+  <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#244f77"/></marker>
+  <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9342a"/></marker>
+</defs></svg>
+
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div class="eyebrow">TraceProof · 系统架构设计 · SYSTEM ARCHITECTURE</div>
+    <h1>TraceProof · 系统架构设计</h1>
+    <p class="sub">证据优先 · 验证独立 · 执行隔离 · 确定性回归</p>
+    <div class="meta">
+      <span>版本：v0.2 · 对齐功能基线 v0.3</span>
+      <span>日期：2026-12-25</span>
+      <span>上游：功能梳理 PRD-lite v0.3（自用定位）</span>
+    </div>
+    <div class="verdict-strip">
+      <div class="badge">四平面 · 控制 / 执行 / 证据 / 数据</div>
+      <p>控制面不跑 Agent，执行面拿不到数据源凭证，判定不采信 Agent 自评；browser-use 锁定 1.0.x 作为可替换执行内核，回归交给 Playwright；单机本地优先，一条命令可跑。</p>
+    </div>
+    <div class="kpi-grid" style="margin-top:16px">
+      <div class="kpi"><small>架构平面</small><b>4</b><span>控制 · 执行 · 证据 · 数据</span></div>
+      <div class="kpi"><small>边界服务</small><b>5</b><span>控制核心 · Runner · Evidence · Model · Workflow</span></div>
+      <div class="kpi"><small>判定状态</small><b>5</b><span>pass / fail / blocked / cannot_verify / error</span></div>
+      <div class="kpi"><small>证据完整门槛</small><b>100%</b><span>缺证据不得 pass</span></div>
+      <div class="kpi"><small>信任 Agent 自评</small><b>0</b><span>Judge 仅作信号</span></div>
+      <div class="kpi"><small>不可妥协决策</small><b>6</b><span>见 00 结论</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="topnav" aria-label="目录">
+  <div class="wrap">
+    <a href="#s0">00 结论</a>
+    <a href="#s1">01 上下文</a>
+    <a href="#s2">02 容器</a>
+    <a href="#s3">03 执行面</a>
+    <a href="#s4">04 证据与验证</a>
+    <a href="#s5">05 数据模型</a>
+    <a href="#s6">06 关键流程</a>
+    <a href="#s7">07 部署安全</a>
+    <a href="#s8">08 选型演进</a>
+    <a href="#s9">09 决策风险</a>
+    <a href="#s10">10 待确认</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- 00 -->
+<section id="s0">
+  <div class="sec-head"><span class="sec-num">00 / ARCHITECTURE</span><h2>架构结论：四个平面，一条证据链</h2></div>
+  <p class="lead">TraceProof 的架构不是“给 browser-use 包一层 API”，而是把<strong>不可信的执行、只读的证据、独立的判定、可信的资产</strong>放进四个清晰边界。执行面可以失败、可以被替换、可以被怀疑；判定与证据必须可追溯、可重放、可审计。v0.3 按自用定位收敛为<strong>单机本地优先、一人可维护</strong>，不引入多角色、审批流与外部平台依赖。</p>
+
+  <ol class="judgments">
+    <li><b>控制面与执行面分离。</b>Agent 在持久 REPL 执行 Python cell、没有文件白名单、默认会走云浏览器与默认模型网关；因此 Agent 只能运行在独立沙箱容器中，拿不到元数据库、密钥保险箱与数据源凭证。控制面只负责编排、资产、判定与报告。</li>
+    <li><b>证据面是唯一数据入口。</b><code>network.capture</code> 是一等证据与 API 断言数据源；代码仓库、日志、数据库、契约只能通过 Evidence Gateway 的只读工具访问：表白名单、参数化、LIMIT、超时、脱敏、审计、限流。Agent 看到的是裁剪后的证据，不是数据库。</li>
+    <li><b>验证独立于执行者。</b>Verifier 由平台拥有，输入是 expected（PRD / 验收标准 / 业务不变量）与 actual（Evidence Pack）；<code>result.success</code> 与同模型 Judge 只写诊断字段，不参与判定。Verdict 只含 pass / fail / blocked / cannot_verify / error，flaky 是独立属性标签。</li>
+    <li><b>确定性优先 + 资产长期化。</b>回归走 Playwright；browser-use 只做探索、草稿、归因、有界修复，并受步数 / 时间 / 金额预算约束。Case Spec 与编译产物写入用例仓库（Git 管理、同版本可 diff / 回滚），browser-use 通过 Adapter 可替换。</li>
+  </ol>
+
+  <div class="verdict">
+    <div class="label">One-line architecture</div>
+    <p>Agent at authoring &amp; recovery · Evidence at the boundary · Verifier owns the verdict · Playwright owns regression · Local-first &amp; auditable.</p>
+  </div>
+
+  <h3>六个不可妥协的架构决策</h3>
+  <div class="grid g3">
+    <div class="card"><span class="num">01</span><h4>执行隔离</h4><p>每任务独立沙箱容器；非 root；只读根文件系统；无宿主挂载与密钥；出网白名单；任务后销毁。</p></div>
+    <div class="card"><span class="num">02</span><h4>证据唯一入口</h4><p>Evidence Gateway 统一 <code>network.capture</code> / repo / log / db 工具；只读凭证集中；查询审计与脱敏。</p></div>
+    <div class="card"><span class="num">03</span><h4>判定独立</h4><p>平台 Verifier 输出五态结论；flaky 独立标记；判定最终由人确认（自用即本人确认，留记录）；不采信 Agent 自评与同模型 Judge。</p></div>
+    <div class="card"><span class="num">04</span><h4>确定性回归</h4><p>Playwright 承担回归；Agent 只做探索 / 草稿 / 归因 / 3–5 步有界修复；禁止自动弱化断言 / 删用例。</p></div>
+    <div class="card"><span class="num">05</span><h4>证据不可变</h4><p>Evidence Pack 内容寻址 + 只读；Verdict 绑定 hash 与版本；人工确认只追加不可覆盖。</p></div>
+    <div class="card"><span class="num">06</span><h4>引擎可替换</h4><p>精确锁定 <code>browser-use==1.0.x</code>；Adapter + 契约测试；升级必须跑评测集。</p></div>
+  </div>
+
+  <h3>为什么不是微服务，也不是单体</h3>
+  <div class="grid g2">
+    <div class="card"><h4>Phase 0–1：模块化单体 + 边界服务</h4><ul>
+      <li>控制面（接入 / 生成 / 资产 / 调度 / 证据适配 / 验证 / 报告 / 评测 / 治理）合并部署，内部按模块与 schema 隔离。</li>
+      <li>独立边界：Agent Runner、Playwright Runner、Evidence Gateway、Model Gateway、本地持久化工作流；单机 / 常驻机器一条命令启动。</li>
+      <li>理由：自用 / 1–3 人小团队；把复杂度花在安全边界与证据链，而不是分布式事务与平台运维。</li>
+    </ul></div>
+    <div class="card"><h4>Phase 2+：有余力再按压力拆分</h4><ul>
+      <li>拆分触发条件：独立扩缩、多任务并发、安全域不同；自用场景通常不触发。</li>
+      <li>优先拆 Generation / Verification / Reporting。</li>
+      <li>模块边界与 schema 隔离从第一天就做好，拆分是“搬房间”而不是“拆房子”。</li>
+    </ul></div>
+  </div>
+</section>
+<!-- 01 -->
+<section id="s1">
+  <div class="sec-head"><span class="sec-num">01 / CONTEXT</span><h2>系统上下文：平台之外的世界</h2></div>
+  <p class="lead">TraceProof 站在<strong>自己（SDET / QA）与 1–2 名可选协作者</strong>、<strong>四类只读证据源</strong>与<strong>被测系统 / 本地用例仓库 / 模型服务</strong>之间。架构的第一条边界是：<strong>平台主动访问外部，外部只能通过受控入口触发平台</strong>；对代码仓库、日志、数据库、契约始终是只读访问。</p>
+
+  <svg class="arch-svg" viewBox="0 0 1080 560" role="img" aria-label="TraceProof 系统上下文图">
+    <rect x="20" y="20" width="1040" height="520" rx="18" fill="#faf7ef" stroke="#e7e0d2"/>
+    <text x="40" y="48" font-size="11" fill="#8a8170" letter-spacing="2">C4 L1 · SYSTEM CONTEXT · 自用本地优先</text>
+
+    <!-- users -->
+    <text x="48" y="88" font-size="12" fill="#5f6a62" font-weight="600">使用者</text>
+    <g>
+      <rect x="40" y="100" width="180" height="76" rx="11" fill="#fffdf8" stroke="#ddd5c6"/>
+      <text x="130" y="126" text-anchor="middle" font-size="13" fill="#1c2420" font-weight="600">自己（SDET / QA）</text>
+      <text x="130" y="146" text-anchor="middle" font-size="10.5" fill="#5f6a62">输入 · 生成 · 自审 · 执行</text>
+      <text x="130" y="162" text-anchor="middle" font-size="10.5" fill="#5f6a62">判定确认 · 资产管控</text>
+      <rect x="40" y="196" width="180" height="64" rx="11" fill="#fffdf8" stroke="#ddd5c6"/>
+      <text x="130" y="222" text-anchor="middle" font-size="13" fill="#1c2420" font-weight="600">可选协作者 1–2</text>
+      <text x="130" y="242" text-anchor="middle" font-size="10.5" fill="#5f6a62">共享同一套用例库与基线</text>
+    </g>
+    <line x1="222" y1="138" x2="386" y2="138" stroke="#7c8a82" stroke-width="1.6" marker-end="url(#ar)"/>
+    <line x1="222" y1="228" x2="386" y2="228" stroke="#7c8a82" stroke-width="1.6" marker-end="url(#ar)"/>
+
+    <!-- platform -->
+    <rect x="390" y="80" width="300" height="350" rx="18" fill="#fffdf8" stroke="#0e6b5c" stroke-width="2"/>
+    <text x="540" y="112" text-anchor="middle" font-size="17" fill="#0e6b5c" font-family="Georgia,serif" font-weight="700">TraceProof</text>
+    <text x="540" y="130" text-anchor="middle" font-size="10.5" fill="#5f6a62">AI UI 测试用例生产与管控工具 · 自用</text>
+    <rect x="410" y="148" width="260" height="54" rx="10" fill="#e3f0eb" stroke="#b9d6cc"/>
+    <text x="540" y="170" text-anchor="middle" font-size="12.5" fill="#0e6b5c" font-weight="600">控制面 · Control Plane</text>
+    <text x="540" y="188" text-anchor="middle" font-size="9.5" fill="#3d5c52">M1 接入 · M2 生成 · M3 资产 · M4 调度 · M6 验证 · M7 报告</text>
+    <rect x="410" y="212" width="260" height="54" rx="10" fill="#e6eff7" stroke="#c3d7e8"/>
+    <text x="540" y="234" text-anchor="middle" font-size="12.5" fill="#244f77" font-weight="600">执行面 · Execution Plane</text>
+    <text x="540" y="252" text-anchor="middle" font-size="10" fill="#3d5873">Agent Runner · Playwright Runner · 容器沙箱</text>
+    <rect x="410" y="276" width="260" height="54" rx="10" fill="#fbefdc" stroke="#e8d2b0"/>
+    <text x="540" y="298" text-anchor="middle" font-size="12.5" fill="#a85a12" font-weight="600">证据面 · Evidence Plane</text>
+    <text x="540" y="316" text-anchor="middle" font-size="10" fill="#6d4b22">network.capture · Evidence Gateway · Pack</text>
+    <rect x="410" y="340" width="260" height="54" rx="10" fill="#f0ebdf" stroke="#dcd3c2"/>
+    <text x="540" y="362" text-anchor="middle" font-size="12.5" fill="#4b4438" font-weight="600">数据面 · Data Plane</text>
+    <text x="540" y="380" text-anchor="middle" font-size="10" fill="#6c6252">SQLite · 本地文件 · Git 用例仓库 · 可选对象存储</text>
+
+    <!-- right external -->
+    <g>
+      <rect x="800" y="62" width="240" height="56" rx="11" fill="#e6eff7" stroke="#bdd3e7"/>
+      <text x="920" y="86" text-anchor="middle" font-size="12.5" fill="#244f77" font-weight="600">被测 Web 系统（SUT）</text>
+      <text x="920" y="104" text-anchor="middle" font-size="10.5" fill="#3d5873">测试环境 · 本地浏览器 / CDP</text>
+      <rect x="800" y="130" width="240" height="86" rx="11" fill="#fbf3e5" stroke="#e6cfa8"/>
+      <text x="920" y="152" text-anchor="middle" font-size="12.5" fill="#a85a12" font-weight="600">证据源（只读）</text>
+      <text x="920" y="170" text-anchor="middle" font-size="10.5" fill="#6d4b22">代码仓库 · 日志平台 · DB 只读副本</text>
+      <text x="920" y="186" text-anchor="middle" font-size="10.5" fill="#6d4b22">契约（可选 · P2）</text>
+      <text x="920" y="204" text-anchor="middle" font-size="9.5" fill="#8a6a3c">固定 commit · 参数化 · 脱敏 · 审计</text>
+      <rect x="800" y="228" width="240" height="56" rx="11" fill="#fffdf8" stroke="#ddd5c6"/>
+      <text x="920" y="252" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">本地用例仓库（Git）</text>
+      <text x="920" y="270" text-anchor="middle" font-size="10.5" fill="#5f6a62">Case Spec · 编译产物 · 基线 / 回归集</text>
+      <rect x="800" y="296" width="240" height="56" rx="11" fill="#fffdf8" stroke="#ddd5c6" stroke-dasharray="5 4"/>
+      <text x="920" y="320" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">模型服务</text>
+      <text x="920" y="338" text-anchor="middle" font-size="10.5" fill="#5f6a62">云 API / 本地模型 · 经 Model Gateway</text>
+      <rect x="800" y="364" width="240" height="56" rx="11" fill="#fffdf8" stroke="#ddd5c6" stroke-dasharray="5 4"/>
+      <text x="920" y="388" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">外部 CI（可选）</text>
+      <text x="920" y="406" text-anchor="middle" font-size="10.5" fill="#5f6a62">仅调用 CLI 触发 · 消费 JUnit / JSON</text>
+      <rect x="800" y="432" width="240" height="56" rx="11" fill="#fffdf8" stroke="#ddd5c6" stroke-dasharray="5 4"/>
+      <text x="920" y="456" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">缺陷导出（可选）</text>
+      <text x="920" y="474" text-anchor="middle" font-size="10.5" fill="#5f6a62">本地记录 + 可选导出 · 非运行依赖</text>
+    </g>
+
+    <!-- arrows -->
+    <line x1="692" y1="90" x2="796" y2="90" stroke="#244f77" stroke-width="1.6" marker-end="url(#arB)"/>
+    <text x="744" y="82" text-anchor="middle" font-size="9.5" fill="#244f77">浏览器 / API</text>
+    <line x1="692" y1="173" x2="796" y2="173" stroke="#a85a12" stroke-width="1.6" marker-end="url(#arA)"/>
+    <text x="744" y="165" text-anchor="middle" font-size="9.5" fill="#a85a12">只读查询</text>
+    <line x1="692" y1="256" x2="796" y2="256" stroke="#7c8a82" stroke-width="1.6" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <text x="744" y="248" text-anchor="middle" font-size="9.5" fill="#5f6a62">读写 / 编译产物</text>
+    <line x1="692" y1="324" x2="796" y2="324" stroke="#7c8a82" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="744" y="316" text-anchor="middle" font-size="9.5" fill="#5f6a62">推理</text>
+    <line x1="692" y1="392" x2="796" y2="392" stroke="#7c8a82" stroke-width="1.6" marker-start="url(#ar)"/>
+    <text x="744" y="384" text-anchor="middle" font-size="9.5" fill="#5f6a62">调用 CLI</text>
+    <line x1="692" y1="460" x2="796" y2="460" stroke="#7c8a82" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+    <text x="744" y="452" text-anchor="middle" font-size="9.5" fill="#5f6a62">可选导出</text>
+  </svg>
+  <div class="legend"><span><i style="background:#e3f0eb;border:1px solid #0e6b5c"></i>控制面</span><span><i style="background:#e6eff7;border:1px solid #244f77"></i>执行面</span><span><i style="background:#fbefdc;border:1px solid #a85a12"></i>证据面</span><span><i style="background:#fffdf8;border:1px dashed #a99f8d"></i>外部系统 / 可选</span></div>
+
+  <div class="callout blue">
+    <h4>边界说明</h4>
+    <p>使用者与本地 CLI 只能进入 API / BFF；外部 CI 只调用 CLI；外部系统不能直接访问控制面内部服务、Runner 或数据面。证据源只读且凭证只存在 Evidence Gateway；模型服务只经 Model Gateway 访问；被测系统只由 Runner 在白名单与出网代理下访问。单用户本地部署，不设 RBAC、多角色与审批流。</p>
+  </div>
+</section>
+<!-- 02 -->
+<section id="s2">
+  <div class="sec-head"><span class="sec-num">02 / CONTAINERS</span><h2>容器视图：控制、执行、证据、数据</h2></div>
+  <p class="lead">Phase 0–1 的部署单元刻意保持少而清晰：<strong>控制面模块化单体</strong>负责业务状态与判定，<strong>执行面两类 Runner</strong>在容器沙箱里跑任务，<strong>证据面 Evidence Gateway</strong> 统一只读访问与 <code>network.capture</code> 归一化，<strong>Model Gateway</strong> 统一模型访问。默认单机 / 常驻机器、一条命令启动；所有长流程由本地持久化工作流承载。</p>
+
+  <svg class="arch-svg" viewBox="0 0 1080 900" role="img" aria-label="TraceProof 容器架构图">
+    <rect x="20" y="16" width="1040" height="868" rx="18" fill="#faf7ef" stroke="#e7e0d2"/>
+    <text x="40" y="44" font-size="11" fill="#8a8170" letter-spacing="2">C4 L2 · CONTAINERS (PHASE 0–1 · LOCAL-FIRST)</text>
+
+    <!-- Access row -->
+    <text x="42" y="72" font-size="11" fill="#5f6a62" font-weight="600">接入层</text>
+    <rect x="40" y="82" width="220" height="50" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="150" y="103" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">Web 工作台（7 页面）</text>
+    <text x="150" y="120" text-anchor="middle" font-size="8.8" fill="#5f6a62">总览 · 生成 · 用例 · 执行 · 报告 · 数据源 · 评测</text>
+    <rect x="275" y="82" width="200" height="50" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="375" y="103" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">本地 CLI</text>
+    <text x="375" y="120" text-anchor="middle" font-size="9.5" fill="#5f6a62">手动 · 定时 · 外部 CI 调用</text>
+    <rect x="490" y="82" width="170" height="50" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="575" y="103" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">可选导出</text>
+    <text x="575" y="120" text-anchor="middle" font-size="9.5" fill="#5f6a62">表格 / 文档 / JUnit</text>
+    <rect x="675" y="82" width="395" height="50" rx="10" fill="#fffdf8" stroke="#c9bfae" stroke-dasharray="5 4"/>
+    <text x="872" y="102" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">外部系统</text>
+    <text x="872" y="120" text-anchor="middle" font-size="9.5" fill="#5f6a62">SUT · 证据源（只读）· 模型服务</text>
+
+    <!-- Control panel -->
+    <rect x="20" y="148" width="1040" height="150" rx="14" fill="#f4faf7" stroke="#b9d6cc"/>
+    <text x="40" y="170" font-size="10.5" fill="#0e6b5c" letter-spacing="1.5" font-weight="600">控制面 CONTROL PLANE · 模块化单体（Phase 0–1）</text>
+    <rect x="40" y="182" width="140" height="68" rx="10" fill="#fffdf8" stroke="#b9d6cc"/>
+    <text x="110" y="207" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">API / BFF</text>
+    <text x="110" y="224" text-anchor="middle" font-size="9.5" fill="#5f6a62">本地鉴权 · REST · SSE</text>
+    <text x="110" y="239" text-anchor="middle" font-size="9.5" fill="#5f6a62">幂等 · 限流</text>
+    <rect x="200" y="182" width="480" height="104" rx="10" fill="#fffdf8" stroke="#0e6b5c" stroke-width="1.6"/>
+    <text x="440" y="203" text-anchor="middle" font-size="12.5" fill="#0e6b5c" font-weight="600">控制面核心 · 业务模块（M1–M9）</text>
+    <text x="440" y="222" text-anchor="middle" font-size="10.2" fill="#2c3832">M1 接入 · M2 生成与探索 · M3 资产与管控 · M4 执行与调度</text>
+    <text x="440" y="240" text-anchor="middle" font-size="10.2" fill="#2c3832">M5 证据适配 · M6 独立验证 · M7 报告与证据</text>
+    <text x="440" y="258" text-anchor="middle" font-size="10.2" fill="#2c3832">M8 评测与知识 · M9 治理与安全</text>
+    <text x="440" y="276" text-anchor="middle" font-size="9.5" fill="#8a8170">模块边界 + schema 隔离 · 禁止跨模块写表 · Outbox 事件</text>
+    <rect x="700" y="182" width="150" height="68" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="775" y="207" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">Workflow</text>
+    <text x="775" y="224" text-anchor="middle" font-size="9.5" fill="#5f6a62">本地持久化工作流</text>
+    <text x="775" y="239" text-anchor="middle" font-size="9.5" fill="#5f6a62">重试 · 恢复 · 人工确认</text>
+    <rect x="870" y="182" width="170" height="68" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="955" y="207" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">通知 / 导出</text>
+    <text x="955" y="224" text-anchor="middle" font-size="9.5" fill="#5f6a62">本地摘要 · 可选导出</text>
+    <text x="955" y="239" text-anchor="middle" font-size="9.5" fill="#5f6a62">CLI / JUnit · 无外部依赖</text>
+    <line x1="182" y1="216" x2="198" y2="216" stroke="#7c8a82" stroke-width="1.5" marker-end="url(#ar)"/>
+    <line x1="682" y1="216" x2="698" y2="216" stroke="#7c8a82" stroke-width="1.5" marker-end="url(#ar)"/>
+    <line x1="682" y1="260" x2="868" y2="236" stroke="#7c8a82" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+    <line x1="150" y1="132" x2="110" y2="180" stroke="#7c8a82" stroke-width="1.5" marker-end="url(#ar)"/>
+    <line x1="375" y1="132" x2="140" y2="180" stroke="#7c8a82" stroke-width="1.5" marker-end="url(#ar)"/>
+
+    <!-- Execution panel -->
+    <rect x="20" y="318" width="490" height="310" rx="14" fill="#f2f7fc" stroke="#bdd3e7"/>
+    <text x="40" y="340" font-size="10.5" fill="#244f77" letter-spacing="1.5" font-weight="600">执行面 EXECUTION PLANE · 每任务沙箱容器</text>
+    <rect x="40" y="358" width="200" height="112" rx="10" fill="#f7fafc" stroke="#c9d9e7" stroke-dasharray="4 4"/>
+    <text x="140" y="380" text-anchor="middle" font-size="11" fill="#244f77" font-weight="600">沙箱基线</text>
+    <text x="140" y="399" text-anchor="middle" font-size="9.5" fill="#3d5873">每任务独立容器</text>
+    <text x="140" y="415" text-anchor="middle" font-size="9.5" fill="#3d5873">非 root · 只读根</text>
+    <text x="140" y="431" text-anchor="middle" font-size="9.5" fill="#3d5873">临时工作区 · 无宿主挂载</text>
+    <text x="140" y="447" text-anchor="middle" font-size="9.5" fill="#3d5873">出网默认拒绝 + 域名白名单</text>
+    <text x="140" y="462" text-anchor="middle" font-size="9" fill="#8a8170">任务后销毁 · 短时 token</text>
+    <rect x="250" y="358" width="240" height="112" rx="10" fill="#fffdf8" stroke="#244f77" stroke-width="1.5"/>
+    <text x="370" y="380" text-anchor="middle" font-size="12.5" fill="#244f77" font-weight="600">Agent Runner</text>
+    <text x="370" y="398" text-anchor="middle" font-size="9.6" fill="#2c3832">browser-use 1.0.x Adapter</text>
+    <text x="370" y="414" text-anchor="middle" font-size="9.6" fill="#2c3832">本地 Chromium / CDP · 禁用默认云</text>
+    <text x="370" y="430" text-anchor="middle" font-size="9.6" fill="#2c3832">BudgetGuard · PolicyGuard</text>
+    <text x="370" y="446" text-anchor="middle" font-size="9.6" fill="#2c3832">Recorder + Tools + Schema</text>
+    <text x="370" y="462" text-anchor="middle" font-size="9" fill="#8a8170">探索 · 草稿 · 归因 · 有界修复</text>
+    <rect x="40" y="486" width="200" height="72" rx="10" fill="#fffdf8" stroke="#bdd3e7"/>
+    <text x="140" y="508" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">Playwright Runner</text>
+    <text x="140" y="525" text-anchor="middle" font-size="9.6" fill="#5f6a62">确定性回归 · 分片 · trace / video</text>
+    <text x="140" y="541" text-anchor="middle" font-size="9.6" fill="#5f6a62">输入编译产物（用例仓库 Git）</text>
+    <rect x="270" y="486" width="220" height="72" rx="10" fill="#fffdf8" stroke="#bdd3e7"/>
+    <text x="380" y="508" text-anchor="middle" font-size="12.5" fill="#1c2420" font-weight="600">Provisioner</text>
+    <text x="380" y="525" text-anchor="middle" font-size="9.6" fill="#5f6a62">环境就绪 · 造数 / 清理 · 开关</text>
+    <text x="380" y="541" text-anchor="middle" font-size="9.6" fill="#5f6a62">不直连生产库 · 仅受限权限</text>
+
+    <!-- Evidence panel -->
+    <rect x="540" y="318" width="520" height="310" rx="14" fill="#fdf8ee" stroke="#e6cfa8"/>
+    <text x="560" y="340" font-size="10.5" fill="#a85a12" letter-spacing="1.5" font-weight="600">证据面 EVIDENCE PLANE · 只读唯一入口</text>
+    <rect x="560" y="358" width="290" height="106" rx="10" fill="#fffdf8" stroke="#a85a12" stroke-width="1.5"/>
+    <text x="705" y="380" text-anchor="middle" font-size="12.5" fill="#a85a12" font-weight="600">Evidence Gateway</text>
+    <text x="705" y="398" text-anchor="middle" font-size="9.6" fill="#2c3832">network.capture（P0）· repo.lookup</text>
+    <text x="705" y="414" text-anchor="middle" font-size="9.6" fill="#2c3832">log.query · db.snapshot</text>
+    <text x="705" y="430" text-anchor="middle" font-size="9.6" fill="#2c3832">contract.get / reconcile（P2）</text>
+    <text x="705" y="448" text-anchor="middle" font-size="9" fill="#8a8170">参数化 · LIMIT · 超时 · 脱敏 · 限流 · 审计</text>
+    <rect x="876" y="366" width="166" height="84" rx="10" fill="#fffdf8" stroke="#e6cfa8"/>
+    <text x="959" y="391" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">Evidence Pack</text>
+    <text x="959" y="408" text-anchor="middle" font-size="9.5" fill="#5f6a62">manifest · hash · 完整性</text>
+    <text x="959" y="424" text-anchor="middle" font-size="9.5" fill="#5f6a62">缺失项 · 不可变</text>
+    <text x="959" y="440" text-anchor="middle" font-size="9" fill="#8a8170">内容寻址 · 只读</text>
+    <rect x="560" y="484" width="482" height="76" rx="10" fill="#fbf3e5" stroke="#e6cfa8" stroke-dasharray="5 4"/>
+    <text x="575" y="504" font-size="10" fill="#8a6a3c" font-weight="600">外部只读数据源（凭证仅在网关 / 连接器）</text>
+    <rect x="575" y="514" width="106" height="34" rx="7" fill="#fffdf8" stroke="#e6cfa8"/>
+    <text x="628" y="535" text-anchor="middle" font-size="10" fill="#6d4b22">代码仓库</text>
+    <rect x="694" y="514" width="106" height="34" rx="7" fill="#fffdf8" stroke="#e6cfa8"/>
+    <text x="747" y="535" text-anchor="middle" font-size="10" fill="#6d4b22">日志平台</text>
+    <rect x="813" y="514" width="106" height="34" rx="7" fill="#fffdf8" stroke="#e6cfa8"/>
+    <text x="866" y="535" text-anchor="middle" font-size="10" fill="#6d4b22">DB 只读副本</text>
+    <rect x="932" y="514" width="98" height="34" rx="7" fill="#fffdf8" stroke="#e6cfa8"/>
+    <text x="981" y="535" text-anchor="middle" font-size="10" fill="#6d4b22">契约（可选）</text>
+
+    <!-- arrows -->
+    <line x1="520" y1="286" x2="520" y2="316" stroke="#244f77" stroke-width="1.6" marker-end="url(#arB)"/>
+    <text x="528" y="306" font-size="9.5" fill="#244f77">run.requested</text>
+    <line x1="492" y1="410" x2="558" y2="406" stroke="#a85a12" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#arA)" marker-end="url(#arA)"/>
+    <text x="525" y="398" text-anchor="middle" font-size="8.5" fill="#a85a12">工具 / 抓包</text>
+    <line x1="852" y1="408" x2="874" y2="408" stroke="#a85a12" stroke-width="1.5" marker-end="url(#arA)"/>
+    <line x1="705" y1="464" x2="705" y2="482" stroke="#a85a12" stroke-width="1.5" marker-start="url(#arA)" marker-end="url(#arA)"/>
+    <text x="712" y="478" font-size="8.8" fill="#a85a12">只读</text>
+    <line x1="700" y1="264" x2="700" y2="300" stroke="#7c8a82" stroke-width="1.2" stroke-dasharray="4 4"/>
+    <text x="708" y="292" font-size="8.8" fill="#5f6a62">持久化工作流</text>
+
+    <!-- Data / model panel -->
+    <rect x="20" y="646" width="1040" height="220" rx="14" fill="#f6f4ee" stroke="#dcd3c2"/>
+    <text x="40" y="668" font-size="10.5" fill="#4b4438" letter-spacing="1.5" font-weight="600">数据面 DATA PLANE + 模型网关（本地优先）</text>
+    <rect x="40" y="684" width="170" height="76" rx="10" fill="#fffdf8" stroke="#0e6b5c"/>
+    <text x="125" y="707" text-anchor="middle" font-size="11.5" fill="#0e6b5c" font-weight="600">Model Gateway</text>
+    <text x="125" y="724" text-anchor="middle" font-size="9.2" fill="#5f6a62">路由 · 脱敏 · 预算</text>
+    <text x="125" y="740" text-anchor="middle" font-size="9.2" fill="#5f6a62">缓存 · 审计 · 注入信号</text>
+    <rect x="235" y="684" width="150" height="76" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="310" y="707" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">SQLite</text>
+    <text x="310" y="724" text-anchor="middle" font-size="9.2" fill="#5f6a62">元数据 / 判定 / 确认</text>
+    <text x="310" y="740" text-anchor="middle" font-size="9.2" fill="#5f6a62">审计索引 · 项目隔离</text>
+    <rect x="400" y="684" width="150" height="76" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="475" y="707" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">本地文件 / S3</text>
+    <text x="475" y="724" text-anchor="middle" font-size="9.2" fill="#5f6a62">证据 / 截图 / trace</text>
+    <text x="475" y="740" text-anchor="middle" font-size="9.2" fill="#5f6a62">报告 / 内容寻址只读</text>
+    <rect x="565" y="684" width="150" height="76" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="640" y="707" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">Git 用例仓库</text>
+    <text x="640" y="724" text-anchor="middle" font-size="9.2" fill="#5f6a62">Case Spec / 编译产物</text>
+    <text x="640" y="740" text-anchor="middle" font-size="9.2" fill="#5f6a62">基线 tag · diff · 回滚</text>
+    <rect x="730" y="684" width="140" height="76" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="800" y="707" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">本地队列 / Redis</text>
+    <text x="800" y="724" text-anchor="middle" font-size="9.2" fill="#5f6a62">队列 · 限流</text>
+    <text x="800" y="740" text-anchor="middle" font-size="9.2" fill="#5f6a62">缓存 · 去重</text>
+    <rect x="885" y="684" width="150" height="76" rx="10" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="960" y="707" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">pgvector（可选）</text>
+    <text x="960" y="724" text-anchor="middle" font-size="9.2" fill="#5f6a62">知识 / 历史缺陷</text>
+    <text x="960" y="740" text-anchor="middle" font-size="9.2" fill="#5f6a62">评测样本检索</text>
+    <rect x="40" y="780" width="170" height="56" rx="10" fill="#fffdf8" stroke="#ddd5c6" stroke-dasharray="5 4"/>
+    <text x="125" y="803" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">模型服务</text>
+    <text x="125" y="820" text-anchor="middle" font-size="9.2" fill="#5f6a62">云 API / 本地模型</text>
+    <rect x="235" y="780" width="800" height="56" rx="10" fill="#f7f4ec" stroke="#e3dac9"/>
+    <text x="255" y="803" font-size="10" fill="#5f6a62">密钥保险箱（OS keychain / 加密文件 · 密钥只进工具层）· 本地审计 hash 链 · OpenTelemetry（可选）</text>
+    <text x="255" y="822" font-size="9.5" fill="#8a8170">控制面读写本地元数据 / 文件 / Git；Runner 不直连元数据库、密钥保险箱与数据源。</text>
+    <line x1="125" y1="762" x2="125" y2="778" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#arG)"/>
+    <text x="134" y="775" font-size="8.8" fill="#0e6b5c">推理</text>
+    <line x1="140" y1="474" x2="140" y2="644" stroke="#0e6b5c" stroke-width="1.3" stroke-dasharray="5 5" marker-end="url(#arG)"/>
+    <text x="148" y="632" font-size="8.8" fill="#0e6b5c">模型请求经网关</text>
+    <line x1="380" y1="562" x2="380" y2="644" stroke="#7c8a82" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+    <text x="388" y="632" font-size="8.8" fill="#5f6a62">结果 / 事件</text>
+  </svg>
+  <div class="legend"><span><i style="background:#f4faf7;border:1px solid #0e6b5c"></i>控制面</span><span><i style="background:#f2f7fc;border:1px solid #244f77"></i>执行面</span><span><i style="background:#fdf8ee;border:1px solid #a85a12"></i>证据面</span><span><i style="background:#f6f4ee;border:1px solid #8a8170"></i>数据面</span><span>虚线：异步 / 可选 / 外部</span></div>
+
+  <h3>容器职责与边界</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:16%">容器</th><th style="width:34%">职责</th><th style="width:26%">不能做</th><th style="width:24%">扩展方式</th></tr></thead>
+      <tbody>
+        <tr><td><b>API / BFF</b></td><td>对外 REST、本地鉴权、幂等、SSE 推送、CLI 入口</td><td>不承载长任务、不直接访问数据源</td><td>无状态</td></tr>
+        <tr><td><b>控制面核心</b></td><td>接入 / 生成 / 资产 / 调度 / 证据适配 / 验证 / 报告 / 评测 / 治理</td><td>不运行 Agent；不存明文凭证；不绕过 Verifier 改判定</td><td>模块化单体；按需拆分</td></tr>
+        <tr><td><b>Workflow Engine</b></td><td>生成、执行、评审、修复验证、评测等长流程；本地持久化、可恢复</td><td>不执行浏览器任务</td><td>本地 SQLite 任务表；规模化可选 Temporal</td></tr>
+        <tr><td><b>Agent Runner</b></td><td>browser-use 探索 / 草稿 / 归因 / 有界修复；Recorder 取证</td><td>不判最终结论；不直连 DB / 日志 / 仓库；不使用默认云</td><td>按队列的容器池；任务结束销毁</td></tr>
+        <tr><td><b>Playwright Runner</b></td><td>确定性回归、trace / video / 截图；输入用例仓库编译产物</td><td>不写 Verdict；不直连数据源</td><td>按队列容器池；按用例分片</td></tr>
+        <tr><td><b>Evidence Gateway</b></td><td>唯一证据入口：<code>network.capture</code> 归一化、只读工具、护栏、脱敏、审计、Evidence Pack 构建</td><td>不写数据源；不暴露原始凭证；不接受任意 SQL</td><td>无状态扩展；连接器按数据源拆分</td></tr>
+        <tr><td><b>Model Gateway</b></td><td>模型路由、脱敏、预算、缓存、审计</td><td>业务模块不得绕过；不记录明文敏感内容</td><td>无状态扩展；多端点路由</td></tr>
+        <tr><td><b>数据面</b></td><td>元数据、证据对象、Git 用例仓库、队列、缓存、知识索引</td><td>—</td><td>本地文件 / SQLite 起步；按规模换托管</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<!-- 03 -->
+<section id="s3">
+  <div class="sec-head"><span class="sec-num">03 / EXECUTION</span><h2>执行面：双引擎 + 沙箱 + 预算</h2></div>
+  <p class="lead">执行面只回答“把任务安全地跑完，并把现场证据带回来”，<strong>不回答“测试是否通过”</strong>。Agent 与 Playwright 都运行在相同的容器沙箱基线中，输出统一进入 Attempt / 证据链，由控制面的 Verifier 判定。</p>
+
+  <h3>3.1 Agent Runner：把 browser-use 关进笼子</h3>
+  <svg class="arch-svg" viewBox="0 0 1080 430" role="img" aria-label="Agent Runner 沙箱与调用链">
+    <rect x="20" y="16" width="1040" height="398" rx="16" fill="#f2f7fc" stroke="#bdd3e7"/>
+    <text x="40" y="44" font-size="11" fill="#244f77" letter-spacing="2">AGENT RUNNER · PER-TASK SANDBOX</text>
+    <!-- sandbox -->
+    <rect x="40" y="60" width="600" height="330" rx="14" fill="#fffdf8" stroke="#244f77" stroke-width="1.6"/>
+    <text x="60" y="84" font-size="12" fill="#244f77" font-weight="600">独立容器沙箱（单任务 · 结束后销毁）</text>
+    <text x="620" y="84" text-anchor="end" font-size="9.5" fill="#8a8170">非 root · 只读根 · 无宿主挂载</text>
+    <rect x="60" y="100" width="260" height="128" rx="10" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="190" y="122" text-anchor="middle" font-size="12" fill="#1c2420" font-weight="600">browser-use 1.0.x Adapter</text>
+    <text x="190" y="141" text-anchor="middle" font-size="9.5" fill="#3d5873">Browser('chromium') 或 cdp_url</text>
+    <text x="190" y="157" text-anchor="middle" font-size="9.5" fill="#3d5873">模型基址 = Model Gateway（禁 bu-4.0）</text>
+    <text x="190" y="173" text-anchor="middle" font-size="9.5" fill="#3d5873">Agent(..., output_model_schema=...)</text>
+    <text x="190" y="189" text-anchor="middle" font-size="9.5" fill="#3d5873">judge 仅写诊断信号</text>
+    <text x="190" y="208" text-anchor="middle" font-size="9" fill="#a85a12">启动自检：拒绝默认云 / 默认网关</text>
+    <rect x="340" y="100" width="280" height="58" rx="10" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="480" y="122" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">BudgetGuard</text>
+    <text x="480" y="140" text-anchor="middle" font-size="9.3" fill="#5f6a62">步数 · 墙钟 · 金额上限 → 超限 blocked</text>
+    <rect x="340" y="170" width="280" height="58" rx="10" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="480" y="192" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">PolicyGuard</text>
+    <text x="480" y="210" text-anchor="middle" font-size="9.3" fill="#5f6a62">域名白名单 · 动作白名单 · 敏感操作显式确认</text>
+    <rect x="60" y="244" width="260" height="70" rx="10" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="190" y="266" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">test-tools（@tools.action）</text>
+    <text x="190" y="284" text-anchor="middle" font-size="9.2" fill="#5f6a62">账号 / 2FA · 造数 / 清理 · evidence.*</text>
+    <text x="190" y="300" text-anchor="middle" font-size="9.2" fill="#5f6a62">敏感操作确认 · assert_* 候选断言</text>
+    <rect x="340" y="244" width="280" height="70" rx="10" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="480" y="266" text-anchor="middle" font-size="11.5" fill="#1c2420" font-weight="600">Recorder</text>
+    <text x="480" y="284" text-anchor="middle" font-size="9.2" fill="#5f6a62">包装 helpers / tools：动作 · 观察 · 截图</text>
+    <text x="480" y="300" text-anchor="middle" font-size="9.2" fill="#5f6a62">Network · Console · TraceId · 产物索引</text>
+    <rect x="60" y="328" width="560" height="44" rx="10" fill="#e6eff7" stroke="#bdd3e7"/>
+    <text x="340" y="355" text-anchor="middle" font-size="10" fill="#244f77">Chromium（headless）· 临时 workspace · 任务级短时 token · CPU / 内存 / 磁盘 / 时间上限</text>
+
+    <!-- right side targets -->
+    <rect x="690" y="60" width="330" height="78" rx="11" fill="#fffdf8" stroke="#a85a12"/>
+    <text x="855" y="84" text-anchor="middle" font-size="12" fill="#a85a12" font-weight="600">Evidence Gateway</text>
+    <text x="855" y="102" text-anchor="middle" font-size="9.5" fill="#5f6a62">仅工具端点 · 任务级 token · 白名单</text>
+    <text x="855" y="119" text-anchor="middle" font-size="9.5" fill="#5f6a62">Agent 看不到数据源凭证</text>
+    <rect x="690" y="152" width="330" height="70" rx="11" fill="#fffdf8" stroke="#0e6b5c"/>
+    <text x="855" y="175" text-anchor="middle" font-size="12" fill="#0e6b5c" font-weight="600">Model Gateway</text>
+    <text x="855" y="192" text-anchor="middle" font-size="9.5" fill="#5f6a62">OpenAI 兼容端点 · 脱敏 · 预算 · 审计</text>
+    <text x="855" y="208" text-anchor="middle" font-size="9.5" fill="#5f6a62">路由到云 API / 本地模型</text>
+    <rect x="690" y="236" width="330" height="70" rx="11" fill="#fffdf8" stroke="#244f77"/>
+    <text x="855" y="259" text-anchor="middle" font-size="12" fill="#244f77" font-weight="600">被测 Web 系统（SUT）</text>
+    <text x="855" y="276" text-anchor="middle" font-size="9.5" fill="#5f6a62">仅测试环境 · 域名 / IP 白名单</text>
+    <text x="855" y="292" text-anchor="middle" font-size="9.5" fill="#5f6a62">出网默认拒绝 · 经代理</text>
+    <rect x="690" y="320" width="330" height="72" rx="11" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="855" y="343" text-anchor="middle" font-size="12" fill="#1c2420" font-weight="600">本地文件 / 事件</text>
+    <text x="855" y="360" text-anchor="middle" font-size="9.5" fill="#5f6a62">产物上传本任务前缀 → 任务销毁</text>
+    <text x="855" y="376" text-anchor="middle" font-size="9.5" fill="#5f6a62">结构化结果 + 步骤证据 + 成本 → 事件表</text>
+
+    <line x1="642" y1="180" x2="686" y2="110" stroke="#a85a12" stroke-width="1.5" marker-end="url(#arA)"/>
+    <line x1="642" y1="200" x2="686" y2="190" stroke="#0e6b5c" stroke-width="1.5" marker-end="url(#arG)"/>
+    <line x1="642" y1="240" x2="686" y2="270" stroke="#244f77" stroke-width="1.5" marker-end="url(#arB)"/>
+    <line x1="642" y1="350" x2="686" y2="356" stroke="#7c8a82" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="668" y="98" font-size="8.5" fill="#a85a12">工具</text>
+    <text x="668" y="176" font-size="8.5" fill="#0e6b5c">推理</text>
+    <text x="668" y="246" font-size="8.5" fill="#244f77">浏览</text>
+  </svg>
+
+  <div class="grid g2">
+    <div class="card"><h4>Agent 的四个任务类型</h4><ul>
+      <li><strong>explore</strong>：在测试环境探索核心旅程，输出结构化观察与候选步骤；默认 20–30 步 / 120–300 秒。</li>
+      <li><strong>draft</strong>：基于测试点 / 需求 / 缺陷生成 Case Spec 草稿，经 Schema 校验后入草稿库。</li>
+      <li><strong>triage</strong>：失败现场查看、复现、归因；3–5 步预算，输出类别 + 证据 + 补丁建议。</li>
+      <li><strong>repair</strong>：有界修复建议；禁止自动删用例 / 弱化断言；结果必须显式确认（自用即本人确认）。</li>
+    </ul></div>
+    <div class="card"><h4>启动自检（fail-closed）</h4><ul>
+      <li>浏览器必须为本地 Chromium 或指定 CDP；检测到默认云 Browser 直接拒绝启动。</li>
+      <li>模型 base_url 必须指向 Model Gateway；检测到默认网关 / 厂商 SDK 直连直接拒绝。</li>
+      <li>运行目录只允许临时 workspace；不得挂载宿主目录、Docker socket、密钥保险箱。</li>
+      <li>域名 / 动作白名单为空时拒绝任务；预算未配置时使用项目默认值并记录。</li>
+    </ul></div>
+  </div>
+
+  <h3>3.2 Playwright Runner：回归的确定性来源</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:18%">维度</th><th style="width:82%">设计</th></tr></thead>
+      <tbody>
+        <tr><td><b>输入</b></td><td>CaseVersion 绑定的编译产物（Playwright 工程 / YAML，写入用例仓库 Git）与运行参数（环境、数据、分片、并发、重试策略）</td></tr>
+        <tr><td><b>确定性</b></td><td>固定浏览器版本 / 依赖 / 时区 / locale；stable locator 优先级：<code>role</code> → <code>data-testid</code> → CSS；web-first 断言；禁止 sleep</td></tr>
+        <tr><td><b>定位器</b></td><td>来自 M3-4 定位器注册表：data-testid 规范建议、Page Object 生成、失效检测与候选替换；变更进入 diff 审阅</td></tr>
+        <tr><td><b>并行</b></td><td>按用例分片；worker 独立浏览器上下文；全局并发受配额与浏览器池限制</td></tr>
+        <tr><td><b>证据</b></td><td>trace、video、截图、Console、<code>network.capture</code>、下载物；失败时补 DOM 快照；产物上传本地对象存储</td></tr>
+        <tr><td><b>业务断言</b></td><td>UI 断言在用例内；API 断言以 <code>network.capture</code> 为数据源（不依赖契约）；DB / 日志 / 不变量由 Evidence Gateway 采集，Verifier 统一判定</td></tr>
+        <tr><td><b>重试</b></td><td>仅基础设施类错误默认重试；断言失败不自动重试（除非策略启用 flaky 重跑）；每次 Attempt 独立记录</td></tr>
+        <tr><td><b>触发</b></td><td>手动 / CLI / 本地定时；外部 CI 通过调用 CLI 触发，不作为运行依赖</td></tr>
+        <tr><td><b>结论</b></td><td>Runner 只上报原始结果与证据，不写 Verdict；判定由 Verifier 负责</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>3.3 预算与并发控制</h3>
+  <div class="grid g3">
+    <div class="card"><span class="num">任务级</span><h4>硬预算</h4><p>步数 / 墙钟 / 金额三道上限；任一触顶即中止并标记 <code>blocked / budget_exceeded</code>，不进入重试。</p></div>
+    <div class="card"><span class="num">运行级</span><h4>并发与队列</h4><p>优先级队列；一 Agent 一 Browser；队列背压、限流、死信告警；快速失败可配置；flaky 重跑与隔离（P1）。</p></div>
+    <div class="card"><span class="num">项目级</span><h4>成本与配额</h4><p>运行成本（模型 + 浏览器 + 重试）与人工耗时（人审 + 修订 + 确认）分开统计；单用例运行成本目标 ≤$0.2；人工耗时单列 ≤10 分钟 / 用例并随阶段下降。</p></div>
+  </div>
+</section>
+<!-- 04 -->
+<section id="s4">
+  <div class="sec-head"><span class="sec-num">04 / EVIDENCE &amp; VERIFY</span><h2>证据面与独立验证：没有证据就没有 pass</h2></div>
+  <p class="lead">验证的可信度来自三件事：<strong>预期有来源</strong>（PRD / 验收标准 / 业务不变量，不是代码；契约仅作补充）、<strong>实际有证据</strong>（<code>network.capture</code> 一等证据，脱敏、不可变、可追溯）、<strong>判定有规则</strong>（确定性断言 + 五态决策 + 人工确认）。Agent 的 <code>success</code> 与 Judge 只写诊断字段。</p>
+
+  <h3>4.1 独立验证流水线</h3>
+  <svg class="arch-svg" viewBox="0 0 1080 470" role="img" aria-label="独立验证流水线与五态判定">
+    <rect x="20" y="16" width="1040" height="438" rx="16" fill="#faf7ef" stroke="#e7e0d2"/>
+    <!-- diagnostic strip -->
+    <rect x="40" y="34" width="1000" height="42" rx="10" fill="#fbe7e3" stroke="#e6b8b0" stroke-dasharray="5 4"/>
+    <text x="540" y="60" text-anchor="middle" font-size="10.5" fill="#a9342a" font-weight="600">执行者输出（Agent success / Judge / 原始结果 / 截图）→ 仅写入诊断字段与风险信号，不参与最终判定</text>
+    <!-- expected -->
+    <rect x="40" y="96" width="220" height="118" rx="12" fill="#fffdf8" stroke="#0e6b5c" stroke-width="1.6"/>
+    <text x="150" y="120" text-anchor="middle" font-size="12.5" fill="#0e6b5c" font-weight="600">Expected 预期</text>
+    <text x="150" y="141" text-anchor="middle" font-size="10" fill="#2c3832">PRD · 验收标准</text>
+    <text x="150" y="158" text-anchor="middle" font-size="10" fill="#2c3832">业务不变量 · 契约（补充，P2）</text>
+    <text x="150" y="175" text-anchor="middle" font-size="10" fill="#2c3832">每条断言带来源引用</text>
+    <text x="150" y="198" text-anchor="middle" font-size="9.2" fill="#8a8170">代码只作上下文，不作答案</text>
+    <!-- actual -->
+    <rect x="40" y="246" width="220" height="138" rx="12" fill="#fffdf8" stroke="#a85a12" stroke-width="1.6"/>
+    <text x="150" y="270" text-anchor="middle" font-size="12.5" fill="#a85a12" font-weight="600">Actual 实际证据</text>
+    <text x="150" y="291" text-anchor="middle" font-size="10" fill="#2c3832">Evidence Pack（不可变）</text>
+    <text x="150" y="308" text-anchor="middle" font-size="10" fill="#2c3832">network.capture · UI · API</text>
+    <text x="150" y="325" text-anchor="middle" font-size="10" fill="#2c3832">DB · 日志 · Trace（P1）</text>
+    <text x="150" y="342" text-anchor="middle" font-size="10" fill="#2c3832">截图 · Console · 成本</text>
+    <text x="150" y="365" text-anchor="middle" font-size="9.2" fill="#8a8170">hash · 完整性 · 缺失项</text>
+    <!-- verifier -->
+    <rect x="320" y="84" width="350" height="316" rx="14" fill="#fffdf8" stroke="#0e6b5c" stroke-width="1.8"/>
+    <text x="495" y="110" text-anchor="middle" font-size="13" fill="#0e6b5c" font-weight="600">Independent Verifier</text>
+    <text x="495" y="127" text-anchor="middle" font-size="9.5" fill="#8a8170">平台拥有 · 版本化规则 · 与执行引擎解耦</text>
+    <rect x="342" y="142" width="306" height="40" rx="8" fill="#e3f0eb" stroke="#b9d6cc"/>
+    <text x="495" y="167" text-anchor="middle" font-size="10.5" fill="#0e6b5c">1 证据完整性校验 · 缺失 → cannot_verify</text>
+    <rect x="342" y="190" width="306" height="40" rx="8" fill="#e3f0eb" stroke="#b9d6cc"/>
+    <text x="495" y="215" text-anchor="middle" font-size="10.5" fill="#0e6b5c">2 确定性断言：UI / Network·API / DB / 日志 / 视觉</text>
+    <rect x="342" y="238" width="306" height="40" rx="8" fill="#e3f0eb" stroke="#b9d6cc"/>
+    <text x="495" y="263" text-anchor="middle" font-size="10.5" fill="#0e6b5c">3 业务不变量 / 对账（P2）· 反弱化 diff 检查</text>
+    <rect x="342" y="286" width="306" height="40" rx="8" fill="#e3f0eb" stroke="#b9d6cc"/>
+    <text x="495" y="311" text-anchor="middle" font-size="10.5" fill="#0e6b5c">4 五态决策表 + 置信度 / 理由 / 失败分类</text>
+    <rect x="342" y="334" width="306" height="40" rx="8" fill="#e3f0eb" stroke="#b9d6cc"/>
+    <text x="495" y="359" text-anchor="middle" font-size="10.5" fill="#0e6b5c">5 人工确认：确认 / 否决 / 备注（自用即本人确认）</text>
+    <!-- verdicts -->
+    <rect x="730" y="84" width="310" height="230" rx="14" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="885" y="108" text-anchor="middle" font-size="12" fill="#1c2420" font-weight="600">Verdict 五态</text>
+    <rect x="750" y="122" width="270" height="28" rx="14" fill="#e3f0eb"/>
+    <text x="885" y="141" text-anchor="middle" font-size="10.5" fill="#0e6b5c" font-weight="600">pass · 断言全过 + 证据完整 + 无阻塞</text>
+    <rect x="750" y="156" width="270" height="28" rx="14" fill="#fbe7e3"/>
+    <text x="885" y="175" text-anchor="middle" font-size="10.5" fill="#a9342a" font-weight="600">fail · 断言失败且证据充分</text>
+    <rect x="750" y="190" width="270" height="28" rx="14" fill="#fbefdc"/>
+    <text x="885" y="209" text-anchor="middle" font-size="10.5" fill="#a85a12" font-weight="600">blocked · 环境 / 依赖 / 预算</text>
+    <rect x="750" y="224" width="270" height="28" rx="14" fill="#e6eff7"/>
+    <text x="885" y="243" text-anchor="middle" font-size="10.5" fill="#244f77" font-weight="600">cannot_verify · 证据缺失 / 预期不明</text>
+    <rect x="750" y="258" width="270" height="28" rx="14" fill="#eee8dc"/>
+    <text x="885" y="277" text-anchor="middle" font-size="10.5" fill="#6c6252" font-weight="600">error · 执行异常 / 脚本错误</text>
+    <text x="885" y="302" text-anchor="middle" font-size="9" fill="#8a8170">flaky 为独立属性标签，不混入判定枚举</text>
+    <!-- human confirmation -->
+    <rect x="730" y="324" width="310" height="66" rx="12" fill="#fffdf8" stroke="#0e6b5c" stroke-width="1.5"/>
+    <text x="885" y="348" text-anchor="middle" font-size="11.5" fill="#0e6b5c" font-weight="600">人工确认 · Human Confirmation</text>
+    <text x="885" y="366" text-anchor="middle" font-size="9.5" fill="#5f6a62">对 Verdict 确认 / 否决 / 备注</text>
+    <text x="885" y="382" text-anchor="middle" font-size="9.5" fill="#5f6a62">记录确认人 / 证据快照 / 时间 · 只追加</text>
+    <!-- report -->
+    <rect x="730" y="402" width="310" height="48" rx="12" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="885" y="423" text-anchor="middle" font-size="11" fill="#1c2420" font-weight="600">报告与证据查看器</text>
+    <text x="885" y="440" text-anchor="middle" font-size="9.2" fill="#5f6a62">HTML / JSON · 证据联动 · cannot_verify 显式展示</text>
+    <!-- arrows -->
+    <line x1="262" y1="155" x2="318" y2="180" stroke="#0e6b5c" stroke-width="1.5" marker-end="url(#arG)"/>
+    <line x1="262" y1="315" x2="318" y2="300" stroke="#a85a12" stroke-width="1.5" marker-end="url(#arA)"/>
+    <line x1="672" y1="200" x2="728" y2="190" stroke="#0e6b5c" stroke-width="1.5" marker-end="url(#arG)"/>
+    <line x1="885" y1="316" x2="885" y2="322" stroke="#0e6b5c" stroke-width="1.5" marker-end="url(#arG)"/>
+    <line x1="885" y1="390" x2="885" y2="400" stroke="#7c8a82" stroke-width="1.5" marker-end="url(#ar)"/>
+  </svg>
+
+  <h3>4.2 证据适配工具与护栏</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:21%">工具（优先级）</th><th style="width:30%">输入 → 输出</th><th style="width:49%">护栏</th></tr></thead>
+      <tbody>
+        <tr><td><code>network.capture</code> <span class="tag ok">P0</span></td><td>Runner 采集的请求 / 响应 / 状态码 / 耗时 / 关键头 + step_id → 归一化网络证据，关联用例步骤</td><td>域名白名单；关键头过滤；body 大小上限；PII 脱敏；只读落盘；作为一等证据与 API 断言数据源（不依赖契约）</td></tr>
+        <tr><td><code>repo.lookup</code> <span class="tag mid">P1</span></td><td>固定 commit + path / symbol / route → 片段、路径、团队、变更摘要</td><td>只读镜像 / API；路径白名单；输出截断；仅作上下文，不作预期来源</td></tr>
+        <tr><td><code>log.query</code> <span class="tag mid">P1</span></td><td>trace_id / 时间窗 / 关键字 → 结构化日志（脱敏）</td><td>时间窗与条数上限；参数化；字段投影；PII 脱敏；审计</td></tr>
+        <tr><td><code>db.snapshot</code> <span class="tag mid">P1</span></td><td>table + key + before/after → 行 / 行集、hash、行数</td><td>表白名单；只读副本；参数化；<code>LIMIT</code>；语句超时；字段掩码</td></tr>
+        <tr><td><code>contract.get</code> <span class="tag info">P2</span></td><td>service + route / schema → OpenAPI / Protobuf 片段与约束</td><td>只读契约索引；版本固定；字段级引用；仅作补充</td></tr>
+        <tr><td><code>db.assert_invariant</code> <span class="tag info">P2</span></td><td>rule_id + params → 通过 / 失败、证据行、差异</td><td>规则库预定义；只读事务；结果固化到 Evidence Pack</td></tr>
+        <tr><td><code>reconcile</code> <span class="tag info">P2</span></td><td>多源 + 关联键 → 对账结果与差异</td><td>源白名单；规则版本化；跨源 key（order_id / trace_id）；审计</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid g2">
+    <div class="card" style="background:#fbf2e3;border-color:#ecd6b4"><h4 style="color:var(--amber)">Evidence Pack 硬规则</h4><ul>
+      <li>内容寻址 + 只读；写入后不可变；Verdict 绑定 <code>pack_id + hash</code>。</li>
+      <li>每条用例定义 <code>evidence_required</code>（含 <code>network.capture</code> 等）；缺失即 <code>completeness &lt; 1</code>，不得 <code>pass</code>。</li>
+      <li>查询原文、时间、来源、脱敏字段、hash 全部入包，支持重放与审计导出。</li>
+      <li>Evidence Gateway 生成 manifest；Agent 不能伪造或补写证据；缺证即 <code>cannot_verify</code> 是一等状态。</li>
+    </ul></div>
+    <div class="card" style="background:#fbe7e3;border-color:#e6b8b0"><h4 style="color:var(--red)">反弱化与信任控制</h4><ul>
+      <li>断言 / 预期修改必须生成 diff 并显式确认（自用即本人确认，留记录）；自动改动只允许新增，不允许删除 / 放宽。</li>
+      <li>禁止自动删除用例、自动 skip、自动降低断言强度。</li>
+      <li>周期性变异测试抽检（P1）：故意注入缺陷，验证断言能否捕获。</li>
+      <li>独立 LLM Judge（P2）使用异模型 / 独立 rubric，仅作解释或低风险补充。</li>
+    </ul></div>
+  </div>
+</section>
+<!-- 05 -->
+<section id="s5">
+  <div class="sec-head"><span class="sec-num">05 / DATA MODEL</span><h2>数据模型：版本、证据与判定不可变</h2></div>
+  <p class="lead">数据模型服务三条主线：<strong>资产版本化</strong>（Case Spec / 编译产物 / 定位器 / 断言库 / Baseline / 回归集）、<strong>证据不可变</strong>（Evidence Pack / <code>network.capture</code> / hash）、<strong>结论可追溯</strong>（Verdict / 人工确认 / 审计）。所有写入带项目隔离，跨模块只通过应用服务与领域事件；资产以本地文件 + Git 为源。</p>
+
+  <h3>5.1 领域模型总览</h3>
+  <pre>Project ──&lt; Application ──&lt; Environment
+   │
+   ├──&lt; Requirement ──&lt; AcceptanceCriterion
+   │        │
+   │        └──&lt; TestPoint ──&lt; CaseSpec ──&lt; CaseVersion ──&lt; Baseline / RegressionSet
+   │                                           │
+   │                                           ├──&lt; CompiledAsset（Git 用例仓库）
+   │                                           └──&lt; TraceLink
+   ├──&lt; LocatorRegistry ──&lt; LocatorEntry
+   ├──&lt; AssertionLibrary ──&lt; AssertionDef
+   ├──&lt; Run ──&lt; Attempt ──&lt; CaseExecution ──&lt; StepRecord
+   │                              │
+   │                              ├──&lt; AssertionResult
+   │                              └──&lt; EvidencePack ──&lt; EvidenceRef（含 network.capture）
+   ├──&lt; Verdict ──&lt; HumanConfirmation
+   ├──&lt; DefectRecord（本地；可选导出）
+   ├──&lt; SeedDefectBenchmark / EvalSet（M8）
+   └──&lt; AuditEvent</pre>
+
+  <h3>5.2 核心实体与不变量</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:17%">实体</th><th style="width:40%">关键字段</th><th style="width:43%">不变量 / 约束</th></tr></thead>
+      <tbody>
+        <tr><td><b>Requirement / AcceptanceCriterion</b></td><td>title、source（PRD / 缺陷 / 变更）、acceptance_criteria、trace_refs</td><td>预期必须来自 PRD / 验收标准 / 业务不变量；代码只作上下文</td></tr>
+        <tr><td><b>TestPoint</b></td><td>requirement_id、method（等价类 / 边界 / 场景 / 状态迁移 / 判定表 / 正交 / 错误推测）、risk_level</td><td>必须关联需求或风险；“不可测”项显式标出</td></tr>
+        <tr><td><b>CaseSpec / CaseVersion</b></td><td>preconditions、data_refs、steps、assertions、priority、trace_refs、hash、git_commit</td><td>版本不可变；断言 expected 必须带来源；断言变更需显式确认</td></tr>
+        <tr><td><b>CompiledAsset</b></td><td>case_version_id、playwright_path / yaml、git_commit、diff_ref</td><td>与 Spec 同版本写入用例仓库；可 diff、可回滚；不得手改后不回写 Spec</td></tr>
+        <tr><td><b>LocatorRegistry / LocatorEntry</b></td><td>strategy（role / data-testid / css）、selector、page_object_ref、status、replacement_candidate</td><td>选择器优先级固定；失效检测；候选替换需 diff 审阅；禁止自动替换</td></tr>
+        <tr><td><b>AssertionDef</b></td><td>type（UI / Network·API / DB / 日志 / 视觉）、expected_template、source_ref、strength</td><td>断言库版本化；禁止自动弱化 / 删除；变更需显式确认</td></tr>
+        <tr><td><b>Baseline / RegressionSet</b></td><td>case_versions 快照、kind（smoke / core / full）、git_tag</td><td>发布即不可变；与风险 / 优先级绑定；回滚指向 Git tag</td></tr>
+        <tr><td><b>Run / Attempt</b></td><td>trigger（manual / CLI / schedule）、env、commit、case_set、budget、status、flaky_tag</td><td>重试创建新 Attempt；原始结果与判定分离；flaky 为独立属性</td></tr>
+        <tr><td><b>CaseExecution</b></td><td>run_id、case_version、engine、cost、duration、status、flaky_tag</td><td>每次执行绑定 Evidence Pack；不得无证据执行</td></tr>
+        <tr><td><b>EvidencePack</b></td><td>manifest、required、completeness、missing[]、hash、immutable、network_refs</td><td>内容寻址；写后只读；Verdict 引用 pack + hash</td></tr>
+        <tr><td><b>Verdict</b></td><td>verdict（pass / fail / blocked / cannot_verify / error）、confidence、failure_class、rationale、evidence_hash、confirmation_ref</td><td>不可变；只追加确认；<code>pass</code> 需完整性 1.0 且最终确认满足</td></tr>
+        <tr><td><b>HumanConfirmation</b></td><td>verdict_id、confirmer、decision（confirm / reject）、comment、evidence_hash、timestamp</td><td>最终确认由人完成（自用即本人确认）；不可覆盖；审计留存</td></tr>
+        <tr><td><b>DefectRecord</b></td><td>title、evidence_pack_id、state、external_ref（可选）</td><td>本地记录；可选导出；非运行依赖；关闭需修复回归验证通过</td></tr>
+        <tr><td><b>SeedDefectBenchmark / EvalSet</b></td><td>injected_defects、expected_detection、run_ref；samples、golden / holdout、version</td><td>种子缺陷基准 P0；回放集 20–30 条起步滚动扩充</td></tr>
+        <tr><td><b>AuditEvent</b></td><td>actor、action、resource、before/after、evidence_hash、timestamp</td><td>append-only；hash 链；不可篡改</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>5.3 四个关键状态机</h3>
+  <h4>用例（CaseSpec）</h4>
+  <div class="state-row">
+    <span class="pill plain">draft</span><span class="arrow-t">→ 提交 →</span>
+    <span class="pill info">in_review</span><span class="arrow-t">→ 自审通过 →</span>
+    <span class="pill">reviewed</span><span class="arrow-t">→ 发布 →</span>
+    <span class="pill">active</span><span class="arrow-t">→ 淘汰 →</span>
+    <span class="pill plain">deprecated</span>
+    <span class="note" style="margin-left:8px">驳回：in_review → draft；active 修改必须生成新版本；自用场景由本人自审并留记录</span>
+  </div>
+  <h4>执行（Run / CaseExecution）</h4>
+  <div class="state-row">
+    <span class="pill plain">queued</span><span class="arrow-t">→</span>
+    <span class="pill info">scheduled</span><span class="arrow-t">→</span>
+    <span class="pill">running</span><span class="arrow-t">→</span>
+    <span class="pill">completed</span>
+    <span class="note" style="margin-left:8px">另有 failed（基础设施 / 超时）· blocked（环境 / 依赖 / 预算）· cancelled；completed 只表示执行结束，不等于 pass；flaky 为独立属性标签</span>
+  </div>
+  <h4>判定（Verdict）</h4>
+  <div class="state-row">
+    <span class="pill">pass</span><span class="pill fail">fail</span><span class="pill warn">blocked</span><span class="pill info">cannot_verify</span><span class="pill plain">error</span>
+    <span class="note" style="margin-left:8px">由 Verifier 按决策表输出；flaky 为独立属性标签，不混入判定枚举；最终确认由人完成（自用即本人确认，留记录）</span>
+  </div>
+  <h4>定位器（LocatorEntry）</h4>
+  <div class="state-row">
+    <span class="pill plain">candidate</span><span class="arrow-t">→</span>
+    <span class="pill">active</span><span class="arrow-t">→ 失效检测 →</span>
+    <span class="pill warn">suspect</span><span class="arrow-t">→</span>
+    <span class="pill fail">invalid</span><span class="arrow-t">→</span>
+    <span class="pill plain">replaced / retired</span>
+    <span class="note" style="margin-left:8px">失效检测与候选替换（M3-4 P0）；替换进入 diff 审阅</span>
+  </div>
+
+  <h3>5.4 存储、分区与保留</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:17%">存储</th><th style="width:36%">内容</th><th style="width:22%">保留 / 清理</th><th style="width:25%">隔离</th></tr></thead>
+      <tbody>
+        <tr><td><b>SQLite</b></td><td>元数据、用例版本、定位器 / 断言库、Run、Verdict、人工确认、本地缺陷、审计索引</td><td>业务长期；本地单文件；随项目备份</td><td>按 <code>project_id</code> 隔离；WAL；可选 PostgreSQL（多人共享）</td></tr>
+        <tr><td><b>本地文件 / S3</b></td><td>截图、视频、trace、<code>network.capture</code>、日志摘录、快照、HTML / JSON 报告</td><td>默认 90–180 天；证据摘要长期；内容寻址只读</td><td>按项目 / 运行前缀；短时签名 URL（如启用 S3）</td></tr>
+        <tr><td><b>Git 用例仓库</b></td><td>Case Spec、编译产物（Playwright 工程 / YAML）、基线 tag、变更 diff</td><td>随仓库版本长期保留；可 diff / 回滚</td><td>每个项目独立仓库；只读挂载给 Runner</td></tr>
+        <tr><td><b>本地队列 / Redis</b></td><td>任务队列、缓存、限流、短任务去重</td><td>TTL 自动过期</td><td>按项目前缀</td></tr>
+        <tr><td><b>本地事件表 / NATS（可选）</b></td><td>领域事件、任务分发、重试</td><td>按表 / stream 7–30 天</td><td>按事件类型 / 项目路由</td></tr>
+        <tr><td><b>pgvector（可选）</b></td><td>知识条目、历史缺陷、评测样本 embedding</td><td>随知识条目更新 / 过期</td><td>按项目</td></tr>
+        <tr><td><b>审计</b></td><td>append-only 事件、hash 链、人工确认记录</td><td>不可篡改；本地导出</td><td>独立表 / 只追加文件</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">数据最小化：Evidence Gateway 返回前裁剪字段、脱敏 PII；本地对象同样脱敏；不把生产 PII 写入提示词或知识库；可配置 PII 不入模型（只入脱敏摘要）。</p>
+</section>
+<!-- 06 -->
+<section id="s6">
+  <div class="sec-head"><span class="sec-num">06 / FLOWS</span><h2>关键流程：从需求到资产沉淀的闭环</h2></div>
+  <p class="lead">流程按功能基线 v0.3 的 S0–S5 展开；不再有签字 / 门禁 / 评审会，准出只看产物是否齐备，一个人即可完成。所有长流程由本地持久化工作流承载；人工节点是工作流中的显式等待任务，不是“提示一下”。</p>
+
+  <h3>场景 × 阶段适用矩阵</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:26%">场景</th><th style="width:22%">走哪些阶段</th><th style="width:52%">说明</th></tr></thead>
+      <tbody>
+        <tr><td><b>新需求 / 新链路首次建用例</b></td><td>S0 → S5</td><td>全流程</td></tr>
+        <tr><td><b>提交 / PR 级回归</b></td><td>S3 → S4（选例）</td><td>用已有基线，不做 S0–S2；本地或 CLI 触发</td></tr>
+        <tr><td><b>迭代内补用例（缺陷 / 遗漏）</b></td><td>S0 或 S1 → S2 → S5</td><td>轻量，直接进基线</td></tr>
+        <tr><td><b>发布前全量回归</b></td><td>S3 → S4 → S5</td><td>全量 + 报告 + 缺陷验证</td></tr>
+        <tr><td><b>探索式验证 / 冒烟</b></td><td>S1（探索）→ S3 → S4</td><td>探索结果可一键转草稿回到 S1</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>6.1 S0–S2 用例生产（流程 A）</h3>
+  <div class="flow">
+    <div class="fnode"><div class="fn">01</div><h4>输入与测试点</h4><p>PRD / 验收标准 / 缺陷 → 测试点清单、验收标准映射</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">02</div><h4>输入解析草稿</h4><p>M2-1 结构化 Case Spec 草稿</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">03</div><h4>探索取证</h4><p>M2-4 browser-use 探索；Recorder 记录步骤 / Network / Console</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">04</div><h4>AI 预审</h4><p>M2-5 完整性 / 可执行性 / 断言强度 / 重复 / 可追溯（P1）</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">05</div><h4>自审修订</h4><p>M2-6 状态机 / diff / 评论 / 批准或驳回</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">06</div><h4>编译 + dry-run</h4><p>M3-2 写入用例仓库 Git；M3-6 试跑 1–2 次；标记 flaky</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">07</div><h4>基线与回归集</h4><p>M3-5 CaseVersion / Baseline / smoke·core·full</p></div>
+  </div>
+  <div class="callout blue">
+    <h4>产物准出（非签字门禁）</h4>
+    <p>自审通过、断言经确认、无重复 / 歧义用例；dry-run 通过且断言可执行；数据与账号可用；编译产物写入用例仓库 Git，与 Spec 同版本可 diff / 回滚；断言预期必须带来源（PRD / 验收标准 / 不变量）；AI 预审只是辅助，不能替代自审。生成工作流中任何一步失败都可恢复重跑，已产出的草稿与证据不丢。</p>
+  </div>
+
+  <h3>6.2 S3–S4 执行、证据与独立验证（流程 B）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:6%">#</th><th style="width:16%">参与方</th><th style="width:44%">动作</th><th style="width:34%">产物 / 事件</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>用户 / CLI</td><td>手动、CLI、本地定时、外部 CI 调 CLI；选择全量或变更选例（P1）</td><td><code>run.requested</code></td></tr>
+        <tr><td>2</td><td>Scheduling</td><td>变更选例、优先级、预算、环境就绪检查、并发配额</td><td>Run / Attempt 计划</td></tr>
+        <tr><td>3</td><td>Playwright Runner</td><td>执行受影响回归；采集 trace / video / 截图 / Console / <code>network.capture</code></td><td>原始结果 + 网络证据 + 成本</td></tr>
+        <tr><td>4</td><td>Agent Runner</td><td>探索 / 冒烟任务（如配置）；Recorder 采集步骤与 Network / Console</td><td>结构化观察 + 步骤证据</td></tr>
+        <tr><td>5</td><td>Evidence Gateway</td><td><code>network.capture</code> 归一化与步骤关联；按需查 DB 快照（P1）；脱敏；构建不可变 Evidence Pack</td><td><code>evidence.recorded</code></td></tr>
+        <tr><td>6</td><td>Verifier</td><td>完整性 → 断言 → 不变量（P2）→ 五态决策 → 置信度 / 理由 / 失败分类</td><td>Verdict</td></tr>
+        <tr><td>7</td><td>人工确认</td><td>对 Verdict 确认 / 否决 / 备注；记录确认人、证据快照、时间</td><td><code>confirmation.recorded</code></td></tr>
+        <tr><td>8</td><td>Reporting</td><td>HTML / JSON 报告、证据查看器、JUnit / CLI 输出（P1）</td><td><code>verdict.computed</code> / 报告链接</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>6.3 S5 失败归因与修复验证（流程 C）</h3>
+  <div class="grid g2">
+    <div class="card"><span class="num">TRIAGE</span><h4>有界归因</h4><ul>
+      <li>失败进入 Triage 队列；Verifier 给出初步 <code>failure_class</code> 与证据引用。</li>
+      <li>browser-use 归因任务 3–5 步：看现场、复现、查日志 / DB 证据。</li>
+      <li>输出类别（产品缺陷 / 数据 / 环境 / flaky / 脚本 / Agent 误判）+ 证据 + 补丁建议。</li>
+      <li>人工确认归因；禁止自动弱化断言 / 删用例；补丁进入评审。</li>
+    </ul></div>
+    <div class="card"><span class="num">CLOSE</span><h4>缺陷闭环 / 用例修订</h4><ul>
+      <li>分支一（产品缺陷）：记一条本地缺陷（含证据包），可选导出到表格 / 文档 / 外部工具；修复后自动回归验证并关闭。</li>
+      <li>分支二（用例 / 数据 / 环境 / flaky）：修订用例（断言变更需显式确认），重新 dry-run，更新基线；flaky 用例进隔离区并标记。</li>
+      <li>禁止自动弱化断言 / 删除用例；所有决策与证据写入本地审计链。</li>
+      <li>重复失败可聚类去重（P2），避免噪声淹没真实缺陷。</li>
+    </ul></div>
+  </div>
+
+  <h3>6.4 探索 / 冒烟（流程 D）</h3>
+  <div class="flow">
+    <div class="fnode"><div class="fn">01</div><h4>选模板</h4><p>核心链路 / 新功能 / 风险区域</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">02</div><h4>探索</h4><p>browser-use 隔离环境探索</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">03</div><h4>取证</h4><p>步骤 / 截图 / Network / Console</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">04</div><h4>判定</h4><p>独立 Verdict 判定</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">05</div><h4>报告</h4><p>探索报告与证据包</p></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fn">06</div><h4>转草稿</h4><p>一键转回归草稿 → 回 S1</p></div>
+  </div>
+
+  <h3>6.5 S5 管控、沉淀与评测（流程 E / F）</h3>
+  <div class="grid g2">
+    <div class="card"><span class="num">流程 F</span><h4>资产管控</h4><ul>
+      <li>版本 / 基线 / 回归集维护；用例与编译产物同版本可 diff、可回滚（Git）。</li>
+      <li>断言与定位器变更审阅；失效定位器检测与替换；Page Object 生成。</li>
+      <li>追踪矩阵更新（需求 ↔ 测试点 ↔ 用例 ↔ 代码 ↔ 缺陷 ↔ 证据）；过期 / 冗余用例淘汰。</li>
+    </ul></div>
+    <div class="card"><span class="num">流程 E</span><h4>评测与迭代</h4><ul>
+      <li>维护种子缺陷基准集（M8-1 P0）与回放集（20–30 条起步，滚动扩充至 50–300 条）。</li>
+      <li>调整 prompt / 模板 / 模型 / 工具前先跑评测，对比检出率、误报率、成本。</li>
+      <li>收集 BadCase 与人工修改；达标后再升级 browser-use 版本（先过契约测试）。</li>
+    </ul></div>
+  </div>
+  <div class="callout">
+    <h4>评测纪律（非门禁）</h4>
+    <p>prompt / 模型 / 工具 / browser-use 版本 / Verifier 规则变更前先跑评测集；指标（探索成功率、草稿采纳率、断言正确率、误报 / 漏报、运行成本、人工耗时）相对基线不得显著退化；不达标先修正再上线。指标口径按 v0.3：运行成本与人工耗时分开统计，北极星为每周处于 active 且连续两周判定一致的核心旅程数。</p>
+  </div>
+</section>
+<!-- 07 -->
+<section id="s7">
+  <div class="sec-head"><span class="sec-num">07 / DEPLOY &amp; SECURITY</span><h2>部署与安全：把边界变成隔离与白名单</h2></div>
+  <p class="lead">安全不是文档里的原则，而是本地部署分区、容器沙箱、出网代理与白名单。设计目标是<strong>即使 Agent 被页面提示注入、即使 Runner 被攻破，也拿不到数据源凭证、写不了元数据库、出不了白名单</strong>。默认单机 / 常驻机器、一条命令启动；不引入外部平台依赖。</p>
+
+  <h3>7.1 部署分区与网络策略</h3>
+  <svg class="arch-svg" viewBox="0 0 1080 520" role="img" aria-label="TraceProof 部署分区与网络边界">
+    <rect x="16" y="14" width="1048" height="492" rx="18" fill="#faf7ef" stroke="#e7e0d2"/>
+    <text x="36" y="40" font-size="11" fill="#8a8170" letter-spacing="2">DEPLOYMENT ZONES · NETWORK BOUNDARIES · LOCAL-FIRST</text>
+    <!-- control -->
+    <rect x="30" y="54" width="300" height="196" rx="14" fill="#f4faf7" stroke="#b9d6cc"/>
+    <text x="46" y="76" font-size="10.5" fill="#0e6b5c" font-weight="600">本地控制区 · traceproof-control</text>
+    <rect x="44" y="86" width="272" height="38" rx="8" fill="#fffdf8" stroke="#b9d6cc"/>
+    <text x="180" y="110" text-anchor="middle" font-size="10.5" fill="#1c2420">Web 工作台 · API / BFF · 本地 CLI</text>
+    <rect x="44" y="132" width="272" height="46" rx="8" fill="#fffdf8" stroke="#0e6b5c"/>
+    <text x="180" y="152" text-anchor="middle" font-size="10.5" fill="#0e6b5c" font-weight="600">Control Core（模块化单体）</text>
+    <text x="180" y="168" text-anchor="middle" font-size="9" fill="#5f6a62">无 Agent 执行 · 无数据源凭证</text>
+    <rect x="44" y="186" width="130" height="46" rx="8" fill="#fffdf8" stroke="#b9d6cc"/>
+    <text x="109" y="206" text-anchor="middle" font-size="10" fill="#1c2420">Workflow</text>
+    <text x="109" y="221" text-anchor="middle" font-size="8.8" fill="#5f6a62">本地持久化 · 恢复</text>
+    <rect x="186" y="186" width="130" height="46" rx="8" fill="#fffdf8" stroke="#b9d6cc"/>
+    <text x="251" y="206" text-anchor="middle" font-size="10" fill="#1c2420">导出 / 集成</text>
+    <text x="251" y="221" text-anchor="middle" font-size="8.8" fill="#5f6a62">可选导出 · CLI</text>
+
+    <!-- evidence -->
+    <rect x="350" y="54" width="300" height="196" rx="14" fill="#fdf8ee" stroke="#e6cfa8"/>
+    <text x="366" y="76" font-size="10.5" fill="#a85a12" font-weight="600">证据区 · traceproof-evidence</text>
+    <rect x="364" y="86" width="272" height="52" rx="8" fill="#fffdf8" stroke="#a85a12"/>
+    <text x="500" y="108" text-anchor="middle" font-size="10.5" fill="#a85a12" font-weight="600">Evidence Gateway</text>
+    <text x="500" y="125" text-anchor="middle" font-size="9" fill="#5f6a62">工具端点 · 策略检查 · 脱敏 · 审计</text>
+    <rect x="364" y="146" width="272" height="42" rx="8" fill="#fffdf8" stroke="#e6cfa8"/>
+    <text x="500" y="166" text-anchor="middle" font-size="10" fill="#1c2420">Connectors：repo / log / db / contract(可选)</text>
+    <text x="500" y="180" text-anchor="middle" font-size="8.8" fill="#8a6a3c">只读凭证仅在此区使用</text>
+    <rect x="364" y="196" width="272" height="38" rx="8" fill="#fbf3e5" stroke="#e6cfa8" stroke-dasharray="4 4"/>
+    <text x="500" y="220" text-anchor="middle" font-size="9" fill="#8a6a3c">network.capture 归一化 · 表白名单 · 脱敏 · 审计</text>
+
+    <!-- external -->
+    <rect x="670" y="54" width="380" height="196" rx="14" fill="#fffdf8" stroke="#c9bfae" stroke-dasharray="5 4"/>
+    <text x="686" y="76" font-size="10.5" fill="#6c6252" font-weight="600">外部系统（不在本机 / 集群内）</text>
+    <rect x="684" y="86" width="166" height="40" rx="8" fill="#fbf3e5" stroke="#e6cfa8"/>
+    <text x="767" y="111" text-anchor="middle" font-size="10" fill="#6d4b22">代码仓库 / 契约（可选）</text>
+    <rect x="862" y="86" width="174" height="40" rx="8" fill="#fbf3e5" stroke="#e6cfa8"/>
+    <text x="949" y="111" text-anchor="middle" font-size="10" fill="#6d4b22">日志平台</text>
+    <rect x="684" y="134" width="166" height="40" rx="8" fill="#fbf3e5" stroke="#e6cfa8"/>
+    <text x="767" y="159" text-anchor="middle" font-size="10" fill="#6d4b22">数据库只读副本</text>
+    <rect x="862" y="134" width="174" height="40" rx="8" fill="#e6eff7" stroke="#bdd3e7"/>
+    <text x="949" y="159" text-anchor="middle" font-size="10" fill="#244f77">被测 Web 系统（SUT）</text>
+    <rect x="684" y="184" width="352" height="50" rx="8" fill="#fffdf8" stroke="#ddd5c6" stroke-dasharray="4 4"/>
+    <text x="860" y="205" text-anchor="middle" font-size="9.5" fill="#5f6a62">Runner 出网：默认拒绝 → 白名单代理 → SUT / Evidence / Model</text>
+    <text x="860" y="221" text-anchor="middle" font-size="9.5" fill="#5f6a62">控制面出网：仅模型 / 可选导出；无数据源直连</text>
+
+    <!-- execution -->
+    <rect x="30" y="270" width="460" height="220" rx="14" fill="#f2f7fc" stroke="#bdd3e7"/>
+    <text x="46" y="292" font-size="10.5" fill="#244f77" font-weight="600">执行区 · 每任务独立容器（结束后销毁）</text>
+    <rect x="44" y="302" width="432" height="120" rx="10" fill="#fffdf8" stroke="#244f77" stroke-dasharray="5 4"/>
+    <rect x="56" y="314" width="200" height="96" rx="8" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="156" y="336" text-anchor="middle" font-size="10.5" fill="#244f77" font-weight="600">Agent Runner</text>
+    <text x="156" y="352" text-anchor="middle" font-size="8.8" fill="#5f6a62">browser-use 1.0.x Adapter</text>
+    <text x="156" y="366" text-anchor="middle" font-size="8.8" fill="#5f6a62">Chromium / CDP · 无默认云</text>
+    <text x="156" y="380" text-anchor="middle" font-size="8.8" fill="#5f6a62">Budget / Policy / Recorder</text>
+    <text x="156" y="396" text-anchor="middle" font-size="8.5" fill="#8a8170">非 root · 只读根 · 临时工作区</text>
+    <rect x="264" y="314" width="200" height="96" rx="8" fill="#f7fafc" stroke="#bdd3e7"/>
+    <text x="364" y="336" text-anchor="middle" font-size="10.5" fill="#244f77" font-weight="600">Playwright Runner</text>
+    <text x="364" y="352" text-anchor="middle" font-size="8.8" fill="#5f6a62">确定性回归 · 分片</text>
+    <text x="364" y="366" text-anchor="middle" font-size="8.8" fill="#5f6a62">trace / video / 截图 / network.capture</text>
+    <text x="364" y="380" text-anchor="middle" font-size="8.8" fill="#5f6a62">输入用例仓库编译产物</text>
+    <text x="364" y="396" text-anchor="middle" font-size="8.5" fill="#8a8170">与 Agent 同级沙箱基线</text>
+    <rect x="44" y="432" width="432" height="44" rx="8" fill="#fffdf8" stroke="#bdd3e7"/>
+    <text x="260" y="459" text-anchor="middle" font-size="10" fill="#1c2420">Provisioner：环境就绪 · 造数 / 清理 · 开关 / Mock（受限权限）</text>
+
+    <!-- model -->
+    <rect x="510" y="270" width="250" height="220" rx="14" fill="#f4faf7" stroke="#b9d6cc"/>
+    <text x="526" y="292" font-size="10.5" fill="#0e6b5c" font-weight="600">模型区 · traceproof-model</text>
+    <rect x="526" y="304" width="218" height="70" rx="8" fill="#fffdf8" stroke="#0e6b5c"/>
+    <text x="635" y="328" text-anchor="middle" font-size="10.5" fill="#0e6b5c" font-weight="600">Model Gateway</text>
+    <text x="635" y="345" text-anchor="middle" font-size="8.8" fill="#5f6a62">路由 · 脱敏 · 预算</text>
+    <text x="635" y="360" text-anchor="middle" font-size="8.8" fill="#5f6a62">缓存 · 审计 · 注入信号</text>
+    <rect x="526" y="388" width="218" height="60" rx="8" fill="#fffdf8" stroke="#b9d6cc" stroke-dasharray="5 4"/>
+    <text x="635" y="412" text-anchor="middle" font-size="10" fill="#1c2420">模型服务</text>
+    <text x="635" y="429" text-anchor="middle" font-size="8.8" fill="#5f6a62">云 API / 本地模型 · 可全断网</text>
+    <text x="635" y="470" text-anchor="middle" font-size="8.8" fill="#8a8170">业务模块不得直连厂商 SDK / 密钥</text>
+
+    <!-- data -->
+    <rect x="780" y="270" width="270" height="220" rx="14" fill="#f6f4ee" stroke="#dcd3c2"/>
+    <text x="796" y="292" font-size="10.5" fill="#4b4438" font-weight="600">数据区 · traceproof-data</text>
+    <rect x="794" y="304" width="242" height="36" rx="8" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="915" y="327" text-anchor="middle" font-size="9.5" fill="#1c2420">SQLite（元数据 / 判定 / 确认 / 审计索引）</text>
+    <rect x="794" y="348" width="242" height="36" rx="8" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="915" y="371" text-anchor="middle" font-size="9.5" fill="#1c2420">本地文件 / S3（内容寻址 · 只读）</text>
+    <rect x="794" y="392" width="242" height="36" rx="8" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="915" y="415" text-anchor="middle" font-size="9.5" fill="#1c2420">Git 用例仓库 · 本地队列 / Redis</text>
+    <rect x="794" y="436" width="242" height="40" rx="8" fill="#fffdf8" stroke="#ddd5c6"/>
+    <text x="915" y="461" text-anchor="middle" font-size="9.2" fill="#5f6a62">密钥保险箱 · 本地审计 hash 链 · OTel（可选）</text>
+
+    <!-- arrows -->
+    <line x1="180" y1="250" x2="180" y2="268" stroke="#244f77" stroke-width="1.5" marker-end="url(#arB)"/>
+    <text x="188" y="264" font-size="8.5" fill="#244f77">调度任务</text>
+    <line x1="422" y1="268" x2="422" y2="252" stroke="#a85a12" stroke-width="1.5" marker-end="url(#arA)"/>
+    <text x="430" y="264" font-size="8.5" fill="#a85a12">network.capture / evidence.* 工具</text>
+    <line x1="652" y1="152" x2="668" y2="152" stroke="#a85a12" stroke-width="1.5" marker-end="url(#arA)"/>
+    <text x="660" y="144" font-size="8" fill="#a85a12">只读</text>
+    <line x1="492" y1="366" x2="524" y2="350" stroke="#0e6b5c" stroke-width="1.5" marker-end="url(#arG)"/>
+    <text x="498" y="358" font-size="8.2" fill="#0e6b5c">推理</text>
+    <line x1="635" y1="376" x2="635" y2="386" stroke="#0e6b5c" stroke-width="1.4" marker-end="url(#arG)"/>
+    <line x1="760" y1="420" x2="792" y2="420" stroke="#7c8a82" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+    <text x="776" y="412" font-size="8" fill="#5f6a62">用量 / 审计</text>
+  </svg>
+  <div class="legend"><span><i style="background:#f4faf7;border:1px solid #0e6b5c"></i>控制 / 模型</span><span><i style="background:#f2f7fc;border:1px solid #244f77"></i>执行</span><span><i style="background:#fdf8ee;border:1px solid #a85a12"></i>证据</span><span><i style="background:#f6f4ee;border:1px solid #8a8170"></i>数据</span><span>虚线框：外部 / 沙箱 / 可选路径</span></div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:22%">源 → 目标</th><th style="width:40%">允许</th><th style="width:38%">禁止</th></tr></thead>
+      <tbody>
+        <tr><td><b>Runner → Control API</b></td><td>结果 / 事件 / 状态回写（mTLS / 任务 token）</td><td>直连元数据库、本地队列、密钥保险箱</td></tr>
+        <tr><td><b>Runner → Evidence Gateway</b></td><td>工具端点 + <code>network.capture</code> 上报（任务级 token + 白名单）</td><td>直连日志 / DB / 仓库</td></tr>
+        <tr><td><b>Runner → Model Gateway</b></td><td>推理端点</td><td>直连模型厂商 / 默认云端点</td></tr>
+        <tr><td><b>Runner → SUT</b></td><td>白名单域名 / IP，经出网代理</td><td>任意公网、内网横向、云元数据地址</td></tr>
+        <tr><td><b>Evidence → 数据源</b></td><td>只读副本 / 只读账号 / 只读 API</td><td>写操作、DDL、生产写</td></tr>
+        <tr><td><b>控制面 → 数据面</b></td><td>元数据 / 本地文件 / Git / 队列</td><td>绕过 Evidence Gateway 取业务数据</td></tr>
+        <tr><td><b>外部 → 平台</b></td><td>本地 CLI 入口 / 本地 Web（无公网暴露）</td><td>直接访问内部服务 / Runner</td></tr>
+        <tr><td><b>出网</b></td><td>代理白名单（模型、依赖仓库如需要）</td><td>默认拒绝；可全断网</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.2 沙箱基线（Runner 必须全部满足）</h3>
+  <div class="grid g2">
+    <div class="card"><h4>隔离与资源</h4><ul>
+      <li>每任务独立容器；不共享文件系统与浏览器；结束后销毁。</li>
+      <li>非 root；只读根文件系统；临时工作区；seccomp / AppArmor；可选 gVisor / Kata。</li>
+      <li>CPU / 内存 / 磁盘 / 进程上限；墙钟超时；浏览器并发数限制。</li>
+      <li>镜像固定 digest；最小镜像；依赖扫描；精确锁 <code>browser-use==1.0.x</code> 与浏览器版本。</li>
+    </ul></div>
+    <div class="card"><h4>凭证、产物与出网</h4><ul>
+      <li>不注入宿主密钥；任务级短时 token；<code>sensitive_data</code> 只放必要敏感字段替换值，不把密钥暴露给模型上下文。</li>
+      <li>敏感数据由 Tools 按需获取；2FA 验证码不进入模型上下文。</li>
+      <li>产物只上传本任务本地前缀 / 对象存储前缀；不挂载宿主目录；不接 Docker socket。</li>
+      <li>出网默认拒绝 + 白名单代理；禁止云元数据 IP；日志脱敏。</li>
+    </ul></div>
+  </div>
+
+  <h3>7.3 威胁 → 控制映射</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:17%">威胁</th><th style="width:38%">典型场景</th><th style="width:45%">架构控制</th></tr></thead>
+      <tbody>
+        <tr><td><b>提示注入</b></td><td>页面 / 文件 / 工具输出诱导 Agent 越权、泄露、执行恶意外动作</td><td>最小权限测试账号；域名 / 动作白名单；敏感操作显式确认；页面内容标记为不可信；监控注入信号并隔离任务（P2）；生产数据不入 Agent</td></tr>
+        <tr><td><b>任意代码执行</b></td><td>Agent 在持久 REPL 执行 Python，读写当前用户文件</td><td>每任务沙箱；非 root；只读根文件系统；临时工作区；无宿主挂载；资源 / 时间上限；任务后销毁</td></tr>
+        <tr><td><b>凭证泄露</b></td><td>Agent 获取 DB / 日志 / 模型密钥</td><td>凭证只在 Gateway / Connector；任务级短时 token；本地密钥保险箱；业务侧无厂商密钥</td></tr>
+        <tr><td><b>数据外泄</b></td><td>页面数据 / 证据被发往外部模型或公网</td><td>Model Gateway 脱敏；本地模型可选；出网拒绝；本地对象私有目录；短时签名 URL</td></tr>
+        <tr><td><b>数据越权</b></td><td>跨项目访问</td><td>项目级隔离；单用户本地部署（无 RBAC）；本地目录 / DB 隔离；逐请求授权；审计</td></tr>
+        <tr><td><b>数据源写入</b></td><td>SQL 注入、误写、DDL</td><td>只读副本 / 只读账号；参数化；语句白名单；只读事务 + 超时；策略拒绝写；审计</td></tr>
+        <tr><td><b>证据 / 判定篡改</b></td><td>修改截图、篡改 Verdict、事后补证据</td><td>Evidence Pack 内容寻址 + 只读；Verdict 引用 hash；审计 hash 链；关键记录只追加；复核机制</td></tr>
+        <tr><td><b>弱化断言 / 删用例</b></td><td>自动修复牺牲断言换通过</td><td>断言 diff 显式确认；禁止自动删 / skip / 放宽；变异测试抽检（P1）</td></tr>
+        <tr><td><b>供应链</b></td><td>browser-use / 依赖 / 镜像被投毒或破坏性升级</td><td>精确版本 + digest；依赖扫描 / SBOM；私有镜像仓库；升级演练 + 评测集</td></tr>
+        <tr><td><b>默认云误用</b></td><td>生产环境 <code>Browser()</code> 走云、模型走默认网关</td><td>启动自检拒绝；配置基线；部署校验；安全策略扫描</td></tr>
+        <tr><td><b>SSRF / 内网探测</b></td><td>Agent 访问元数据地址、内网服务</td><td>禁止元数据 IP；域名 / IP 白名单；网络策略；CDP 隔离</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <h4>审计与留痕（M9-4 · P1）</h4>
+    <p>审计事件覆盖操作、数据源配置与查询、用例评审与基线、执行触发、证据采集、判定、人工确认、模型调用元数据、导出。确认记录、证据 hash、版本只追加不可覆盖；本地审计日志 hash 链长期保留，支持本地导出。</p>
+  </div>
+</section>
+<!-- 08 -->
+<section id="s8">
+  <div class="sec-head"><span class="sec-num">08 / STACK &amp; ROADMAP</span><h2>技术选型与演进：先少而稳，再按压力拆</h2></div>
+  <p class="lead">Phase 0–1 的选型目标是<strong>组件最少、边界最清、单机可跑、一人可维护</strong>；每一层都保留 Adapter 或明确替换触发条件，避免早期过度设计，也避免后期重构资产。自用定位下不默认引入 Kubernetes、Temporal、NATS 等重型组件，按触发条件再升级。</p>
+
+  <h3>8.1 技术选型</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:14%">层</th><th style="width:28%">选型</th><th style="width:34%">理由</th><th style="width:24%">备选 / 触发替换</th></tr></thead>
+      <tbody>
+        <tr><td><b>后端</b></td><td>Python 3.12 + FastAPI + Pydantic v2</td><td>与 browser-use / Playwright / LLM 生态一致；Schema 复用（M3-2）</td><td>Go 仅用于高并发网关</td></tr>
+        <tr><td><b>工作流</b></td><td>本地持久化工作流（SQLite 任务表 + 可恢复执行）</td><td>单机一条命令启动、可恢复；人工确认是显式等待任务</td><td>规模化可选 Temporal / Argo</td></tr>
+        <tr><td><b>Agent 运行时</b></td><td>browser-use 1.0.x（精确锁定）+ Adapter</td><td>探索 / 草稿 / 归因能力；需封装隔离</td><td>Stagehand / Midscene（保持可替换）</td></tr>
+        <tr><td><b>确定性执行</b></td><td>Playwright</td><td>回归稳定、证据丰富、生态成熟</td><td>Cypress / Selenium</td></tr>
+        <tr><td><b>前端</b></td><td>React + Next.js + TypeScript</td><td>7 个页面的工作台交互；组件生态</td><td>Vue / SvelteKit</td></tr>
+        <tr><td><b>元数据</b></td><td>SQLite（单机 / 小团队共享；可选 PostgreSQL）</td><td>零运维、单文件、随项目备份；项目隔离</td><td>PostgreSQL（多人并发 / 常驻服务）</td></tr>
+        <tr><td><b>对象存储</b></td><td>本地文件系统（内容寻址 + 只读；可选 S3 / MinIO）</td><td>证据 / 截图 / trace / 报告；一条命令可跑</td><td>云对象存储</td></tr>
+        <tr><td><b>用例资产</b></td><td>Git 用例仓库</td><td>Case Spec + 编译产物同版本；可 diff、可回滚</td><td>现有代码库子目录</td></tr>
+        <tr><td><b>缓存 / 限流</b></td><td>本地队列 / Redis（可选）</td><td>任务队列、限流、短任务去重</td><td>—</td></tr>
+        <tr><td><b>事件 / 队列</b></td><td>本地事件表 / Outbox；规模化换 NATS / Kafka</td><td>轻量、可重放；满足 Outbox 消费</td><td>NATS JetStream / Kafka</td></tr>
+        <tr><td><b>知识检索</b></td><td>SQLite FTS / pgvector（可选）</td><td>少组件；足够 Phase 1–2</td><td>独立向量库 / 搜索</td></tr>
+        <tr><td><b>模型接入</b></td><td>Model Gateway（兼容 OpenAI）</td><td>路由、脱敏、预算、审计；可接云 API / 本地 vLLM</td><td>LiteLLM 作为起点</td></tr>
+        <tr><td><b>策略</b></td><td>本地策略配置（YAML；可选 OPA / Rego）</td><td>自用场景简单可读；可测试、版本化</td><td>OPA / Cedar</td></tr>
+        <tr><td><b>身份 / 密钥</b></td><td>本地单用户 + 可选协作者；本地密钥保险箱（OS keychain / 加密文件）</td><td>密钥只进工具层、不进模型；无 RBAC / SSO 负担</td><td>多人共享时可选 OIDC / Vault</td></tr>
+        <tr><td><b>部署</b></td><td>单机 / 常驻机器，一条命令启动（Docker Compose / 本地进程）；Runner 每任务容器沙箱</td><td>单人可维护、本地优先；隔离与白名单</td><td>Kubernetes（多任务并发 / 强化隔离）</td></tr>
+        <tr><td><b>可观测</b></td><td>本地日志 + 审计 hash 链；OpenTelemetry（可选）</td><td>统一 trace / metric / log；审计独立</td><td>云托管可观测</td></tr>
+        <tr><td><b>CI 集成</b></td><td>CLI 优先（外部 CI 调用 CLI）；Webhook / GitHub App 可选</td><td>不把外部 CI 作为运行依赖</td><td>通用 Webhook</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>8.2 演进路线</h3>
+  <div class="grid g3">
+    <div class="card"><span class="num">PHASE 0 · P0 · 切片 A → B → C → D</span><h4>最小可信闭环</h4><ul>
+      <li><b>切片 A 可信判定（先做）</b>：M5-1 network.capture、M5-2 Evidence Pack、M6-1 断言引擎、M6-2 Verdict、M6-3 人工确认、M7-1 报告与证据查看。</li>
+      <li><b>切片 B 可生成</b>：M1-1、M1-6、M2-1、M2-4、M2-6、M3-2、M3-6。</li>
+      <li><b>切片 C 管得住</b>：M3-1、M3-3、M3-4、M3-5、M4-1、M4-2。</li>
+      <li><b>切片 D 护栏与评测</b>：M8-1 种子缺陷基准、M9-1 隔离运行与白名单、M9-2 版本锁定。</li>
+      <li>判据：1 个应用、1–2 条核心旅程跑通“生成 → 管控 → 执行 → 证据 → 判定 → 报告”；种子缺陷基准得出检出率；证据完整率 100%；无默认云 / 无直连数据源。</li>
+    </ul></div>
+    <div class="card"><span class="num">PHASE 1 · P1</span><h4>变顺手、变稳定</h4><ul>
+      <li>第二步证据源（DB / 日志 / repo）、并发与 flaky 隔离、变更选例、失败归因。</li>
+      <li>AI 预审、追踪矩阵、评测集与指标、数据造数、JUnit 输出、脱敏与留痕。</li>
+      <li>模型可选与数据不出域；定位器失效检测与替换增强。</li>
+      <li>判据：能从“能用”到“每周都在用”。</li>
+    </ul></div>
+    <div class="card"><span class="num">PHASE 2 · P2</span><h4>有余力再做</h4><ul>
+      <li>契约、不变量对账、LLM Judge、聚类、环境编排。</li>
+      <li>趋势、通知、BadCase 飞轮、知识库运营、评测对比。</li>
+      <li>提示注入检测与响应、凭证轮换。</li>
+      <li>判据：不影响 P0 闭环；有余力再做。</li>
+    </ul></div>
+  </div>
+  <p class="note">功能基线 v0.3 共 9 个模块 80 项：P0 22 项（切片 A 6 + B 7 + C 6 + D 3，占 27.5%）、P1 36 项、P2 22 项；本架构按此优先级同步收敛。</p>
+
+  <h3>8.3 拆分与替换触发条件</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:28%">当前形态</th><th style="width:28%">目标形态</th><th style="width:44%">触发条件</th></tr></thead>
+      <tbody>
+        <tr><td>模块化单体</td><td>按模块拆分服务</td><td>独立扩缩 / 多人协作 / 发布边界出现（自用通常不触发）</td></tr>
+        <tr><td>本地 SQLite + 文件</td><td>PostgreSQL / S3</td><td>多协作者并发 / 证据量增长 / 需要跨机共享</td></tr>
+        <tr><td>本地持久化工作流</td><td>Temporal</td><td>流程跨机 / 强恢复 / 多队列编排</td></tr>
+        <tr><td>本地事件表</td><td>NATS / Kafka</td><td>事件吞吐、多消费组、跨区域需求</td></tr>
+        <tr><td>SQLite FTS</td><td>pgvector / 独立向量库</td><td>知识规模与检索质量要求提升</td></tr>
+        <tr><td>单机 / 常驻机器</td><td>Kubernetes</td><td>多任务并发、隔离强化、统一调度</td></tr>
+        <tr><td>Agent Runner（browser-use）</td><td>多引擎适配（Stagehand 等）</td><td>上游破坏性变更、能力不匹配、成本 / 稳定性不达标</td></tr>
+        <tr><td>本地模型</td><td>云模型 / 混合路由</td><td>预算、质量、数据不出域要求变化</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<!-- 09 -->
+<section id="s9">
+  <div class="sec-head"><span class="sec-num">09 / DECISIONS &amp; RISKS</span><h2>架构决策与风险登记</h2></div>
+  <p class="lead">以下 ADR 是本次架构设计的核心取舍；每条都写清理由与代价，便于评审时逐条挑战。风险表给出架构视角的缓解与验证方式。</p>
+
+  <h3>9.1 架构决策记录（ADR 摘要）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:8%">ADR</th><th style="width:25%">决策</th><th style="width:33%">理由</th><th style="width:34%">代价 / 缓解</th></tr></thead>
+      <tbody>
+        <tr><td><b>01</b></td><td>控制面与执行面分离，Runner 在独立容器沙箱运行</td><td>Agent 执行 Python、无文件白名单；安全与稳定必需</td><td>调度与产物回传复杂度 → 本地持久化工作流 + 任务 token</td></tr>
+        <tr><td><b>02</b></td><td>Phase 0–1 模块化单体 + 本地优先单机部署，而非微服务</td><td>自用 / 小团队、流程未稳定；减少分布式与运维复杂度</td><td>后续拆分成本 → 严格模块边界 + schema 隔离</td></tr>
+        <tr><td><b>03</b></td><td>回归用 Playwright；Agent 仅探索 / 生成 / 归因 / 有界修复</td><td>确定性、成本、证据要求</td><td>维护编译器与双引擎 → 统一 Case Spec + 编译产物入 Git</td></tr>
+        <tr><td><b>04</b></td><td>Verifier 由平台拥有，输出五态（pass / fail / blocked / cannot_verify / error），不采信 Agent <code>success</code> / Judge；flaky 独立标签</td><td>自评不可用于判定；防止弱断言与假阳性</td><td>需要独立规则与证据模型 → 五态 + 人工确认</td></tr>
+        <tr><td><b>05</b></td><td>Evidence Gateway 是数据源唯一入口</td><td>只读、脱敏、审计、最小权限</td><td>网关成为关键路径 → 水平扩展 + 超时熔断</td></tr>
+        <tr><td><b>06</b></td><td><code>network.capture</code> 为一等证据与 API 断言数据源</td><td>不依赖契约接入；覆盖最普适的接口行为</td><td>抓包体积与脱敏成本 → 关键头过滤 + body 上限 + 脱敏</td></tr>
+        <tr><td><b>07</b></td><td>Evidence Pack 不可变 + 内容寻址 + hash 链</td><td>可审计、防篡改、可重放</td><td>存储成本 → 分层保留 + 摘要长期</td></tr>
+        <tr><td><b>08</b></td><td>锁定 <code>browser-use==1.0.x</code> 并包 Adapter</td><td>上游破坏性变更频繁；保持可替换</td><td>升级滞后 → 契约测试 + 升级演练 + 评测集</td></tr>
+        <tr><td><b>09</b></td><td>本地持久化工作流（SQLite 任务表 + 可恢复执行；可选 Temporal）</td><td>单机一条命令启动；人工确认、重试、恢复、超时</td><td>流程复杂时迁移 → 工作流抽象 + 幂等任务</td></tr>
+        <tr><td><b>10</b></td><td>早期存储收敛为 SQLite + 本地文件 + Git（可选对象存储 / Redis / NATS）</td><td>降低运维与一致性成本；资产可 diff / 回滚</td><td>大数据分析受限 → P2 引入列存（可选）</td></tr>
+        <tr><td><b>11</b></td><td>代码仓库只做上下文，不作预期 Oracle</td><td>避免循环验证（代码错则预期错）</td><td>需要 PRD / 验收标准 / 业务不变量输入 → S0 强制</td></tr>
+        <tr><td><b>12</b></td><td>编译产物写入用例仓库（Git）与 Spec 同版本</td><td>可 diff、可回滚、可追溯；避免资产漂移</td><td>Git 体积增长 → 产物精简 + 大文件入对象存储</td></tr>
+        <tr><td><b>13</b></td><td>定位器注册表与断言库是资产（M3-4 / M3-3）</td><td>定位器失效可检测 / 替换；断言强度可管控</td><td>维护成本 → 自动检测 + diff 审阅 + 只读 Runner</td></tr>
+        <tr><td><b>14</b></td><td>人审确认与反弱化是硬约束（自用即本人确认，留记录）</td><td>判定可信；防自动删用例 / 弱化断言</td><td>人工成本 → 聚焦异常 / 高风险 / cannot_verify</td></tr>
+        <tr><td><b>15</b></td><td>Model Gateway 统一模型访问与脱敏</td><td>数据不出域、预算、审计、可替换</td><td>额外一跳延迟 → 连接池 + 本地端点</td></tr>
+        <tr><td><b>16</b></td><td><code>cannot_verify</code> 作为一等状态</td><td>无证据不得 pass；诚实表达不确定</td><td>初期“通过率”下降 → 指标口径解释</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>9.2 风险登记（架构视角）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th style="width:20%">风险</th><th style="width:24%">影响</th><th style="width:34%">缓解</th><th style="width:22%">验证</th></tr></thead>
+      <tbody>
+        <tr><td><b>browser-use 版本 / 行为变化</b></td><td>Runner 失效、生成质量波动</td><td>Adapter + 精确锁定 + 契约测试 + 升级演练 + 评测集</td><td>每次升级跑评测集</td></tr>
+        <tr><td><b>Agent 非确定性 / flaky</b></td><td>报告不稳定、人工介入高</td><td>回归走 Playwright；多次 Attempt 判定；flaky 隔离与标签；禁止无限重试</td><td>flaky 率看板</td></tr>
+        <tr><td><b>证据源不可用 / 慢</b></td><td><code>cannot_verify</code> 增多、阻塞执行</td><td>超时 + 熔断 + 降级；健康检查；显式缺失；告警</td><td>查询 SLA 与缺失率</td></tr>
+        <tr><td><b>证据 / 判定被质疑</b></td><td>结论不可信、难以复盘</td><td>不可变证据 + 来源可追溯 + 人工确认 + 本地审计导出</td><td>抽检与审计演练</td></tr>
+        <tr><td><b>沙箱逃逸 / 越权</b></td><td>安全事故、数据泄露</td><td>非 root + 只读根 + 网络策略 + 无宿主挂载 + 任务级 token + 可选 gVisor</td><td>渗透测试 / 红队</td></tr>
+        <tr><td><b>提示注入</b></td><td>越权操作、错误结论</td><td>白名单 + 敏感操作确认 + 不可信内容隔离 + 注入信号（P2）+ 生产数据隔离</td><td>注入用例回归</td></tr>
+        <tr><td><b>数据源合规（生产库）</b></td><td>合规风险</td><td>默认只接测试库 / 只读副本；脱敏；最小化</td><td>安全评审</td></tr>
+        <tr><td><b>成本失控</b></td><td>不可持续</td><td>预算 + 路由 + 选例 + 缓存 + 成本看板（P2）+ 告警；运行成本与人工耗时分开</td><td>单用例运行成本指标</td></tr>
+        <tr><td><b>单机故障 / 本地资产丢失</b></td><td>证据与用例不可用</td><td>Git 用例仓库 + 本地文件备份 + 证据摘要 + 一键恢复</td><td>恢复演练</td></tr>
+        <tr><td><b>模型能力不足 / 漂移</b></td><td>草稿质量下降</td><td>评测集 + 版本对比 + 模型路由 + 人工兜底</td><td>指标对比</td></tr>
+        <tr><td><b>多源契约漂移（P2）</b></td><td>证据错误</td><td>Connector 契约测试 + 版本化 + 样本回放</td><td>契约测试 CI</td></tr>
+        <tr><td><b>生成代码逃逸</b></td><td>编译后的 Playwright 代码越权</td><td>与 Agent 同级沙箱 + 网络白名单 + 代码审查 / 扫描</td><td>沙箱基线检查</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<!-- 10 -->
+<section id="s10">
+  <div class="sec-head"><span class="sec-num">10 / OPEN QUESTIONS</span><h2>进入详细设计前需要确认</h2></div>
+  <p class="lead">以下问题会显著影响部署形态、数据源适配、安全策略与容量规划；建议在进入接口 / 数据库 / 部署的详细设计前逐条拍板。</p>
+
+  <div class="grid g2">
+    <div class="card"><span class="num">部署与运行环境</span><h4>本机还是常驻机器</h4><ul>
+      <li>本机运行还是有一台常驻机器（跑定时回归）？</li>
+      <li>是否允许 Docker 容器沙箱？是否允许出网代理白名单？是否接受本地文件 + Git 存储（无外部平台）？</li>
+      <li>模型用外部云 API 还是本地模型？预算上限多少？是否要求数据不出域？</li>
+      <li>1–3 人如何共享：单机共享 / 常驻服务 / 各自本地 + Git 同步？</li>
+      <li>是否需要 gVisor / Kata 等强化隔离？控制面 SLA / 备份恢复要求？</li>
+    </ul></div>
+    <div class="card"><span class="num">数据源与 SUT</span><h4>接入细节</h4><ul>
+      <li>首个自用对象：哪个应用 / 技术栈（React / Vue / SSR）？首批 2–3 条核心旅程是什么？</li>
+      <li>仓库类型（GitHub / GitLab / 自建）、日志平台（ELK / Loki / ClickHouse）、数据库类型与只读副本、契约形态（P2）、trace_id 覆盖度。</li>
+      <li>测试环境：是否有独立测试库、测试账号？2FA / 验证码怎么处理？网络可达性与域名白名单？</li>
+      <li>是否允许只读接入生产副本？PII 范围、字段脱敏要求、留存与删除策略？</li>
+      <li>被测应用是否有稳定定位属性（role / data-testid / 其他）？</li>
+    </ul></div>
+    <div class="card"><span class="num">资产与流程</span><h4>自审、确认与导出</h4><ul>
+      <li>现有用例资产在哪（Excel / 飞书表格 / 代码库）？需要怎样的导入导出？</li>
+      <li>缺陷目前记在哪？只需要“本地记录 + 导出”，还是要回写到某个工具？</li>
+      <li>自审 / 人工确认由谁做（自用即本人）；是否需要协作者复核？</li>
+      <li>断言 / 定位器变更的确认记录需要保留多久？本地审计日志保留多久？</li>
+      <li>成本约束：单用例运行成本目标、人工耗时目标；是否允许云浏览器（默认不建议）。</li>
+    </ul></div>
+    <div class="card"><span class="num">评测与演进</span><h4>基准与节奏</h4><ul>
+      <li>种子缺陷基准由谁维护？向被测应用注入哪些已知缺陷？回放集 20–30 条如何选取？</li>
+      <li>golden / holdout 如何划分与标注？评测对比的指标门槛？</li>
+      <li>是否需要为移动 / 桌面执行层预留 Runner Adapter？（当前明确不做）</li>
+      <li>是否需要外部 CI 消费 JUnit / JSON？由哪个 CI 调用 CLI？</li>
+      <li>本地审计是否需要导出格式 / 第三方签名？（自用通常不需要 WORM）</li>
+    </ul></div>
+  </div>
+
+  <div class="callout blue">
+    <h4>与上游文档的关系</h4>
+    <p>本文档把 <a href="ui-test-platform-feature-map.md">功能梳理（PRD-lite）v0.3</a> 的 S0–S5 流程与 M1–M9 模块落成可实施的系统架构；原调研报告与可行性分析（HTML）未随仓库提供，关键结论已吸收进功能文档的“核心原则”与“边界”。v0.3 按自用定位删除了 M0（测试策划与设计）与 M10（缺陷与发布闭环），本架构同步移除门禁、发布评估、多角色 RBAC 与外部平台集成。</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><b>TraceProof · 系统架构设计</b><br>证据优先 · 验证独立 · 执行隔离 · 确定性回归</div>
+    <div>版本 v0.2 · 2026-12-25 · 对齐功能基线 v0.3<br>自用 · 本地优先 · 请先确认第 10 节问题</div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('.topnav a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'));}).filter(Boolean);
+  function set(id){links.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+id);});}
+  if('IntersectionObserver' in window){
+    var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)set(e.target.id);});},{rootMargin:'-12% 0px -78% 0px',threshold:0});
+    secs.forEach(function(s){obs.observe(s);});
+  }
+})();
+</script>
+</body>
+</html>

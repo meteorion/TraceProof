@@ -1,0 +1,55 @@
+[project]
+name = "traceproof"
+version = "0.0.1"
+description = "TraceProof — 自用 UI 测试用例生成与管控工具（Phase 0 工程骨架）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "typer>=0.12",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+]
+
+[project.scripts]
+traceproof = "traceproof.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "jsonschema>=4.23",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["traceproof"]
+
+[tool.uv]
+package = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["schemas"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Typer 的参数声明惯例就是在默认值里调用 typer.Option / typer.Argument
+"traceproof/cli.py" = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+markers = [
+    "integration: 需要真实进程 / 文件系统状态的集成测试（make test-int）",
+    "contract: 契约 / JSON Schema 测试（G0-4 起）",
+]

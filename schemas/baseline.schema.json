@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://traceproof.local/schemas/v0/baseline.schema.json",
+  "additionalProperties": false,
+  "description": "基线 = 被显式标记的某次运行清单（I4）；禁止内嵌用例 / 集合快照（extra=forbid）。",
+  "properties": {
+    "id": {
+      "description": "如 BASE-261226-001",
+      "pattern": "^BASE-\\d{6}-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "project_id": {
+      "description": "如 demo",
+      "pattern": "^[a-z][a-z0-9_-]{1,39}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "manifest_id": {
+      "description": "如 MAN-261226-001",
+      "pattern": "^MAN-\\d{6}-\\d{3}$",
+      "title": "Manifest Id",
+      "type": "string"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    },
+    "created_at": {
+      "description": "UTC 时间（ISO 8601，带 Z 或 +00:00）",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by": {
+      "default": "local",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Created By",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "manifest_id",
+    "created_at"
+  ],
+  "title": "Baseline",
+  "type": "object"
+}

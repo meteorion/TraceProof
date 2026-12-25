@@ -1,0 +1,28 @@
+{
+  "id": "TASK-261226-001",
+  "type": "generate",
+  "entry": "prd",
+  "goal": "为 PRD-142 生成结算主路径（AC-3 优惠券叠加）用例",
+  "project_id": "demo",
+  "app_id": "settlement-web",
+  "env": "demo",
+  "journey": "J1 结算主路径",
+  "priority": "P0",
+  "tags": [
+    "AC-3",
+    "结算"
+  ],
+  "source": "PRD-142 §3.2 AC-3",
+  "status": "waiting_human",
+  "current_stage": "review",
+  "auto_start": false,
+  "budget": {
+    "limit_usd": 1.0,
+    "spent_usd": 0.18
+  },
+  "idempotency_key": "prd-142-ac3-20261226",
+  "created_by": "local",
+  "created_at": "2026-12-26T08:50:00Z",
+  "ended_at": null,
+  "error": null
+}

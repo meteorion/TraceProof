@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": "empty_assertion",
+    "message": "评审被阻断：用例 TC-0143@v1 断言 a1 缺少 expected（I1）",
+    "details": {
+      "guard": "review",
+      "case_id": "TC-0143",
+      "assertions": [
+        "a1"
+      ]
+    }
+  },
+  "trace_id": "tr_9f2c1ab3cd4e"
+}

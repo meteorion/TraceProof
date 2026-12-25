@@ -1,0 +1,222 @@
+"""配置加载：`config.toml` + 环境变量覆盖。
+
+默认值对齐执行计划 v2.0 §3.5（`config.toml` 可被环境变量覆盖）。
+
+环境变量规则：
+- 一般覆盖：`TRACEPROOF_<SECTION>__<FIELD>`，如 `TRACEPROOF_SERVER__PORT=9000`、
+  `TRACEPROOF_EVIDENCE__RECORD_VIDEO=true`、`TRACEPROOF_BUDGET__TASK_USD=0.5`。
+- 快捷别名：`TRACEPROOF_PORT` → `server.port`，`TRACEPROOF_HOST` → `server.host`
+  （别名优先于 `TRACEPROOF_SERVER__*`）。
+- `TRACEPROOF_CONFIG`：显式指定配置文件路径。
+- 模型密钥不写入配置：`model.api_key_env` 只保存环境变量名（默认 `TRACEPROOF_MODEL_API_KEY`）。
+
+配置查找顺序：显式传入路径 → `TRACEPROOF_CONFIG` → `./config.toml` → 仓库根 `config.toml` → 仅用代码默认值。
+显式指定的路径不存在、TOML 语法错误、未知键、类型或约束不满足时抛 `ConfigError`。
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+PREFIX = "TRACEPROOF_"
+_IGNORED_ENV = {"TRACEPROOF_CONFIG", "TRACEPROOF_TRACE_ID"}
+_PORT_ALIASES = {"TRACEPROOF_PORT": ("server", "port"), "TRACEPROOF_HOST": ("server", "host")}
+
+
+class ConfigError(Exception):
+    """配置读取或校验失败（消息直接面向用户，不含密钥）。"""
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ServerConfig(_Section):
+    host: str = "127.0.0.1"
+    port: int = Field(default=8765, ge=1, le=65535)
+
+
+class WorkerConfig(_Section):
+    concurrency: int = Field(default=1, ge=1, le=16)
+
+
+class RunnerConfig(_Section):
+    parallel: int = Field(default=2, ge=1, le=8)
+    case_timeout_s: int = Field(default=120, ge=1, le=3600)
+    allow_real_env: bool = False
+
+
+class BudgetConfig(_Section):
+    task_usd: float = Field(default=1.0, gt=0)
+    day_usd: float = Field(default=10.0, gt=0)
+
+    @model_validator(mode="after")
+    def _day_not_below_task(self) -> BudgetConfig:
+        if self.day_usd < self.task_usd:
+            raise ValueError("budget.day_usd 不能小于 budget.task_usd")
+        return self
+
+
+class EvidenceConfig(_Section):
+    body_max_kb: int = Field(default=256, ge=1, le=10240)
+    full_retention_days: int = Field(default=30, ge=1, le=3650)
+    summary_retention_days: int = Field(default=180, ge=1, le=3650)
+    record_video: bool = False
+
+    @model_validator(mode="after")
+    def _summary_not_shorter_than_full(self) -> EvidenceConfig:
+        if self.summary_retention_days < self.full_retention_days:
+            raise ValueError("evidence.summary_retention_days 不能小于 evidence.full_retention_days")
+        return self
+
+
+class DryRunConfig(_Section):
+    attempts: int = Field(default=2, ge=0, le=5)
+
+
+class ModelConfig(_Section):
+    base_url: str = ""
+    model: str = ""
+    api_key_env: str = Field(default="TRACEPROOF_MODEL_API_KEY", min_length=1)
+
+
+class AppConfig(_Section):
+    server: ServerConfig = Field(default_factory=ServerConfig)
+    worker: WorkerConfig = Field(default_factory=WorkerConfig)
+    runner: RunnerConfig = Field(default_factory=RunnerConfig)
+    budget: BudgetConfig = Field(default_factory=BudgetConfig)
+    evidence: EvidenceConfig = Field(default_factory=EvidenceConfig)
+    dry_run: DryRunConfig = Field(default_factory=DryRunConfig)
+    model: ModelConfig = Field(default_factory=ModelConfig)
+
+
+def _repo_root() -> Path:
+    # backend/traceproof/config.py -> backend/traceproof -> backend -> repo root
+    return Path(__file__).resolve().parents[2]
+
+
+def resolve_config_path(
+    explicit: str | Path | None = None, env: Mapping[str, str] | None = None
+) -> Path | None:
+    """按优先级找到配置文件；显式路径不存在时报错。"""
+    env_map = os.environ if env is None else env
+    if explicit is not None:
+        path = Path(explicit)
+        if not path.is_file():
+            raise ConfigError(f"配置文件不存在：{path}")
+        return path
+    from_env = env_map.get("TRACEPROOF_CONFIG")
+    if from_env:
+        path = Path(from_env)
+        if not path.is_file():
+            raise ConfigError(f"TRACEPROOF_CONFIG 指向的配置文件不存在：{path}")
+        return path
+    cwd_file = Path.cwd() / "config.toml"
+    if cwd_file.is_file():
+        return cwd_file
+    repo_file = _repo_root() / "config.toml"
+    if repo_file.is_file():
+        return repo_file
+    return None
+
+
+def _deep_set(target: dict[str, Any], parts: tuple[str, ...], value: Any) -> None:
+    node = target
+    for depth, key in enumerate(parts[:-1]):
+        existing = node.get(key)
+        if existing is None:
+            existing = {}
+            node[key] = existing
+        if not isinstance(existing, dict):
+            raise ConfigError(f"环境变量覆盖冲突：{'.'.join(parts[: depth + 1])} 不是配置表")
+        node = existing
+    node[parts[-1]] = value
+
+
+def env_overrides(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """把 `TRACEPROOF_*__*` 环境变量解析成嵌套 dict（值为原始字符串，交给 Pydantic 校验转换）。"""
+    env_map = os.environ if env is None else env
+    data: dict[str, Any] = {}
+    # 先处理通用覆盖，再应用快捷别名（别名优先级更高）
+    for key, value in env_map.items():
+        if not key.startswith(PREFIX) or key in _IGNORED_ENV or key in _PORT_ALIASES:
+            continue
+        rest = key[len(PREFIX) :]
+        if "__" not in rest:
+            continue
+        parts = tuple(part.strip().lower() for part in rest.split("__"))
+        if len(parts) != 2 or not all(parts):
+            raise ConfigError(f"环境变量名不合法：{key}（应为 TRACEPROOF_<SECTION>__<FIELD>）")
+        _deep_set(data, parts, value)
+    for key, parts in _PORT_ALIASES.items():
+        if key in env_map:
+            _deep_set(data, parts, env_map[key])
+    return data
+
+
+def _format_validation_error(exc: ValidationError, source: str) -> str:
+    lines = [f"配置校验失败（{source}）："]
+    for err in exc.errors():
+        loc = ".".join(str(p) for p in err.get("loc", ())) or "<root>"
+        lines.append(f"  - {loc}: {err.get('msg', 'invalid')}")
+    return "\n".join(lines)
+
+
+def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def load_config(
+    path: str | Path | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    discover: bool = True,
+) -> AppConfig:
+    """加载配置：文件 → 环境变量覆盖 → 校验。
+
+    `discover=False` 时忽略默认查找（仅使用显式 `path` / `TRACEPROOF_CONFIG`），测试用。
+    """
+    env_map = os.environ if env is None else env
+    source_path: Path | None
+    if path is not None:
+        source_path = Path(path)
+        if not source_path.is_file():
+            raise ConfigError(f"配置文件不存在：{source_path}")
+    elif discover:
+        source_path = resolve_config_path(env=env_map)
+    else:
+        from_env = env_map.get("TRACEPROOF_CONFIG")
+        source_path = Path(from_env) if from_env else None
+        if source_path is not None and not source_path.is_file():
+            raise ConfigError(f"TRACEPROOF_CONFIG 指向的配置文件不存在：{source_path}")
+
+    from_file: dict[str, Any] = {}
+    if source_path is not None:
+        try:
+            with source_path.open("rb") as fh:
+                from_file = tomllib.load(fh)
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"TOML 语法错误（{source_path}）：{exc}") from exc
+        except OSError as exc:
+            raise ConfigError(f"无法读取配置文件（{source_path}）：{exc}") from exc
+
+    try:
+        merged = _merge(from_file, env_overrides(env_map))
+        return AppConfig.model_validate(merged)
+    except ConfigError as exc:
+        raise ConfigError(str(exc)) from exc
+    except ValidationError as exc:
+        source = str(source_path) if source_path is not None else "环境变量/默认值"
+        raise ConfigError(_format_validation_error(exc, source)) from exc

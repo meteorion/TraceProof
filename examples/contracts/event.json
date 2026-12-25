@@ -1,0 +1,15 @@
+{
+  "id": "EVT-261226-001",
+  "type": "task.created",
+  "task_id": "TASK-261226-001",
+  "run_id": null,
+  "actor": "local",
+  "payload": {
+    "type": "generate",
+    "entry": "prd",
+    "project_id": "demo"
+  },
+  "created_at": "2026-12-26T08:50:00Z",
+  "prev_hash": null,
+  "hash": "6896043f0caa51fda5fa4309d6a41a9b0338100f09b519d9866549f1c9ed8891"
+}

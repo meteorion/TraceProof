@@ -1,0 +1,36 @@
+# TraceProof 配置（默认值 = 执行计划 v2.0 §3.5）
+# 可被环境变量覆盖：
+#   - `TRACEPROOF_<SECTION>__<FIELD>`，如 TRACEPROOF_SERVER__PORT=9000、TRACEPROOF_EVIDENCE__RECORD_VIDEO=true
+#   - 快捷别名：TRACEPROOF_PORT → server.port，TRACEPROOF_HOST → server.host
+#   - 密钥不写在本文件：model.api_key_env 只保存“存放密钥的环境变量名”
+# 未知键会被拒绝（改错键名时直接报错，不会静默忽略）。
+
+[server]
+host = "127.0.0.1"          # Phase 0 仅绑定本机回环
+port = 8765
+
+[worker]
+concurrency = 1             # 同时推进的任务数
+
+[runner]
+parallel = 2                # 单个回归任务的 Runner 进程 / 分片上限
+case_timeout_s = 120        # 单用例墙钟超时
+allow_real_env = false      # 仅 V8 沙箱验收通过后才可置 true
+
+[budget]
+task_usd = 1.0              # 单任务模型费用硬上限；触顶 blocked/budget_exceeded 不重试
+day_usd = 10.0              # 单日模型费用硬上限
+
+[evidence]
+body_max_kb = 256           # 单响应体截断上限（截断标缺项）
+full_retention_days = 30    # 全量证据保留天数
+summary_retention_days = 180  # 摘要保留天数（哈希长期）
+record_video = false        # 默认不录 video
+
+[dry_run]
+attempts = 2                # 编译产物最多试跑 1–2 次
+
+[model]
+base_url = ""               # OpenAI 兼容端点，如 https://api.example.com/v1 或 http://127.0.0.1:11434/v1
+model = ""                  # 模型名，如 gpt-4.1-mini
+api_key_env = "TRACEPROOF_MODEL_API_KEY"  # 存放 API Key 的环境变量名（G3-2 起改存 OS keychain）

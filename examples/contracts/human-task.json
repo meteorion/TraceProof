@@ -1,0 +1,26 @@
+{
+  "id": "HT-261226-001",
+  "task_id": "TASK-261226-001",
+  "stage_id": "STG-261226-001",
+  "kind": "review_spec",
+  "status": "pending",
+  "title": "评审 CaseSpec TC-0142@v2",
+  "assignee": "local",
+  "options": [
+    "approve",
+    "reject",
+    "edit"
+  ],
+  "payload": {
+    "case_id": "TC-0142",
+    "version": 2,
+    "empty_assertions": [],
+    "missing_evidence": []
+  },
+  "decision": null,
+  "comment": null,
+  "evidence_hash": null,
+  "created_at": "2026-12-26T08:56:00Z",
+  "resolved_at": null,
+  "resolved_by": null
+}

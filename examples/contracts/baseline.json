@@ -1,0 +1,9 @@
+{
+  "id": "BASE-261226-001",
+  "project_id": "demo",
+  "name": "发布验收基线 2026-12-26",
+  "manifest_id": "MAN-261226-001",
+  "note": "基线只指向运行清单 MAN-261226-001，不冻结用例与集合（I4）",
+  "created_at": "2026-12-26T09:30:00Z",
+  "created_by": "local"
+}
