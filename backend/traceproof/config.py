@@ -86,6 +86,12 @@ class ModelConfig(_Section):
     api_key_env: str = Field(default="TRACEPROOF_MODEL_API_KEY", min_length=1)
 
 
+class StorageConfig(_Section):
+    """SQLite 状态库路径（相对路径按当前工作目录解析）。"""
+
+    db_path: str = Field(default="data/traceproof.db", min_length=1)
+
+
 class AppConfig(_Section):
     server: ServerConfig = Field(default_factory=ServerConfig)
     worker: WorkerConfig = Field(default_factory=WorkerConfig)
@@ -94,6 +100,13 @@ class AppConfig(_Section):
     evidence: EvidenceConfig = Field(default_factory=EvidenceConfig)
     dry_run: DryRunConfig = Field(default_factory=DryRunConfig)
     model: ModelConfig = Field(default_factory=ModelConfig)
+    storage: StorageConfig = Field(default_factory=StorageConfig)
+
+
+def resolve_db_path(config: AppConfig, override: str | Path | None = None) -> Path:
+    """解析 SQLite 状态库路径（相对路径按当前工作目录解析）。"""
+    raw = override if override is not None else config.storage.db_path
+    return Path(raw).expanduser().resolve()
 
 
 def _repo_root() -> Path:

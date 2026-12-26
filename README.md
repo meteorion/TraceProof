@@ -1,6 +1,6 @@
 # TraceProof
 
-自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。当前进度：**Phase 0 / MS0 收口 — G0-1 骨架 + G0-2 CLI / 配置 / 日志 / `doctor` + G0-3 Web 壳（7 页路由）+ G0-4 契约 v0（Pydantic v2 + JSON Schema 导出）+ G0-5 demo SUT + 示例 PRD + G0-6 技术 spike S1–S4（结论见 [spike 报告](./docs/spike-g0-6-report.md)）**。
+自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。当前进度：**Phase 0 / MS1 编排内核（G1-1 SQLite + Alembic / G1-2 状态机 + 事件审计哈希链 / G1-3 内嵌 worker + 租约恢复 / G1-4 task API + CLI / G1-5 并发 / 取消 / 真进程恢复测试）**；MS0（G0-1~G0-6）已完成，结论见 [spike 报告](./docs/spike-g0-6-report.md)。
 
 - 计划与验收：[docs/project-execution-plan.md](./docs/project-execution-plan.md)（v2.0）
 - 执行看板：[docs/project-workbench.html](./docs/project-workbench.html)
@@ -22,7 +22,7 @@ make install   # uv sync（backend）+ pnpm install（web）
 make dev       # 控制进程 127.0.0.1:8765 + Web dev server 127.0.0.1:5173（/api 代理到 8765）
 make demo-sut  # demo SUT 结算应用 127.0.0.1:8790（8 个缺陷开关，G0-5）
 make check     # 后端 ruff + 单元 / 契约测试 + 契约 Schema 校验；前端 tsc --noEmit + vite build
-make test-int  # 集成测试（含 runner 组：S1–S4 spike、demo SUT 全流程、CLI start / doctor；需装好 Chromium）
+make test-int  # 集成测试（含 runner 组：S1–S4 spike、demo SUT 全流程、CLI start / doctor、MS1 编排 / API / 真进程恢复；需装好 Chromium）
 make contracts # 重新导出契约 v0 JSON Schema 到 schemas/ 并校验（G0-4）
 ```
 
@@ -63,17 +63,40 @@ pnpm --dir web build       # 产物 → web/dist（由 traceproof start 托管�
 
 ```bash
 uv run --directory backend traceproof --help
-uv run --directory backend traceproof start [--port 8765]     # 启动单控制进程（仅绑定 127.0.0.1）
+uv run --directory backend traceproof start [--port 8765]     # 启动单控制进程（仅绑定 127.0.0.1；含内嵌编排 worker）
 uv run --directory backend traceproof doctor [--json]         # 7 项环境自检；有 FAIL 时退出码 1
+
+# MS1 编排（直接操作 SQLite，外部 CI 无需常驻 HTTP 服务）
+uv run --directory backend traceproof db upgrade [--db PATH]                 # 迁移到 Alembic head
+uv run --directory backend traceproof task create --type generate --env demo --project demo --file ../examples/prd/settlement.md
+uv run --directory backend traceproof task create --type regression --env demo --project demo [--start] [--idempotency-key K]
+uv run --directory backend traceproof task get <TASK_ID> [--json]            # 阶段 / 人工待办 / Run 聚合 / 产物 / 事件数
+uv run --directory backend traceproof task start <TASK_ID>                   # 仅 pending_execution 可启动
+uv run --directory backend traceproof task cancel <TASK_ID> [--reason TEXT]  # 保留已产出产物、事件与审计
+uv run --directory backend traceproof audit verify [--db PATH] [--json]      # 校验事件链与审计链；FAIL 退出码 1
 ```
 
-全局选项（写在子命令前）：`--config PATH`（或 `TRACEPROOF_CONFIG`）、`--trace-id ID`（或 `TRACEPROOF_TRACE_ID`）、`--log-level LEVEL`。
+全局选项（写在子命令前）：`--config PATH`（或 `TRACEPROOF_CONFIG`）、`--trace-id ID`（或 `TRACEPROOF_TRACE_ID`）、`--log-level LEVEL`。`task ...` / `audit verify` / `db upgrade` 均支持 `--db PATH`（默认取配置 `storage.db_path`）。
 
 - **业务结果走 stdout，结构化 JSON 日志走 stderr**，每条日志带 `trace_id`、`ts`、`level`、`logger`、`event`（可附 `task_id` / `run_id`）。
-- 骨架命令已固定参数契约但尚未实现（退出码 2，并提示归属里程碑）：
-  `task create --type generate --entry prd --project demo --env demo --file <path>`、`task get <id>`、`task start <id>`、`task cancel <id>`、
-  `run --set <set> --env <env> --start`、`eval --benchmark <name> --start`、`audit verify`。
-  （`task` / `audit verify` 在 MS1 接入；`run` 在 MS4；`eval` 在 MS5。）
+- 骨架命令（退出码 2，提示归属里程碑）：`run --set <set> --env <env> --start`（MS4 / G4-5）、`eval --benchmark <name> --start`（MS5 / G5-3）。
+
+## 编排内核（MS1 / G1）
+
+| 工作包 | 落地 | 说明 |
+|---|---|---|
+| G1-1 | `db/models.py` + `migrations/versions/0001_ms1_schema.py` | 10 张表：`task / task_stage / stage_run / run_manifest / manifest_entry / run / human_task / artifact / event / audit_log`；`(task_id, stage_key, attempt)` 唯一 + 外键；WAL + `busy_timeout=15000` + `BEGIN IMMEDIATE` 写事务 |
+| G1-2 | `core/state_machine.py` + `core/events.py` | `task_transition()` 唯一迁移入口；Task 9 态 / Stage 7 态 / HumanTask 4 态表驱动；事件 / 审计 append-only 带 `prev_hash` 哈希链，`traceproof audit verify` 逐条复算 |
+| G1-3 | `orchestrator/worker.py` + `store.py` | 单进程 asyncio worker（并发上限默认 1，优先级 + FIFO）；认领 / 提交在事务内 fencing（owner + 租约 + attempt）；阶段执行期间心跳续租；过期 `running` 阶段由新 attempt 恢复；`waiting_human` 不被认领；取消经心跳信号通知执行器并保留产物 |
+| G1-4 | `api/task_routes.py` + `api/errors.py` + `cli.py` | `POST /api/tasks`（`Idempotency-Key`，201 新建 / 200 幂等重放）、`GET /api/tasks`、`GET /api/tasks/{id}`、`GET /api/tasks/{id}/events`、`POST /api/tasks/{id}/start`、`POST /api/tasks/{id}/cancel`、`GET /api/human-tasks`、`POST /api/human-tasks/{id}/resolve`；统一错误信封 `{error:{code,message,details?}, trace_id?}` |
+| G1-5 | `tests/integration/test_ms1_{store,api,cli,process_recovery}.py` | 杀进程重启恢复、`waiting_human` 跨重启不丢、相同幂等键只建 1 个任务、10 并发创建无 `database is locked`、取消保留产物与审计、多 Run 聚合 |
+
+- **创建不自动执行**：`generate` 创建并确认后为 `waiting_human`；`regression` / `eval` 为 `pending_execution`。显式 `start` 才进入 `queued → running`；CLI 的 `task create --start` 是唯一立即执行入口（等价 API `auto_start: true`）。
+- **确认去向**：`generate → waiting_human`、`regression / eval → pending_execution`。阶段模板：`generate`（intake / explore / pre_review / review[人工 review_spec] / compile / dry_run / commit）；`regression`（intake / queue_run / execute / verify / report / human_confirm[人工 confirm_verdict] / baseline）；`eval`（intake / eval_run / metrics / review[人工 eval_review]）。
+- **存储位置**：默认 `data/traceproof.db`（`config.toml` 的 `[storage] db_path`，相对路径按 cwd 解析，`TRACEPROOF_STORAGE__DB_PATH` 或 `--db` 覆盖）。
+- **测试 / 演练用环境变量**（控制进程内嵌 worker）：`TRACEPROOF_FAKE_STAGE_DELAY_MS`（假执行器每阶段耗时毫秒，默认 0）、`TRACEPROOF_WORKER_LEASE_TTL_S`（租约时长秒，默认 30）。MS1 的内置执行器为 `FakeExecutor`，真实 Playwright / AI 执行器在 MS2–MS4 替换。
+- **阶段执行器协议**：`orchestrator/executor.py` 的 `StageExecutor.execute(ctx) -> StageResult` —— 只产出 output / artifacts / runs / error，不直接写库；落库、状态推进、事件与审计由存储层在同一事务提交。
+- **G1 门禁核对**：`generate` / `regression` / `eval` 创建去向 ✓；`start` → `queued` → `running` → 终态 ✓；`--start` 唯一立即执行入口 ✓；杀进程重启恢复 + `waiting_human` 不丢 + 不重复提交已完成阶段（`test_kill_and_restart_recovers_running_stage_and_keeps_waiting_human`）✓；相同 `Idempotency-Key` 只建 1 个任务（store 并发 + API 重放 + CLI 幂等测试）✓；取消保留产物与审计、`audit verify` 通过 ✓；10 并发创建无 `database is locked` ✓。
 
 ### `doctor` 检查项
 
@@ -221,23 +244,25 @@ TraceProof/
 ├─ schemas/               契约 v0 JSON Schema（Draft 2020-12，`make contracts` 生成）
 ├─ config.toml           默认配置（可被环境变量覆盖）
 ├─ backend/              Python 3.12 · uv + pyproject + uv.lock
+│  ├─ alembic.ini        Alembic 配置（纯 ASCII；路径与 URL 由程序内调用覆盖）
+│  ├─ migrations/        0001_ms1_schema（MS1 全部业务表 + 索引 + 约束）
 │  ├─ traceproof/
-│  │  ├─ cli.py          Typer 入口：start / doctor / contracts + 骨架命令
+│  │  ├─ cli.py          Typer 入口：start / doctor / db upgrade / task ... / audit verify / contracts（run / eval 为骨架）
 │  │  ├─ config.py       config.toml 加载、环境变量覆盖、Pydantic 校验
 │  │  ├─ logging.py      JSON 行日志 + trace_id（stderr）
 │  │  ├─ doctor.py       7 项自检探针与修复建议
-│  │  ├─ api/            FastAPI 路由 / SSE / 静态 SPA 托管（当前只有 /api/health）
+│  │  ├─ api/            FastAPI：app / task_routes（/api/tasks、/api/human-tasks）/ errors 统一信封 / spike_routes（仅 env 开启）
 │  │  ├─ core/           领域模型 / 状态机 / 事件 / 审计（MS1）
 │  │  │  └─ contracts/   契约 v0：base / enums / case_spec / artifact / evidence / verdict / manifest / test_set / orchestration / schema_export
-│  │  ├─ orchestrator/   阶段编排 / 内嵌 worker / 租约恢复（MS1）
+│  │  ├─ orchestrator/   阶段模板（planner）/ 执行器协议 + FakeExecutor / 存储（store）/ 内嵌 worker（worker）/ 错误
 │  │  ├─ runners/        Playwright Python Runner / browser-use Adapter / 沙箱（MS2+）
 │  │  ├─ evidence/       network.capture / Evidence Pack / 断言 / Verdict / 报告（MS2）
 │  │  ├─ generation/     PRD 锚点 / AI 拆解 / 确认点 / 编译器（MS3）
 │  │  ├─ assets/         用例版本 / 断言库 / 定位器 / 测试集 / 清单 / 基线（MS4）
 │  │  ├─ gateway/        进程内 ModelGateway（MS3）
 │  │  ├─ spikes/         G0-6 原型：browser_env / s1_env / s2_thin_runner / s4_lease（S3 复用 SpikeWorker）
-│  │  └─ db/             SQLAlchemy 模型 / Alembic 迁移（MS1）
-│  └─ tests/             unit / contract / integration（CLI、demo SUT、G0-6 spike S1–S4）/ golden
+│  │  └─ db/             SQLite 引擎（WAL / BEGIN IMMEDIATE）/ ORM 模型 / Alembic 调用入口（MS1）
+│  └─ tests/             unit / contract / integration（CLI、demo SUT、G0-6 spike S1–S4、MS1 编排）/ golden
 ├─ web/                  Vite + React + TS 静态 SPA（G0-3：7 页壳）
 │  ├─ src/router/        hash 路由与 7 页元数据（ROUTES / parseHash / useRoute）
 │  ├─ src/api/           client.ts（fetch + ApiError）/ sse.ts（EventSource hook）/ types.ts
@@ -260,13 +285,14 @@ TraceProof/
 | 模型预算 | `budget.task_usd = 1.0`、`budget.day_usd = 10.0`（触顶 `blocked/budget_exceeded` 不重试） |
 | 证据 | `body_max_kb = 256`、全量 30 天 / 摘要 180 天、默认不录 video |
 | Runner | `parallel = 2`、`case_timeout_s = 120`、`allow_real_env = false`（V8 通过后才可开） |
-| 运行时数据目录 | `data/`（已 gitignore；`traceproof.db`、`evidence/`、`artifacts/` 自 MS1/MS2 起使用） |
+| 运行时数据目录 | `data/`（已 gitignore；SQLite 状态库默认 `data/traceproof.db`，`[storage] db_path` / `TRACEPROOF_STORAGE__DB_PATH` 覆盖；`evidence/`、`artifacts/` 自 MS2 起使用） |
+| 编排 worker | 内嵌控制进程；`worker.concurrency` 默认 1；租约默认 30s（`TRACEPROOF_WORKER_LEASE_TTL_S` 可覆盖，仅测试 / 演练调短）；阶段最大尝试 3 次 |
 | Python | 3.12（`uv run --directory backend …`） |
 
 ## 当前状态
 
-- 已交付：G0-0 项目工作面板；G0-1 骨架 + `make dev` / `make check` + 锁文件；G0-2 Typer CLI `start` / `doctor` + 骨架命令、`config.toml` 与环境变量覆盖、JSON 日志带 `trace_id`、`doctor` 7 项；G0-3 Web 7 页壳（hash 路由、侧栏 / 顶栏布局、API client、SSE hook、错误 toast、浅 / 暗主题与紧凑密度、FastAPI 托管构建产物）；G0-4 契约 v0（13 个类型、18 个样例、13 份 JSON Schema、四道空断言守卫与 `contracts` CLI，`tests/contract` 覆盖）；G0-5 demo SUT（零依赖结算应用 + 8 个缺陷开关 + 控制面）+ PRD-142 示例 PRD（第 42–44 行锚点与契约引用逐字对齐）；G0-6 技术 spike S1–S4（见 [spike 报告](./docs/spike-g0-6-report.md)；S1 Docker 镜像构建待有引擎环境补验）。
-- 测试：unit + contract 172 passed；integration 26 passed（`make test-int`）。
-- 下一步：MS1 编排内核（G1-1 SQLite 迁移 / G1-2 状态机 + 事件审计链 / G1-3 内嵌 worker + 租约恢复 / G1-4 task API / CLI / G1-5 并发与取消）；6 个业务页的真实交互 / 数据按执行计划在 MS1–MS6 接入。
-- 环境待补：Docker Desktop 引擎（启动失败，`doctor` docker 项 FAIL）、`[model]` 配置（`doctor` model 项 FAIL）；`playwright` 项在安装 Chromium 后已 PASS。
+- 已交付：MS0（G0-0 工作面板；G0-1 骨架 + `make dev` / `make check`；G0-2 CLI `start` / `doctor` + 配置 + JSON 日志；G0-3 Web 7 页壳；G0-4 契约 v0；G0-5 demo SUT + PRD-142；G0-6 spike S1–S4）；**MS1 编排内核**（G1-1 SQLite schema v1 + Alembic + WAL；G1-2 状态机 + 事件 / 审计哈希链 + `audit verify`；G1-3 内嵌 worker + 租约心跳 + 过期恢复 + 取消；G1-4 task / human-task API + CLI；G1-5 并发 / 幂等 / 取消 / 真进程杀进程重启测试）。
+- 测试：unit + contract 330 passed；integration 46 passed（`make test-int`，含 MS1 store / API / CLI / 真进程恢复 19 个）。
+- 下一步：MS2 Slice A 可信判定（G2-1 薄 Runner 库 + 执行骨架 → G2-5 手写用例标定 V1）；6 个业务页的真实交互 / 数据按执行计划在 MS2–MS6 接入。
+- 环境待补：`[model]` 配置（`doctor` model 项 FAIL）；Docker 引擎已可用（`docker info` 正常），runner 镜像构建待补验。
 - `make bench` / `make e2e` 目前为占位输出（分别属 G5-3 / MS6）。

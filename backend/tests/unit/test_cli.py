@@ -39,7 +39,7 @@ def _json_logs(text: str) -> list[dict[str, object]]:
 def test_root_help_lists_commands() -> None:
     result = runner.invoke(cli.app, ["--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
     assert result.exit_code == 0
-    for name in ("start", "doctor", "task", "run", "eval", "audit"):
+    for name in ("start", "doctor", "task", "run", "eval", "audit", "db"):
         assert name in result.stdout
 
 
@@ -61,13 +61,8 @@ def test_subcommand_help_exposes_contract_options(args: list[str], label: tuple[
 @pytest.mark.parametrize(
     "args",
     [
-        ["task", "create", "--type", "generate", "--entry", "prd", "--project", "demo", "--env", "demo"],
-        ["task", "get", "TASK-261228-001"],
-        ["task", "start", "TASK-261228-002"],
-        ["task", "cancel", "TASK-261228-001"],
         ["run", "--set", "core", "--env", "demo", "--start"],
         ["eval", "--benchmark", "seed-demo", "--start"],
-        ["audit", "verify"],
     ],
 )
 def test_skeleton_commands_exit_2_with_message(tmp_path: Path, args: list[str]) -> None:

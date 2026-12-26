@@ -12,8 +12,9 @@ from traceproof.api.app import create_app
 from traceproof.api.spike_routes import SpikeTaskCreate
 
 
-def test_spike_routes_not_mounted_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_spike_routes_not_mounted_by_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("TRACEPROOF_SPIKE_WORKER", raising=False)
+    monkeypatch.setenv("TRACEPROOF_STORAGE__DB_PATH", str(tmp_path / "state.db"))
     app = create_app()
     with TestClient(app) as client:
         assert client.get("/api/health").status_code == 200
@@ -38,6 +39,7 @@ def test_spike_routes_mounted_when_enabled(monkeypatch: pytest.MonkeyPatch, tmp_
     monkeypatch.setenv("TRACEPROOF_SPIKE_WORKER", "1")
     monkeypatch.setenv("TRACEPROOF_SPIKE_DB", str(tmp_path / "spike.db"))
     monkeypatch.setenv("TRACEPROOF_SPIKE_STAGE_DELAY_MS", "1")
+    monkeypatch.setenv("TRACEPROOF_STORAGE__DB_PATH", str(tmp_path / "state.db"))
     app = create_app()
     with TestClient(app) as client:
         served = client.post("/api/spike/tasks", json={"stages": ["s1", "s2"]})

@@ -1,10 +1,14 @@
 """FastAPI 应用工厂。
 
 - `GET /api/health`：控制进程存活检查（供 `doctor` 与 `make dev` 联调）；
+- lifespan：打开 SQLite 编排存储（自动迁移到最新 schema）并启动内嵌 worker（MS1 / G1-3）；
+  退出时停止 worker、关闭存储；
+- 挂载任务 / 人工待办路由（`/api/tasks`、`/api/human-tasks`）与统一错误信封；
 - 若 `web/dist` 存在则托管 Vite 构建产物（ADR-18：单进程托管 SPA）；
-- G0-6 S3 spike：设置 `TRACEPROOF_SPIKE_WORKER=1` 时在同进程事件循环里启动内嵌
-  worker（SQLite WAL + 租约），并挂载 `/api/spike/*` 以便验证“单进程托管 SPA + 任务状态可推进”。
-  正式 worker 与业务路由在 MS1 / MS3 / MS4 / MS5 按执行计划 §6.2 追加。
+- 演练 / 集成测试可调 `TRACEPROOF_FAKE_STAGE_DELAY_MS`（假执行器每阶段耗时）与
+  `TRACEPROOF_WORKER_LEASE_TTL_S`（租约时长，便于验证过期恢复）；
+- G0-6 S3 spike：设置 `TRACEPROOF_SPIKE_WORKER=1` 时额外挂载 `/api/spike/*` 与 spike worker
+  （保留给旧 spike 集成测试，正式链路不依赖）。
 """
 
 from __future__ import annotations
@@ -19,8 +23,42 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from traceproof import __version__
+from traceproof.api.errors import install_error_handlers
+from traceproof.api.task_routes import router as task_router
+from traceproof.config import load_config, resolve_db_path
+from traceproof.logging import get_logger
+from traceproof.orchestrator.executor import FakeExecutor
+from traceproof.orchestrator.store import OrchestrationStore
+from traceproof.orchestrator.worker import OrchestratorWorker
 
 SPIKE_WORKER_ENV = "TRACEPROOF_SPIKE_WORKER"
+FAKE_STAGE_DELAY_ENV = "TRACEPROOF_FAKE_STAGE_DELAY_MS"
+WORKER_LEASE_TTL_ENV = "TRACEPROOF_WORKER_LEASE_TTL_S"
+
+logger = get_logger("api")
+
+_WORKER_POLL_INTERVAL_S = 0.05
+_WORKER_LEASE_TTL_S = 30.0
+
+
+def fake_stage_delay_s() -> float:
+    """MS1 假执行器每阶段模拟耗时（毫秒 → 秒）；仅测试 / 演练用，默认 0。"""
+    raw = os.environ.get(FAKE_STAGE_DELAY_ENV, "0")
+    try:
+        return max(0.0, float(raw) / 1000.0)
+    except ValueError:
+        return 0.0
+
+
+def worker_lease_ttl_s() -> float:
+    """worker 租约时长（秒），默认 30；集成测试 / 演练可调短以加速过期恢复。"""
+    raw = os.environ.get(WORKER_LEASE_TTL_ENV, "")
+    if raw:
+        try:
+            return max(0.05, float(raw))
+        except ValueError:
+            pass
+    return _WORKER_LEASE_TTL_S
 
 
 def web_dist_dir() -> Path:
@@ -48,19 +86,38 @@ def spike_stage_delay_s() -> float:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    worker = None
+    cfg = load_config()
+    store = OrchestrationStore(resolve_db_path(cfg))
+    worker = OrchestratorWorker(
+        store,
+        executor=FakeExecutor(stage_delay_s=fake_stage_delay_s()),
+        concurrency=cfg.worker.concurrency,
+        lease_ttl=worker_lease_ttl_s(),
+        poll_interval=_WORKER_POLL_INTERVAL_S,
+    )
+    app.state.store = store
+    app.state.worker = worker
+    await worker.start()
+    logger.info("api.worker_started owner=%s concurrency=%s", worker.owner, worker.concurrency)
+
+    spike_worker = None
     if spike_enabled():
         from traceproof.spikes.s4_lease import SpikeWorker
 
-        worker = SpikeWorker(spike_db_path(), stage_delay=spike_stage_delay_s())
-        await worker.start()
-        app.state.spike_store = worker.store
+        spike_worker = SpikeWorker(spike_db_path(), stage_delay=spike_stage_delay_s())
+        await spike_worker.start()
+        app.state.spike_store = spike_worker.store
     try:
         yield
     finally:
-        if worker is not None:
-            await worker.stop()
+        if spike_worker is not None:
+            await spike_worker.stop()
             app.state.spike_store = None
+        await worker.stop()
+        store.close()
+        app.state.store = None
+        app.state.worker = None
+        logger.info("api.worker_stopped")
 
 
 def create_app() -> FastAPI:
@@ -72,9 +129,13 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
     )
 
+    install_error_handlers(app)
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "service": "traceproof", "version": __version__}
+
+    app.include_router(task_router)
 
     if spike_enabled():
         from traceproof.api.spike_routes import router as spike_router

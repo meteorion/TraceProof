@@ -34,3 +34,6 @@ attempts = 2                # 编译产物最多试跑 1–2 次
 base_url = ""               # OpenAI 兼容端点，如 https://api.example.com/v1 或 http://127.0.0.1:11434/v1
 model = ""                  # 模型名，如 gpt-4.1-mini
 api_key_env = "TRACEPROOF_MODEL_API_KEY"  # 存放 API Key 的环境变量名（G3-2 起改存 OS keychain）
+
+[storage]
+db_path = "data/traceproof.db"  # SQLite 状态库（相对路径按当前工作目录解析；可用 TRACEPROOF_STORAGE__DB_PATH 覆盖）
