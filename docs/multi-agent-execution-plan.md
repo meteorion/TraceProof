@@ -6,7 +6,7 @@
 
 ## 0. 结论摘要
 
-- **当前基线**：MS0、MS1、MS2（含 G2-4 报告页）已提交并通过门禁；MS3 公共前置 T3-P0（`c2806ba`）与 Wave 3.1（`e4ee11c`）已提交，下一步进入 Wave 3.2。
+- **当前基线**：MS0、MS1、MS2（含 G2-4 报告页）已提交并通过门禁；MS3 公共前置 T3-P0（`c2806ba`）、Wave 3.1（`e4ee11c`）与 Wave 3.2（`a3a5233`）已提交，下一步进入 Wave 3.3（门禁验证、真实模型/黄金集标定与修复）。
 - **剩余工作量**：MS3 20.5 + MS4 14 + MS5 6 + MS6 5.5 = **46 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
@@ -657,3 +657,4 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-26 | T0-2 | 已知限制登记：报告页确认/否决/改判只追加审计，不自动 resolve `human_task`，任务停留 `human_confirm/waiting_human`；默认不顺手改 | 产品确认需要联动时单开 0.5 天任务，调用 `POST /api/human-tasks/{id}/resolve` 并处理重复审计语义 |
 | 2026-12-26 | T3-P0 | 提交 `c2806ba`：迁移 `0003_ms3_generation` + `ms3.py` 契约 + ModelGateway 冻结接口与 fake gateway fixture + 5 个路由骨架（注册到 `create_app`）+ 样本 PRD/候选/草稿 fixture + CLI generate 校验桩 + `eval-golden` 占位 + `docs/ms3-api-contract.md`；`make check` 等效检查通过（ruff、429 unit/contract、contracts export 13 个、web typecheck/build）；新库 upgrade→downgrade→upgrade 通过，已有库 `0002_ms2_report`→`0003_ms3_generation` 升级通过；integration 51 passed；新增契约冒烟 5 passed | `openai==2.54.0` / `keyring==25.7.0` pin；`browser-use==0.11.1` 已在 runner 组 pin；接口冻结与 lane 独占范围见 `docs/ms3-api-contract.md` §6/§8 |
 | 2026-12-26 | T3 Wave 3.1 | 提交 `e4ee11c`（38 files, +11132/-15）：T3-1 ModelGateway（provider/runtime/schemas/usage + keyring 接密钥）、T3-2 项目/应用/环境/密钥/来源 + 24 路由 + 锚点解析、T3-3 browser-use 探索 Adapter + 候选去重、T3-4 数据源配置页、T3-5 黄金集（16 条）与评估器 + `eval-golden` 接入 Makefile；全量 `ruff check`/`ruff format --check` 通过（123 files）；unit+contract+golden **596 passed**；integration **51 passed**；web `typecheck`/`build` 通过 | lead 修复 `errors.py` trace_id 非法值导致错误信封 500 的问题并加契约测试；`test_logging.py` 加 trace_id 复位；T3-2 记录来源标题非唯一、upload 同步读内存、健康检查 3xx=ok 等限制；真实模型与黄金集标定留待 Wave 3.3 |
+| 2026-12-26 | T3 Wave 3.2 | 提交 `a3a5233`（23 files, +16408/-13）：T3-6 拆解/候选确认（decompose.py、candidates.py、decompose_routes 5 端点 + 38 测试）、T3-7 CaseSpec 守卫/草稿/评审/diff（guards.py、spec_draft.py、spec_routes 7 端点 + 26 测试）、T3-8 编译/dry-run/入库/回滚（compiler.py、dry_run.py、cases_repo.py、compile_routes + 95 测试含集成 2）、T3-9 生成工作台 UI（WorkbenchPage 3605 行、generation.ts 2079 行、workbench.css + mock 冒烟 15 项）；全量 `ruff check`/`ruff format --check` 通过（139 files）；unit+contract+golden **753 passed**；integration **53 passed**；web `typecheck`/`build` 通过 | 真实模型 key 仍未配置（G3-1/G3-8 待 Wave 3.3）；T3-9 未做真实浏览器点按（仅 typecheck/build/mock 冒烟）；T3-6 新增 `"decompose"` schema 名保留 `DecomposeOutput` 透传占位；T3-7 下游关联基于 case_id token；T3-8 回滚后同版本不可再编译、cases-repo 默认 `examples/cases-repo` |
