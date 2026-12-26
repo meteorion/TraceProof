@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -12,6 +13,8 @@ from traceproof.core.contracts.base import ErrorBody, ErrorEnvelope
 from traceproof.logging import get_trace_id
 from traceproof.orchestrator.errors import InvalidInputError, OrchestrationError
 
+_TRACE_ID_PATTERN = re.compile(r"^tr_[0-9a-f]{6,32}$")
+
 
 def envelope_response(
     status_code: int,
@@ -21,13 +24,16 @@ def envelope_response(
     details: dict[str, Any] | None = None,
 ) -> JSONResponse:
     current_trace = get_trace_id()
+    # trace_id 可能来自 CLI / 测试等非 HTTP 入口；只有符合契约格式时才回显，
+    # 避免非法 trace_id 让错误信封自身 500（把 404/409 等退化成 500）。
+    trace_id = current_trace if _TRACE_ID_PATTERN.fullmatch(current_trace) else None
     envelope = ErrorEnvelope(
         error=ErrorBody(
             code=(code or "error")[:80],
             message=(message or code or "error")[:2000],
             details=details or None,
         ),
-        trace_id=current_trace if current_trace != "-" else None,
+        trace_id=trace_id,
     )
     return JSONResponse(
         status_code=status_code,

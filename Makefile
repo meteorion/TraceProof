@@ -4,6 +4,10 @@ DEMO_SUT_PORT ?= 8790
 
 .PHONY: help install dev demo-sut check test test-int contracts bench eval-golden e2e clean
 
+GOLDEN_SET ?= ../examples/golden/golden_set.json
+GOLDEN_RESULT ?= ../data/golden-generation.json
+GOLDEN_REPORT ?= ../data/golden-report.json
+
 help:
 	@echo "TraceProof targets:"
 	@echo "  make install   uv sync (backend) + pnpm install (web)"
@@ -13,7 +17,7 @@ help:
 	@echo "  make test-int  backend integration tests (tests/integration)"
 	@echo "  make contracts re-export contract v0 JSON Schemas to schemas/*.schema.json and verify"
 	@echo "  make bench     seed-defect benchmark (G5-3 / MS5, not implemented yet)"
-	@echo "  make eval-golden golden set evaluation (G4-2 / T3-5, not implemented yet)"
+	@echo "  make eval-golden evaluate golden set (G4-2 / T3-5; GOLDEN_RESULT=<generation result json>)"
 	@echo "  make e2e       end-to-end acceptance (MS6, not implemented yet)"
 	@echo "  make clean     remove build output and caches (keeps data/)"
 
@@ -30,13 +34,13 @@ demo-sut:
 check:
 	uv run --directory backend ruff check .
 	uv run --directory backend ruff format --check .
-	uv run --directory backend pytest -q tests/unit tests/contract
+	uv run --directory backend pytest -q tests/unit tests/contract tests/golden
 	uv run --directory backend traceproof contracts export --check
 	pnpm --dir web typecheck
 	pnpm --dir web build
 
 test:
-	uv run --directory backend pytest -q tests/unit tests/contract
+	uv run --directory backend pytest -q tests/unit tests/contract tests/golden
 
 test-int:
 	uv run --directory backend --group runner pytest -q tests/integration
@@ -49,7 +53,8 @@ bench:
 	@echo "bench: not implemented yet (G5-3 / MS5 seed-defect benchmark)"
 
 eval-golden:
-	@echo "eval-golden: not implemented yet (G4-2 / T3-5 golden set evaluation)"
+	uv run --directory backend python -m traceproof.generation.golden_eval \
+		--golden $(GOLDEN_SET) --result $(GOLDEN_RESULT) --out $(GOLDEN_REPORT)
 
 e2e:
 	@echo "e2e: not implemented yet (MS6 end-to-end acceptance)"

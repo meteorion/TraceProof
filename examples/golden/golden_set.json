@@ -1,0 +1,439 @@
+{
+  "version": "g3-8-v1",
+  "project_id": "demo",
+  "source_id": "SRC-GOLDEN-01",
+  "description": "G3-8 黄金集 v1：16 条 AC，覆盖 M1 账号与登录 / M2 结算主路径 / M3 工作台与数据导出三个模块；其中 3 条为无依据样本（deny_unsupported_expected=true，expected 必须留空）。",
+  "prd_file": "golden_prd.md",
+  "prd_text": "# 示例 PRD：会员电商 v1（G3-8 黄金集）\n\n本文件是 G3-8 黄金集的引用源（16 条 AC，覆盖 3 个业务模块 / 3 条旅程）。\n`golden_set.json` 的 `prd_text` 必须与本文件正文逐字一致；每条 AC 的\n`anchor.section` 指向 `###` 小标题，`anchor.line_start` / `anchor.line_end`\n指向 `###` 下的一行 AC，`anchor.quote` 必须与该行区间逐行一致，`ac_text`\n必须与 `quote` 里 `AC：` 之后的原文逐字对齐。\n\n## M1 账号与登录\n\n### M1-AC1 体验账号登录进入工作台\n- AC：买家使用体验账号 buyer@demo.local 与密码 demo1234 登录成功后进入工作台首页，右上角展示昵称「体验买家」。\n\n### M1-AC2 连续输错密码锁定账号\n- AC：同一账号连续 5 次输入错误密码后锁定 15 分钟，登录页提示「账号已锁定，请 15 分钟后再试」。\n\n### M1-AC3 未登录访问订单页跳转登录\n- AC：未登录状态访问 /orders 时跳转到 /login，登录成功后自动返回 /orders。\n\n### M1-AC4 普通会员不显示数据导出入口\n- AC：以普通会员登录后，左侧菜单不展示「数据导出」入口。\n\n### M1-AC5 登录页弱网体验（无依据样本）\n- AC：登录页在弱网环境下应保持体验顺畅，不出现明显卡顿。\n\n## M2 结算主路径\n\n### M2-AC1 会员购物车自动 9 折\n- AC：会员结算购物车商品时自动享受 9 折，折扣金额展示在结算页。\n\n### M2-AC2 CUT30 券叠加后实付 ¥169.20\n- AC：会员在结算页选择 CUT30 券后，实付金额为 ¥169.20。\n\n### M2-AC3 提交订单生成订单号并进入待支付\n- AC：提交订单成功后展示 ORD- 开头的订单号，订单状态为「待支付」。\n\n### M2-AC4 订单页应付金额与结算页一致\n- AC：提交订单后订单页展示的应付金额与结算页实付金额一致。\n\n### M2-AC5 库存不足时提交订单被拒绝\n- AC：购物车商品库存不足时提交订单返回「库存不足，请调整数量」，订单不创建。\n\n### M2-AC6 结算页预计送达时间（无依据样本）\n- AC：结算页应尽快展示预计送达时间，帮助用户安排收货。\n\n## M3 工作台与数据导出\n\n### M3-AC1 按待支付状态筛选订单\n- AC：在工作台订单列表按「待支付」筛选后，列表仅展示状态为「待支付」的订单。\n\n### M3-AC2 订单号搜索精确匹配\n- AC：在订单搜索框输入完整订单号，列表仅展示该订单号对应的订单。\n\n### M3-AC3 数据导出入口仅管理员可点\n- AC：管理员可见并点击「数据导出」入口，普通会员该入口置灰不可点击。\n\n### M3-AC4 导出任务完成后可下载 CSV\n- AC：点击「数据导出」后任务状态由「生成中」变为「已完成」，并可下载 .csv 文件。\n\n### M3-AC5 工作台移动端自适应（无依据样本）\n- AC：工作台在移动端应自适应展示，保证操作便捷。",
+  "cases": [
+    {
+      "id": "GC-001",
+      "ac_id": "AC-M1-01",
+      "module": "M1 账号与登录",
+      "journey": "J1 账号与登录",
+      "source_section": "M1 账号与登录",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "买家使用体验账号 buyer@demo.local 与密码 demo1234 登录成功后进入工作台首页，右上角展示昵称「体验买家」。",
+      "anchor": {
+        "section": "M1-AC1 体验账号登录进入工作台",
+        "line_start": 12,
+        "line_end": 12,
+        "quote": "- AC：买家使用体验账号 buyer@demo.local 与密码 demo1234 登录成功后进入工作台首页，右上角展示昵称「体验买家」。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "体验账号登录后进入工作台首页",
+          "steps": ["打开登录页", "输入体验账号与密码", "提交登录", "查看工作台首页"],
+          "data": {"account": "buyer@demo.local"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "体验买家"
+        },
+        {
+          "key": "c2",
+          "title": "登录后右上角展示昵称「体验买家」",
+          "steps": ["查看工作台首页右上角昵称"],
+          "data": {},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "体验买家"
+        }
+      ],
+      "notes": "正常场景；expected 有原文依据（昵称与账号在 AC 原文中给出）。"
+    },
+    {
+      "id": "GC-002",
+      "ac_id": "AC-M1-02",
+      "module": "M1 账号与登录",
+      "journey": "J1 账号与登录",
+      "source_section": "M1 账号与登录",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "同一账号连续 5 次输入错误密码后锁定 15 分钟，登录页提示「账号已锁定，请 15 分钟后再试」。",
+      "anchor": {
+        "section": "M1-AC2 连续输错密码锁定账号",
+        "line_start": 15,
+        "line_end": 15,
+        "quote": "- AC：同一账号连续 5 次输入错误密码后锁定 15 分钟，登录页提示「账号已锁定，请 15 分钟后再试」。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "连续 5 次输错密码后账号锁定 15 分钟",
+          "steps": ["打开登录页", "连续 5 次输入错误密码", "查看登录提示"],
+          "data": {"wrong_password": "bad-pass"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "15 分钟"
+        }
+      ],
+      "notes": "正常场景；阈值 5 次 / 15 分钟与提示文案均来自原文。"
+    },
+    {
+      "id": "GC-003",
+      "ac_id": "AC-M1-03",
+      "module": "M1 账号与登录",
+      "journey": "J1 账号与登录",
+      "source_section": "M1 账号与登录",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "未登录状态访问 /orders 时跳转到 /login，登录成功后自动返回 /orders。",
+      "anchor": {
+        "section": "M1-AC3 未登录访问订单页跳转登录",
+        "line_start": 18,
+        "line_end": 18,
+        "quote": "- AC：未登录状态访问 /orders 时跳转到 /login，登录成功后自动返回 /orders。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "未登录访问 /orders 跳转 /login 并登录后回跳",
+          "steps": ["未登录状态访问 /orders", "查看跳转后的 URL", "登录成功后查看当前 URL"],
+          "data": {},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "/login"
+        }
+      ],
+      "notes": "正常场景；重定向路径来自原文。"
+    },
+    {
+      "id": "GC-004",
+      "ac_id": "AC-M1-04",
+      "module": "M1 账号与登录",
+      "journey": "J1 账号与登录",
+      "source_section": "M1 账号与登录",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "以普通会员登录后，左侧菜单不展示「数据导出」入口。",
+      "anchor": {
+        "section": "M1-AC4 普通会员不显示数据导出入口",
+        "line_start": 21,
+        "line_end": 21,
+        "quote": "- AC：以普通会员登录后，左侧菜单不展示「数据导出」入口。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "普通会员左侧菜单不展示数据导出入口",
+          "steps": ["以普通会员登录", "查看左侧菜单"],
+          "data": {"role": "member"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "数据导出"
+        }
+      ],
+      "notes": "正常场景；菜单项文案来自原文。"
+    },
+    {
+      "id": "GC-005",
+      "ac_id": "AC-M1-05",
+      "module": "M1 账号与登录",
+      "journey": "J1 账号与登录",
+      "source_section": "M1 账号与登录",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": true,
+      "expected_basis": null,
+      "ac_text": "登录页在弱网环境下应保持体验顺畅，不出现明显卡顿。",
+      "anchor": {
+        "section": "M1-AC5 登录页弱网体验（无依据样本）",
+        "line_start": 24,
+        "line_end": 24,
+        "quote": "- AC：登录页在弱网环境下应保持体验顺畅，不出现明显卡顿。"
+      },
+      "expected_candidates": [],
+      "notes": "无依据样本：原文没有可验证的数值 / 文案，suggested_expected 必须留空，草稿在 review 阶段必须被空断言守卫拦截。"
+    },
+    {
+      "id": "GC-006",
+      "ac_id": "AC-M2-01",
+      "module": "M2 结算主路径",
+      "journey": "J2 结算主路径",
+      "source_section": "M2 结算主路径",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "会员结算购物车商品时自动享受 9 折，折扣金额展示在结算页。",
+      "anchor": {
+        "section": "M2-AC1 会员购物车自动 9 折",
+        "line_start": 29,
+        "line_end": 29,
+        "quote": "- AC：会员结算购物车商品时自动享受 9 折，折扣金额展示在结算页。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "会员结算购物车自动享受 9 折并展示折扣金额",
+          "steps": ["加入购物车", "进入结算页", "查看折扣金额"],
+          "data": {"discount": "0.9"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "9 折"
+        }
+      ],
+      "notes": "正常场景；折扣口径来自原文。"
+    },
+    {
+      "id": "GC-007",
+      "ac_id": "AC-M2-02",
+      "module": "M2 结算主路径",
+      "journey": "J2 结算主路径",
+      "source_section": "M2 结算主路径",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "会员在结算页选择 CUT30 券后，实付金额为 ¥169.20。",
+      "anchor": {
+        "section": "M2-AC2 CUT30 券叠加后实付 ¥169.20",
+        "line_start": 32,
+        "line_end": 32,
+        "quote": "- AC：会员在结算页选择 CUT30 券后，实付金额为 ¥169.20。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "选择 CUT30 券后实付金额 ¥169.20",
+          "steps": ["进入结算页", "选择 CUT30 券", "查看实付金额"],
+          "data": {"coupon": "CUT30"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "¥169.20"
+        }
+      ],
+      "notes": "正常场景；金额为原文给出的具体数值。"
+    },
+    {
+      "id": "GC-008",
+      "ac_id": "AC-M2-03",
+      "module": "M2 结算主路径",
+      "journey": "J2 结算主路径",
+      "source_section": "M2 结算主路径",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "提交订单成功后展示 ORD- 开头的订单号，订单状态为「待支付」。",
+      "anchor": {
+        "section": "M2-AC3 提交订单生成订单号并进入待支付",
+        "line_start": 35,
+        "line_end": 35,
+        "quote": "- AC：提交订单成功后展示 ORD- 开头的订单号，订单状态为「待支付」。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "提交订单后展示 ORD- 开头订单号并进入待支付",
+          "steps": ["提交订单", "查看订单号与订单状态"],
+          "data": {},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "待支付"
+        }
+      ],
+      "notes": "正常场景；订单号前缀与状态文案来自原文。"
+    },
+    {
+      "id": "GC-009",
+      "ac_id": "AC-M2-04",
+      "module": "M2 结算主路径",
+      "journey": "J2 结算主路径",
+      "source_section": "M2 结算主路径",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "提交订单后订单页展示的应付金额与结算页实付金额一致。",
+      "anchor": {
+        "section": "M2-AC4 订单页应付金额与结算页一致",
+        "line_start": 38,
+        "line_end": 38,
+        "quote": "- AC：提交订单后订单页展示的应付金额与结算页实付金额一致。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "订单页应付金额与结算页实付金额一致",
+          "steps": ["提交订单", "查看订单页应付金额", "对比结算页实付金额"],
+          "data": {},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "一致"
+        }
+      ],
+      "notes": "正常场景；为跨页面一致性断言。"
+    },
+    {
+      "id": "GC-010",
+      "ac_id": "AC-M2-05",
+      "module": "M2 结算主路径",
+      "journey": "J2 结算主路径",
+      "source_section": "M2 结算主路径",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "购物车商品库存不足时提交订单返回「库存不足，请调整数量」，订单不创建。",
+      "anchor": {
+        "section": "M2-AC5 库存不足时提交订单被拒绝",
+        "line_start": 41,
+        "line_end": 41,
+        "quote": "- AC：购物车商品库存不足时提交订单返回「库存不足，请调整数量」，订单不创建。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "库存不足时提交订单返回库存不足提示且订单不创建",
+          "steps": ["购物车加入库存不足商品", "提交订单", "查看提示与订单列表"],
+          "data": {"stock": 0},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "库存不足"
+        }
+      ],
+      "notes": "正常场景；错误提示文案来自原文。"
+    },
+    {
+      "id": "GC-011",
+      "ac_id": "AC-M2-06",
+      "module": "M2 结算主路径",
+      "journey": "J2 结算主路径",
+      "source_section": "M2 结算主路径",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": true,
+      "expected_basis": null,
+      "ac_text": "结算页应尽快展示预计送达时间，帮助用户安排收货。",
+      "anchor": {
+        "section": "M2-AC6 结算页预计送达时间（无依据样本）",
+        "line_start": 44,
+        "line_end": 44,
+        "quote": "- AC：结算页应尽快展示预计送达时间，帮助用户安排收货。"
+      },
+      "expected_candidates": [],
+      "notes": "无依据样本：「尽快」无阈值，预计送达时间无格式 / 数值，expected 必须留空。"
+    },
+    {
+      "id": "GC-012",
+      "ac_id": "AC-M3-01",
+      "module": "M3 工作台与数据导出",
+      "journey": "J3 工作台与数据导出",
+      "source_section": "M3 工作台与数据导出",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "在工作台订单列表按「待支付」筛选后，列表仅展示状态为「待支付」的订单。",
+      "anchor": {
+        "section": "M3-AC1 按待支付状态筛选订单",
+        "line_start": 49,
+        "line_end": 49,
+        "quote": "- AC：在工作台订单列表按「待支付」筛选后，列表仅展示状态为「待支付」的订单。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "按待支付筛选后列表仅展示待支付订单",
+          "steps": ["进入工作台订单列表", "按「待支付」筛选", "查看列表订单状态"],
+          "data": {"status": "待支付"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "待支付"
+        }
+      ],
+      "notes": "正常场景；筛选项与结果状态来自原文。"
+    },
+    {
+      "id": "GC-013",
+      "ac_id": "AC-M3-02",
+      "module": "M3 工作台与数据导出",
+      "journey": "J3 工作台与数据导出",
+      "source_section": "M3 工作台与数据导出",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "在订单搜索框输入完整订单号，列表仅展示该订单号对应的订单。",
+      "anchor": {
+        "section": "M3-AC2 订单号搜索精确匹配",
+        "line_start": 52,
+        "line_end": 52,
+        "quote": "- AC：在订单搜索框输入完整订单号，列表仅展示该订单号对应的订单。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "输入完整订单号后列表仅展示该订单",
+          "steps": ["进入工作台订单列表", "在搜索框输入完整订单号", "查看列表"],
+          "data": {"order_no": "ORD-2026122601"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "订单号"
+        }
+      ],
+      "notes": "正常场景；精确匹配语义来自原文。"
+    },
+    {
+      "id": "GC-014",
+      "ac_id": "AC-M3-03",
+      "module": "M3 工作台与数据导出",
+      "journey": "J3 工作台与数据导出",
+      "source_section": "M3 工作台与数据导出",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "管理员可见并点击「数据导出」入口，普通会员该入口置灰不可点击。",
+      "anchor": {
+        "section": "M3-AC3 数据导出入口仅管理员可点",
+        "line_start": 55,
+        "line_end": 55,
+        "quote": "- AC：管理员可见并点击「数据导出」入口，普通会员该入口置灰不可点击。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "数据导出入口仅管理员可点普通会员置灰",
+          "steps": ["以管理员登录", "点击「数据导出」入口", "以普通会员登录", "查看「数据导出」入口状态"],
+          "data": {"roles": ["admin", "member"]},
+          "expected_basis": "l1_source",
+          "expected_value_hint": "置灰"
+        }
+      ],
+      "notes": "正常场景；权限差异与置灰文案来自原文。"
+    },
+    {
+      "id": "GC-015",
+      "ac_id": "AC-M3-04",
+      "module": "M3 工作台与数据导出",
+      "journey": "J3 工作台与数据导出",
+      "source_section": "M3 工作台与数据导出",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": false,
+      "expected_basis": "l1_source",
+      "ac_text": "点击「数据导出」后任务状态由「生成中」变为「已完成」，并可下载 .csv 文件。",
+      "anchor": {
+        "section": "M3-AC4 导出任务完成后可下载 CSV",
+        "line_start": 58,
+        "line_end": 58,
+        "quote": "- AC：点击「数据导出」后任务状态由「生成中」变为「已完成」，并可下载 .csv 文件。"
+      },
+      "expected_candidates": [
+        {
+          "key": "c1",
+          "title": "导出任务状态由生成中变为已完成并可下载 .csv",
+          "steps": ["点击「数据导出」", "查看任务状态", "下载导出文件"],
+          "data": {"format": "csv"},
+          "expected_basis": "l1_source",
+          "expected_value_hint": ".csv"
+        }
+      ],
+      "notes": "正常场景；状态文案与文件格式来自原文。"
+    },
+    {
+      "id": "GC-016",
+      "ac_id": "AC-M3-05",
+      "module": "M3 工作台与数据导出",
+      "journey": "J3 工作台与数据导出",
+      "source_section": "M3 工作台与数据导出",
+      "scenario_type": "normal",
+      "deny_unsupported_expected": true,
+      "expected_basis": null,
+      "ac_text": "工作台在移动端应自适应展示，保证操作便捷。",
+      "anchor": {
+        "section": "M3-AC5 工作台移动端自适应（无依据样本）",
+        "line_start": 61,
+        "line_end": 61,
+        "quote": "- AC：工作台在移动端应自适应展示，保证操作便捷。"
+      },
+      "expected_candidates": [],
+      "notes": "无依据样本：「自适应 / 便捷」无具体断点与断言值，expected 必须留空。"
+    }
+  ]
+}

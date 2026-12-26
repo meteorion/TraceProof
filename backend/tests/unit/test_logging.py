@@ -18,6 +18,13 @@ from traceproof.logging import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _reset_trace_id():
+    """每个用例后清空 trace_id，避免污染同进程后续的 API 错误信封测试。"""
+    yield
+    set_trace_id("-")
+
+
 def test_formatter_outputs_single_json_line_with_trace_and_extras() -> None:
     set_trace_id("tr_abc123")
     record = logging.LogRecord("traceproof.test", logging.WARNING, __file__, 10, "hello %s", ("world",), None)
