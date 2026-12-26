@@ -59,20 +59,10 @@ def test_ms4_migration_roundtrip_and_case_entity_columns(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("method", "path", "work_package"),
     [
-        ("GET", "/api/cases", "T4-1"),
-        ("GET", "/api/cases/TC-0142", "T4-1"),
-        ("GET", "/api/cases/TC-0142/sets", "T4-6"),
-        ("GET", "/api/assertions", "T4-2"),
-        ("POST", "/api/assertions", "T4-2"),
-        ("GET", "/api/locators", "T4-2"),
-        ("POST", "/api/locators", "T4-2"),
         ("GET", "/api/sets", "T4-6"),
         ("POST", "/api/sets", "T4-6"),
         ("PATCH", "/api/sets/core", "T4-6"),
         ("GET", "/api/sets/core/resolve", "T4-6"),
-        ("POST", "/api/baselines", "T4-7"),
-        ("GET", "/api/baselines/BASE-261226-001", "T4-7"),
-        ("GET", "/api/runs/RUN-261226-001/baseline-diff", "T4-7"),
         ("POST", "/api/runs", "T4-8"),
         ("GET", "/api/runs/RUN-261226-001", "T4-8"),
     ],
@@ -90,5 +80,35 @@ def test_ms4_stub_routes_return_501_envelope(
         body = response.json()
         assert body["error"]["code"] == "ms4_not_implemented"
         assert body["error"]["details"]["work_package"] == work_package
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/cases"),
+        ("GET", "/api/cases/TC-0142"),
+        ("GET", "/api/cases/TC-0142/sets"),
+        ("GET", "/api/assertions"),
+        ("POST", "/api/assertions"),
+        ("GET", "/api/locators"),
+        ("POST", "/api/locators"),
+        ("POST", "/api/baselines"),
+        ("GET", "/api/baselines/BASE-261226-001"),
+        ("GET", "/api/runs/RUN-261226-001/baseline-diff"),
+    ],
+)
+def test_ms4_implemented_routes_are_no_longer_stubs(tmp_path: Path, method: str, path: str) -> None:
+    """Wave 4.1/4.2 已接入路由：空库上可返回 2xx/4xx，但不得再是 501 桩。"""
+
+    store = OrchestrationStore(tmp_path / "implemented.db")
+    app = create_app()
+    app.state.store = store
+    try:
+        client = TestClient(app)
+        response = client.request(method, path, json={} if method != "GET" else None)
+        assert response.status_code != 501
+        assert response.json().get("error", {}).get("code") != "ms4_not_implemented"
     finally:
         store.close()

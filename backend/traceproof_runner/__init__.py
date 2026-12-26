@@ -4,6 +4,25 @@
 控制面回归执行器调用，也提供 `python -m traceproof_runner` CLI。
 """
 
+from traceproof_runner.batch import (
+    FLAKY_LABEL,
+    MAX_PARALLEL,
+    MIN_PARALLEL,
+    OUTCOMES,
+    TRIGGER_FLAKY_RERUN,
+    TRIGGER_INITIAL,
+    TRIGGER_RETRY,
+    AttemptResult,
+    CaseExecutionResult,
+    ManifestEntry,
+    PinnedCaseNotFoundError,
+    RunExecutionResult,
+    classify_raw_result,
+    coerce_manifest_entry,
+    execute_manifest,
+    is_transient_failure,
+    summarize,
+)
 from traceproof_runner.case import (
     CaptureOptions,
     CaseAssertion,
@@ -28,15 +47,31 @@ from traceproof_runner.runner import (
 
 __all__ = [
     "EVIDENCE_FILES",
+    "FLAKY_LABEL",
+    "MAX_PARALLEL",
+    "MIN_PARALLEL",
+    "OUTCOMES",
     "RUNNER_CONTRACT",
+    "TRIGGER_FLAKY_RERUN",
+    "TRIGGER_INITIAL",
+    "TRIGGER_RETRY",
+    "AttemptResult",
     "CaptureOptions",
     "CaseAssertion",
     "CaseDefinition",
+    "CaseExecutionResult",
     "CaseLoadError",
     "CaseStep",
+    "ManifestEntry",
+    "PinnedCaseNotFoundError",
+    "RunExecutionResult",
     "RunnerOptions",
     "StepFailure",
+    "classify_raw_result",
+    "coerce_manifest_entry",
+    "execute_manifest",
     "iter_case_files",
+    "is_transient_failure",
     "load_case_data",
     "load_case_file",
     "parse_shard",
@@ -44,4 +79,5 @@ __all__ = [
     "run_case",
     "run_cases",
     "shard_items",
+    "summarize",
 ]

@@ -1,6 +1,7 @@
 # MS4 API 契约（Slice C 管得住）
 
-> 状态：T4-P0 冻结（v1.0，2026-12-26）。适用于 G4-1 ~ G4-6 / V5 ~ V7。
+> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）。适用于
+> G4-1 ~ G4-6 / V5 ~ V7。
 > 路由与契约字段以本文件 + `backend/traceproof/core/contracts/` 模型为准；若实现与本文冲突，
 > 先修正本文再合并代码。
 
@@ -31,13 +32,14 @@
 
 ### T4-P0 路由状态
 
-T4-P0 只登记以下路由并返回 `501 ms4_not_implemented`（带 `details.work_package`）。后续工作包
-原地替换为真实实现，**不得更改路径 / 方法 / 请求字段名**：
+T4-P0 登记以下路由并返回 `501 ms4_not_implemented`（带 `details.work_package`）；后续工作包
+原地替换为真实实现，**不得更改路径 / 方法 / 请求字段名**。Wave 4.1 完成后，T4-1（用例库）与
+T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / T4-8` 仍为 501 桩：
 
 | 文件 | 端点 | 工作包 |
 | --- | --- | --- |
-| `api/case_routes.py` | `GET /api/cases`、`GET /api/cases/{case_id}`、`GET /api/cases/{case_id}/sets` | T4-1 / T4-6 |
-| `api/assertion_routes.py` | `GET/POST /api/assertions`、`GET/POST /api/locators` | T4-2 |
+| `api/case_routes.py` | `GET /api/cases`、`GET /api/cases/{case_id}`、`GET /api/cases/{case_id}/sets` | T4-1 已实现；动态规则反查待 T4-6 |
+| `api/assertion_routes.py` | `GET/POST /api/assertions`、`GET/POST /api/locators` | T4-2 已实现 |
 | `api/set_routes.py` | `GET/POST /api/sets`、`PATCH /api/sets/{set_id}`、`GET /api/sets/{set_id}/resolve` | T4-6 |
 | `api/manifest_routes.py` | `POST /api/baselines`、`GET /api/baselines/{baseline_id}`、`GET /api/runs/{run_id}/baseline-diff` | T4-7 |
 | `api/run_routes.py` | `POST /api/runs`、`GET /api/runs/{run_id}` | T4-8 |
@@ -120,8 +122,27 @@ T4-P0 只登记以下路由并返回 `501 ms4_not_implemented`（带 `details.wo
 }
 ```
 
-`GET /api/cases/{case_id}` → `{case, versions[], current_version}`（版本只读，不可回写）。
-`GET /api/cases/{case_id}/sets` → `{case_id, sets: [{id, name, kind, status}]}`（引用反查）。
+`GET /api/cases/{case_id}` → `{case, versions[], current_version}`（`versions` 为摘要列表，
+`current_version` 为最新版全量；版本只读，不可回写）。
+`GET /api/cases/{case_id}/sets` → `{case_id, sets: [{id, name, kind, status}]}`（反查
+`test_set_ref` 显式引用；动态集合规则引用由 T4-6 补充）。
+
+补充端点（T4-1 已实现，供 UI / 后续工作包调用）：
+
+- `POST /api/cases` 请求 `{project_id, spec, actor?, owner?, source_task_id?}` → `201
+  {case, version, downstream}`；`case_id` 重复 409，未知 project / source_task 404，空断言或
+  占位断言 422 `empty_assertion`。
+- `POST /api/cases/{case_id}/versions` 请求 `{spec, actor?, owner?, expected_version?}` →
+  `201 {case, version, downstream}`；版本号 `max+1` 连续递增，旧版本标 `stale=true` 并重置下游；
+  用例已弃用 409，`expected_version` 冲突 409，`spec.case_id` 与路径不一致 422。
+- `POST /api/cases/{case_id}/transitions` 请求 `{to_status, actor?, comment?}` → `{case,
+  version, review}`；合法迁移 `draft→reviewed`、`reviewed→active|deprecated`、
+  `active→deprecated`（deprecated 终态），非法迁移 409 `invalid_state`；每次迁移写
+  `case_review` 审计记录（`review` 字段返回该记录）。
+- `GET /api/cases/{case_id}/diff?from_version=&to_version=` → `{case_id, from_version,
+  to_version, from_hash, to_hash, changes: SpecChange[], structured}`；`structured` 含字段级
+  `{changed, before, after}`、标签 `{before, after, added, removed}`、步骤/断言按 key 的
+  `{added, removed, changed}`；未知用例/版本 404。
 
 ### 3.2 断言模板与定位器（G4-2 / T4-2）
 
@@ -132,6 +153,14 @@ T4-P0 只登记以下路由并返回 `501 ms4_not_implemented`（带 `details.wo
   响应 `201` 返回 `locator`（`status: "active"`）。
 - `GET /api/locators?case_id=&status=` → `{items, total}`；失效检查与候选替换建议由 T4-2 补充
   到 `locator.candidate_replacement / stale_reason`。
+- 补充端点（T4-2 已实现）：`GET /api/assertions/templates?category=ui|network|api_json` 返回内置
+  模板目录；`GET /api/assertions/{assertion_id}`、`GET /api/locators/{locator_id}` 读取单条；
+  `POST /api/locators/{locator_id}/check` 请求 `{elements: [...], hint?}`，按候选页面元素快照
+  执行静态失效检查并落库，返回最新 `locator`（失效时写 `candidate_replacement /
+  stale_reason` 且标 `stale`，有效时清空候选并更新 `last_seen_at`）。
+- 定位器策略优先级 `role(10) → testid(20) → css(100)`；同范围重复登记相同
+  `strategy+value` 复用原记录，同范围同名但定义不同 409；无据断言（`basis` / `origin_ref`
+  不合法）422。
 
 ### 3.3 测试集（G4-3 / T4-6）
 
@@ -215,6 +244,10 @@ T4-P0 只登记以下路由并返回 `501 ms4_not_implemented`（带 `details.wo
 - `set_id`：先求值集合（§2）并生成新清单（钉当前版本），再入队执行；
 - `manifest_id`：按历史清单重放，钉住版本不变（I3）；
 - `case_ids`：按给定用例当前版本生成清单后执行。
+- `task_id`（可选，V7 多 Run 聚合）：不传时新建 1 个回归任务并加入 1 条 Run；传入时校验该任务存在、
+  为回归类型且处于 `pending_execution`，在同一任务下追加新清单与 `queued` Run（不新建任务）。
+  未知任务 404；任务非 `pending_execution` 返回 409 `invalid_state`。与 G1-4 一致，`POST /api/runs`
+  只入队不自动开始，`POST /api/tasks/{task_id}/start`（CLI `--start`）启动该任务下全部待执行 Run。
 - 响应 `202`：`{run_id, manifest_id, task_id?, status: "queued", created_at}`；`env` 不在
   `allow_real_env=false` 允许范围时返回 `422` / `409`（T4-8 定稿，Phase 0 只允许 demo SUT）。
 - `GET /api/runs/{run_id}`：
@@ -249,7 +282,22 @@ T4-P0 只登记以下路由并返回 `501 ms4_not_implemented`（带 `details.wo
 并推进任务状态机。
 
 报告端点保持 MS2 定义：`GET /api/runs/{run_id}/report`、`GET /api/tasks/{task_id}/report?run_id=`
-（报告只引用清单，不复制清单内容 / I3）。
+（报告只引用清单，不复制清单内容 / I3）。`GET /api/tasks/{task_id}/report`（不带 `run_id`）按
+`task_id` 聚合该回归任务下全部 Run 的 Verdict / 报告 / 成本（V7：`runs` 数组逐条列出 Run，任务
+汇总为各 Run 之和；带 `run_id` 时仅返回该 Run）。
+
+Runner 库（T4-4，内部 Python 接口，非 HTTP）：`traceproof_runner.batch.execute_manifest(...)`
+按清单钉住 `case_id + case_version` 并行执行（默认 `parallel=2`）；返回
+`RunExecutionResult {status, env, parallel, case_timeout_s, max_retries, duration_ms, cost_usd,
+manifest_id, run_id, case_executions[], summary}`，其中 `CaseExecutionResult` 对齐
+`case_execution` 字段（`case_id, case_version, status, flaky, labels, verdict_id,
+evidence_pack_id, duration_ms, cost_usd, final_attempt_no, error_code, attempts`），
+`AttemptResult` 对齐 `attempt` 字段（`attempt_no, trigger(initial/retry/flaky_rerun),
+status, transient_error, error_code, duration_ms, started_at/ended_at, evidence_pack_id`）。
+仅瞬时错误按 `max_retries` 重试；仅最终 `fail`（可配置）触发独立 `flaky_rerun`，重跑通过时
+`flaky=true, labels=["flaky"]`；不新增 `outcome`。缺钉住版本默认拒绝执行
+（`PinnedCaseNotFoundError`），`missing_case_policy="record"` 时记录
+`error_code=case_version_missing`。T4-8 负责写回 `case_execution / attempt / verdict`。
 
 ## 4. 错误码
 
