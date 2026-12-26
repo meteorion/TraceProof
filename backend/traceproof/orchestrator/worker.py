@@ -16,6 +16,7 @@ from collections import Counter
 from typing import Any
 
 from traceproof.core.contracts.base import ErrorInfo
+from traceproof.gateway.contracts import BudgetExceeded
 from traceproof.logging import get_logger
 from traceproof.orchestrator.executor import (
     FakeExecutor,
@@ -173,6 +174,19 @@ class OrchestratorWorker:
             return await self.executor.execute(ctx)
         except asyncio.CancelledError:
             raise
+        except BudgetExceeded as exc:
+            # 预算触顶：不重试、不重新入队，任务终态 failed + blocked/budget_exceeded
+            # （docs/ms3-api-contract.md §6.2；v0 TaskStatus 无 blocked 枚举值）。
+            details = dict(exc.details or {})
+            details["blocked"] = True
+            return StageResult(
+                error=ErrorInfo(
+                    code="budget_exceeded",
+                    message=str(exc),
+                    retryable=False,
+                    details=details,
+                )
+            )
         except Exception as exc:  # noqa: BLE001 - 执行器崩溃按可重试错误提交
             return StageResult(
                 error=ErrorInfo(
