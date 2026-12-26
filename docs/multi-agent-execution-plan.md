@@ -6,7 +6,7 @@
 
 ## 0. 结论摘要
 
-- **当前基线**：MS0、MS1 已提交；MS2（G2-1~G2-5）代码与 G2-4 报告页已在工作树完成并通过定向验证，**待一次完整门禁验证与提交**。
+- **当前基线**：MS0、MS1、MS2（含 G2-4 报告页）已提交并通过门禁；MS3 公共前置 T3-P0 已提交（`c2806ba`），MS3 Wave 3.1 并行进行中。
 - **剩余工作量**：MS3 20.5 + MS4 14 + MS5 6 + MS6 5.5 = **46 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
@@ -655,3 +655,4 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-26 | 规划 | 制定本多智能体并行计划 | 已按用户确认进入执行 |
 | 2026-12-26 | T0-1 | MS2 基线提交 `a07677c`（39 files, +9730/-93）；`ruff check`/`ruff format --check` 通过；unit+contract 429 passed；contracts export check 通过（13 schema）；`pnpm --dir web typecheck`/`build` 通过；integration 51 passed；G2-4 报告页冒烟 14/14 通过 | 修复集成测试子进程 Windows 管道编码（conftest 为子进程设置 `PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8`）；更新 MS1 测试对 schema head `0002_ms2_report` 和新表的断言 |
 | 2026-12-26 | T0-2 | 已知限制登记：报告页确认/否决/改判只追加审计，不自动 resolve `human_task`，任务停留 `human_confirm/waiting_human`；默认不顺手改 | 产品确认需要联动时单开 0.5 天任务，调用 `POST /api/human-tasks/{id}/resolve` 并处理重复审计语义 |
+| 2026-12-26 | T3-P0 | 提交 `c2806ba`：迁移 `0003_ms3_generation` + `ms3.py` 契约 + ModelGateway 冻结接口与 fake gateway fixture + 5 个路由骨架（注册到 `create_app`）+ 样本 PRD/候选/草稿 fixture + CLI generate 校验桩 + `eval-golden` 占位 + `docs/ms3-api-contract.md`；`make check` 等效检查通过（ruff、429 unit/contract、contracts export 13 个、web typecheck/build）；新库 upgrade→downgrade→upgrade 通过，已有库 `0002_ms2_report`→`0003_ms3_generation` 升级通过；integration 51 passed；新增契约冒烟 5 passed | `openai==2.54.0` / `keyring==25.7.0` pin；`browser-use==0.11.1` 已在 runner 组 pin；接口冻结与 lane 独占范围见 `docs/ms3-api-contract.md` §6/§8 |
