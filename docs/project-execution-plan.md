@@ -354,13 +354,13 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 
 **退出门禁 G3**（全部勾选才算通过）
 
-- [ ] V2：示例 PRD 2 条 AC → 候选 100% 可点回原句 → 确认 → 草稿 → 评审 → 编译 → dry-run → 入库 active v1
-- [ ] V3：空断言草稿可保存；评审 / 编译 / dry-run / 入库四道后端均返回 4xx 并给原因
-- [ ] V4：评审 / 编译 / dry-run 后修改保存，下游产物标 `stale`、任务回 `waiting_human`
-- [ ] 黄金集：引用准确率 ≥95%、空断言拦截 100%、无依据 expected 泄漏 0
-- [ ] 预算：单任务 $1 / 日 $10 触顶 → `blocked` 且不自动重试
-- [ ] 编译产物写入 `cases-repo` 的单次提交（`spec.json` + Python 测试），可 diff / 回滚
-- [ ] 首轮实测人工耗时与草稿采纳率已记账
+- [x] V2：示例 PRD 2 条 AC → 候选 100% 可点回原句 → 确认 → 草稿 → 评审 → 编译 → dry-run → 入库 active v1（自动化证据：`tests/integration/test_ms3_v2_full_chain.py`，integration 全量 57 passed，2026-12-26）
+- [x] V3：空断言草稿可保存；评审 / 编译 / dry-run / 入库四道后端均返回 4xx 并给原因（自动化证据：`tests/unit/test_guards.py` + `tests/unit/test_spec_draft.py` + `tests/unit/test_compiler_routes.py` 61 passed；补齐 expected 后通过）
+- [x] V4：评审 / 编译 / dry-run 后修改保存，下游产物标 `stale`、任务回 `waiting_human`（自动化证据：`tests/integration/test_ms3_v4_reset_chain.py`，真实公开链路无手工 seed 下游；`reset_stages==["compile","dry_run"]`、`artifacts_marked_stale>=2`）
+- [ ] 黄金集：引用准确率 ≥95%、空断言拦截 100%、无依据 expected 泄漏 0（**阻塞**：`AI_DASHSCOPE_API_KEY` 现值对 DashScope 返回 401，需有效 key 后运行 `make golden-calibrate` 回填）
+- [x] 预算：单任务 $1 / 日 $10 触顶 → `blocked` 且不自动重试（自动化证据：`tests/integration/test_ms3_budget_blocked.py` 单任务/单日 2 例；`test_model_gateway_api.py` 覆盖任务上限不可被预算参数抬高）
+- [x] 编译产物写入 `cases-repo` 的单次提交（`spec.json` + Python 测试），可 diff / 回滚（自动化证据：`tests/unit/test_compiler_routes.py` + `tests/integration/test_ms3_v2_full_chain.py`）
+- [ ] 首轮实测人工耗时与草稿采纳率已记账（**阻塞**：需真实模型标定与首轮人工使用记录）
 
 ### MS4 Slice C 管得住（14.0 人日，W11–W13）
 
