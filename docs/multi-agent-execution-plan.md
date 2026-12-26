@@ -6,7 +6,7 @@
 
 ## 0. 结论摘要
 
-- **当前基线**：MS0、MS1、MS2（含 G2-4 报告页）已提交并通过门禁；MS3 公共前置 T3-P0 已提交（`c2806ba`），MS3 Wave 3.1 并行进行中。
+- **当前基线**：MS0、MS1、MS2（含 G2-4 报告页）已提交并通过门禁；MS3 公共前置 T3-P0（`c2806ba`）与 Wave 3.1（`e4ee11c`）已提交，下一步进入 Wave 3.2。
 - **剩余工作量**：MS3 20.5 + MS4 14 + MS5 6 + MS6 5.5 = **46 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
@@ -33,7 +33,7 @@
 | Docs/Infra 代理 | 打包、运维/升级文档、发布文档 | high（格式化/整理可 low） |
 
 - 并发上限：同一波次 **≤ 6 个执行子代理**（系统上限 8，给 Integrator 和 review 留余量）。
-- 路由：`provider: ling-tuo` + `model: deepseek-v4.1-flash-1017`；实现/审查/设计用 `reasoning_effort: high`，协调/检索/文档整理用 `low`，`max` 只给硬算法或疑难缺陷。
+- 路由：`provider: ling-tuo` + `model: deepseek-v4.1-flash`；实现/审查/设计用 `reasoning_effort: high`，协调/检索/文档整理用 `low`，`max` 只给硬算法或疑难缺陷。
 - **禁止 `wait_agent` 阻塞等待**：全部 lane 在同一条消息内并发派发后结束回合，完成通知作为新回合到来。
 - 子代理 brief 必须自包含（目标、当前基线、独占文件、只读文件、契约、验收命令、禁止事项、路由），参考 `~/.dsh/templates/subagent-brief.md` 骨架。
 - **门禁不可跳**：每个里程碑的全部门禁项必须当场演示或贴出命令输出，全部通过才开下一里程碑；本计划不改任何验收标准。
@@ -642,7 +642,7 @@ make e2e           # MS6 前接入（按 G6 计划）
 
 ### 路由
 - provider: ling-tuo
-- model: deepseek-v4.1-flash-1017
+- model: deepseek-v4.1-flash
 - reasoning_effort: high（实现/审查/设计）/ low（协调/文档整理）/ max（仅疑难缺陷）
 ```
 
@@ -656,3 +656,4 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-26 | T0-1 | MS2 基线提交 `a07677c`（39 files, +9730/-93）；`ruff check`/`ruff format --check` 通过；unit+contract 429 passed；contracts export check 通过（13 schema）；`pnpm --dir web typecheck`/`build` 通过；integration 51 passed；G2-4 报告页冒烟 14/14 通过 | 修复集成测试子进程 Windows 管道编码（conftest 为子进程设置 `PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8`）；更新 MS1 测试对 schema head `0002_ms2_report` 和新表的断言 |
 | 2026-12-26 | T0-2 | 已知限制登记：报告页确认/否决/改判只追加审计，不自动 resolve `human_task`，任务停留 `human_confirm/waiting_human`；默认不顺手改 | 产品确认需要联动时单开 0.5 天任务，调用 `POST /api/human-tasks/{id}/resolve` 并处理重复审计语义 |
 | 2026-12-26 | T3-P0 | 提交 `c2806ba`：迁移 `0003_ms3_generation` + `ms3.py` 契约 + ModelGateway 冻结接口与 fake gateway fixture + 5 个路由骨架（注册到 `create_app`）+ 样本 PRD/候选/草稿 fixture + CLI generate 校验桩 + `eval-golden` 占位 + `docs/ms3-api-contract.md`；`make check` 等效检查通过（ruff、429 unit/contract、contracts export 13 个、web typecheck/build）；新库 upgrade→downgrade→upgrade 通过，已有库 `0002_ms2_report`→`0003_ms3_generation` 升级通过；integration 51 passed；新增契约冒烟 5 passed | `openai==2.54.0` / `keyring==25.7.0` pin；`browser-use==0.11.1` 已在 runner 组 pin；接口冻结与 lane 独占范围见 `docs/ms3-api-contract.md` §6/§8 |
+| 2026-12-26 | T3 Wave 3.1 | 提交 `e4ee11c`（38 files, +11132/-15）：T3-1 ModelGateway（provider/runtime/schemas/usage + keyring 接密钥）、T3-2 项目/应用/环境/密钥/来源 + 24 路由 + 锚点解析、T3-3 browser-use 探索 Adapter + 候选去重、T3-4 数据源配置页、T3-5 黄金集（16 条）与评估器 + `eval-golden` 接入 Makefile；全量 `ruff check`/`ruff format --check` 通过（123 files）；unit+contract+golden **596 passed**；integration **51 passed**；web `typecheck`/`build` 通过 | lead 修复 `errors.py` trace_id 非法值导致错误信封 500 的问题并加契约测试；`test_logging.py` 加 trace_id 复位；T3-2 记录来源标题非唯一、upload 同步读内存、健康检查 3xx=ok 等限制；真实模型与黄金集标定留待 Wave 3.3 |
