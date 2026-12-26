@@ -59,10 +59,6 @@ def test_ms4_migration_roundtrip_and_case_entity_columns(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("method", "path", "work_package"),
     [
-        ("GET", "/api/sets", "T4-6"),
-        ("POST", "/api/sets", "T4-6"),
-        ("PATCH", "/api/sets/core", "T4-6"),
-        ("GET", "/api/sets/core/resolve", "T4-6"),
         ("POST", "/api/runs", "T4-8"),
         ("GET", "/api/runs/RUN-261226-001", "T4-8"),
     ],
@@ -90,6 +86,10 @@ def test_ms4_stub_routes_return_501_envelope(
         ("GET", "/api/cases"),
         ("GET", "/api/cases/TC-0142"),
         ("GET", "/api/cases/TC-0142/sets"),
+        ("GET", "/api/sets"),
+        ("POST", "/api/sets"),
+        ("PATCH", "/api/sets/core"),
+        ("GET", "/api/sets/core/resolve"),
         ("GET", "/api/assertions"),
         ("POST", "/api/assertions"),
         ("GET", "/api/locators"),

@@ -6,8 +6,8 @@
   → `{items, total}`；
 - `GET /api/cases/{case_id}`：用例实体 + 版本摘要（升序）+ 当前版本全量（含 spec）
   → `{case, versions, current_version}`（版本只读，不可回写）；
-- `GET /api/cases/{case_id}/sets`：引用反查（哪些集合通过 `test_set_ref` 显式引用了该用例）
-  → `{case_id, sets: [{id, name, kind, status}]}`（只读 `test_set_ref`，不含动态规则隐式命中）。
+- `GET /api/cases/{case_id}/sets`：引用反查 → `{case_id, sets: [{id, name, kind, status}]}`
+  （`test_set_ref` 显式引用 + 动态集合规则 / 嵌套 `ref` 求值命中；由 T4-6 `SetsService` 提供）。
 
 契约扩展（`docs/ms4-api-contract.md` 尚未覆盖，由 Integrator 回写契约；请求 / 响应模型在
 `traceproof/assets/cases.py`）：
@@ -48,6 +48,7 @@ from traceproof.assets.cases import (
     CaseTransitionOut,
     CaseVersionCreate,
 )
+from traceproof.assets.sets import SetsService
 from traceproof.core.contracts.enums import CaseStatus
 
 router = APIRouter(prefix="/api", tags=["cases"])
@@ -98,7 +99,8 @@ def get_case(case_id: str, request: Request) -> CaseDetailOut:
 
 @router.get("/cases/{case_id}/sets", response_model=CaseSetsOut)
 def list_case_sets(case_id: str, request: Request) -> CaseSetsOut:
-    return _service(request).list_case_sets(case_id)
+    store = get_store(request)
+    return SetsService(store.engine, store=store).list_case_sets(case_id)
 
 
 @router.get("/cases/{case_id}/diff", response_model=CaseDiffOut)
