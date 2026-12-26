@@ -1,0 +1,1352 @@
+/* 生成工作台（MS3 · G3-7 / T3-9）样式。
+   只使用 tokens.css 的 CSS 变量，暗色自动跟随 html[data-theme='dark']，紧凑度跟随 html[data-density='dense']。
+   所有类以 wb- 为前缀，避免影响其他页面。 */
+
+/* ---------- 页面骨架 ---------- */
+.wb-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.wb-page > .page-head {
+  margin-bottom: 0;
+}
+
+.wb-head-actions {
+  gap: 8px 10px;
+}
+
+.wb-small {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.wb-mono {
+  font-family: var(--mono);
+}
+
+.wb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wb-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.wb-actions-spacer {
+  margin-left: auto;
+}
+
+.wb-foot {
+  padding: 0 2px 4px;
+  line-height: 1.5;
+}
+
+.wb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 顶部控件 ---------- */
+.wb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wb-switch:hover {
+  background: var(--hover);
+}
+
+.wb-switch input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--brand-solid);
+}
+
+.wb-head-actions .wb-inline-field .wb-inp {
+  width: 112px;
+}
+
+.wb-head-actions .wb-inline-field select.wb-inp {
+  width: auto;
+  max-width: 210px;
+}
+
+.wb-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.55;
+}
+
+.wb-callout code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.wb-hint code,
+.wb-empty code,
+.wb-feedback-sub code,
+.wb-panel p code {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+
+/* ---------- 表单控件 ---------- */
+.wb-inp,
+.wb-textarea {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12.5px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.wb-textarea {
+  height: auto;
+  min-height: 44px;
+  padding: 6px 8px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.wb-inp:focus,
+.wb-textarea:focus {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+
+.wb-inp::placeholder,
+.wb-textarea::placeholder {
+  color: var(--faint);
+}
+
+.wb-inp:disabled,
+.wb-textarea:disabled,
+.wb-inp:read-only {
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.wb-inp-sm {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.wb-inp-mono,
+.wb-textarea.wb-mono {
+  font-family: var(--mono);
+}
+
+.wb-inline-field .wb-inp {
+  width: auto;
+}
+
+.wb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wb-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.wb-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.wb-hint-warn {
+  color: var(--cv);
+}
+
+.wb-field-action {
+  justify-content: flex-end;
+}
+
+.wb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wb-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--brand-solid);
+}
+
+.wb-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wb-fieldset:disabled {
+  opacity: 0.92;
+}
+
+/* ---------- 网格 ---------- */
+.wb-grid {
+  display: grid;
+  gap: 10px 12px;
+  min-width: 0;
+}
+
+.wb-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wb-grid-decompose {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.wb-grid-form {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+}
+
+.wb-grid-lines {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-span-2 {
+  grid-column: span 2;
+}
+
+/* ---------- 区块标题 / 提示 ---------- */
+.wb-section-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.wb-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border: 1px solid var(--brand-line);
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.wb-empty {
+  padding: 10px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.wb-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-block-label {
+  margin: 8px 0 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+.wb-cand-col > .wb-block-label:first-child {
+  margin-top: 0;
+}
+
+.wb-pre {
+  margin: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-pre-sm {
+  padding: 5px 7px;
+  font-size: 11px;
+}
+
+/* ---------- 反馈条 ---------- */
+.wb-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.wb-feedback.ok {
+  border-color: var(--pass-line);
+  background: var(--pass-bg);
+  color: var(--pass);
+}
+
+.wb-feedback.warn {
+  border-color: var(--cv-line);
+  background: var(--cv-bg);
+  color: var(--cv);
+}
+
+.wb-feedback.fail {
+  border-color: var(--fail-line);
+  background: var(--fail-bg);
+  color: var(--fail);
+}
+
+.wb-feedback-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wb-feedback-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wb-feedback-title {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.wb-feedback-sub {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.wb-feedback-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.wb-feedback-details {
+  max-height: 180px;
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+.wb-error-list {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+/* ---------- 候选卡 / 确认点 ---------- */
+.wb-batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.wb-batch-main {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.wb-batch-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wb-skip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.wb-skip-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wb-skip-reason {
+  color: var(--cv);
+  font-weight: 500;
+}
+
+.wb-cand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wb-cand-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.wb-cand-card.is-resolved {
+  background: var(--panel);
+}
+
+.wb-cand-card.is-ignored {
+  opacity: 0.72;
+}
+
+.wb-cand-card.is-missing {
+  border-style: dashed;
+}
+
+.wb-cand-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-cand-title-wrap {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.wb-cand-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.wb-cand-prompt {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.wb-cand-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.wb-cand-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wb-cand-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.wb-cand-resolved {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.wb-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.wb-bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.wb-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.wb-steps li {
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.wb-step-action {
+  color: var(--ink);
+}
+
+.wb-inline-code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink-2);
+  word-break: break-all;
+}
+
+.wb-nobasis {
+  padding: 5px 8px;
+  border: 1px dashed var(--cv-line);
+  border-radius: 6px;
+  background: var(--cv-bg);
+  color: var(--cv);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.wb-expected {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-quote {
+  padding: 3px 8px;
+  border-left: 2px solid var(--brand-line);
+  border-radius: 0 6px 6px 0;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.wb-cite {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wb-cite-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+/* ---------- 候选池 ---------- */
+.wb-pool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.wb-pool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.wb-pool-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+
+/* ---------- 用例列表 / 版本 ---------- */
+.wb-spec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wb-spec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+}
+
+.wb-spec-row:hover {
+  background: var(--hover);
+}
+
+.wb-spec-row.on {
+  border-color: var(--brand-line);
+  background: var(--sel);
+}
+
+.wb-spec-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wb-spec-row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.wb-spec-row-sub {
+  font-size: 11.5px;
+}
+
+.wb-spec-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.wb-spec-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wb-version-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-version-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.wb-version-tab:hover {
+  background: var(--hover);
+}
+
+.wb-version-tab.on {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.wb-version-tab-title {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- 阶段条 ---------- */
+.wb-stagebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.wb-stagebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wb-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.wb-step.is-done {
+  border-color: var(--pass-line);
+  background: var(--pass-bg);
+}
+
+.wb-step.is-current {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.wb-step.is-fail {
+  border-color: var(--fail-line);
+  background: var(--fail-bg);
+}
+
+.wb-step.is-warn {
+  border-color: var(--cv-line);
+  background: var(--cv-bg);
+}
+
+.wb-step-dot {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wb-step.is-done .wb-step-dot {
+  color: var(--pass);
+}
+
+.wb-step.is-current .wb-step-dot {
+  color: var(--brand);
+}
+
+.wb-step.is-fail .wb-step-dot {
+  color: var(--fail);
+}
+
+.wb-step.is-warn .wb-step-dot {
+  color: var(--cv);
+}
+
+.wb-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wb-step-label {
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.wb-step-note {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+/* ---------- 阶段动作面板 ---------- */
+.wb-stage-actions {
+  align-items: start;
+}
+
+.wb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.wb-panel p {
+  margin: 0;
+}
+
+.wb-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  font-size: 12px;
+}
+
+.wb-attempts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.wb-attempts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-rollback {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+/* ---------- 版本 diff ---------- */
+.wb-diff-result {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.wb-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wb-change {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+
+.wb-change-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wb-change-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wb-change-body > :only-child {
+  grid-column: 1 / -1;
+}
+
+.wb-change-before {
+  border-color: var(--fail-line);
+  background: var(--code-del-bg);
+  color: var(--code-del);
+}
+
+.wb-change-after {
+  border-color: var(--pass-line);
+  background: var(--code-add-bg);
+  color: var(--code-add);
+}
+
+/* ---------- 草稿编辑器 ---------- */
+.wb-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.wb-editor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wb-editor-actions {
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+}
+
+.wb-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.wb-subsection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wb-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.wb-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.wb-table th {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.wb-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.wb-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.wb-table th:nth-child(1),
+.wb-cell-key {
+  width: 78px;
+}
+
+.wb-table th:nth-child(2),
+.wb-table th:nth-child(3) {
+  min-width: 150px;
+}
+
+.wb-cell-op {
+  width: 58px;
+  text-align: right;
+}
+
+/* ---------- 断言卡 ---------- */
+.wb-assert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-assert-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.wb-assert-card.is-empty-expected {
+  border-color: var(--cv-line);
+  box-shadow: inset 3px 0 0 var(--cv);
+}
+
+.wb-assert-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wb-assert-index {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wb-assert-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+}
+
+.wb-assert-cite {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  min-width: 0;
+}
+
+.wb-assert-cite .wb-block-label {
+  margin: 0;
+}
+
+/* ---------- 任务卡 ---------- */
+.wb-task {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-task-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: start;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.wb-task-grid > div > .wb-label:first-child {
+  margin-bottom: 2px;
+}
+
+/* ---------- 危险动作（仅工作台范围内） ---------- */
+.wb-page .btn.danger {
+  border-color: var(--fail-line);
+  background: var(--fail-bg);
+  color: var(--fail);
+}
+
+.wb-page .btn.danger:hover {
+  border-color: var(--fail);
+}
+
+/* ---------- 紧凑模式 ---------- */
+html[data-density='dense'] .wb-page {
+  gap: 10px;
+}
+
+html[data-density='dense'] .wb-stack {
+  gap: 8px;
+}
+
+html[data-density='dense'] .wb-switch {
+  height: 25px;
+}
+
+html[data-density='dense'] .wb-inp {
+  height: 27px;
+}
+
+html[data-density='dense'] .wb-inp-sm {
+  height: 24px;
+}
+
+html[data-density='dense'] .wb-cand-card {
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+html[data-density='dense'] .wb-cand-grid {
+  gap: 9px;
+}
+
+html[data-density='dense'] .wb-panel {
+  gap: 6px;
+  padding: 8px 9px;
+}
+
+html[data-density='dense'] .wb-subsection {
+  gap: 6px;
+  padding: 7px 8px;
+}
+
+html[data-density='dense'] .wb-stagebar {
+  padding: 7px 9px;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1100px) {
+  .wb-grid-form,
+  .wb-assert-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wb-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .wb-cand-grid,
+  .wb-grid-2,
+  .wb-task-grid,
+  .wb-change-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-grid-decompose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-field-action .wb-label {
+    display: none;
+  }
+
+  .wb-field-action .btn {
+    width: 100%;
+  }
+
+  .wb-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wb-pool-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-head-actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 620px) {
+  .wb-grid-form,
+  .wb-assert-grid,
+  .wb-grid-lines {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-span-2 {
+    grid-column: auto;
+  }
+
+  .wb-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wb-head-actions .wb-inline-field .wb-inp {
+    width: 100%;
+  }
+
+  .wb-head-actions .wb-inline-field {
+    flex: 1 1 140px;
+  }
+}
