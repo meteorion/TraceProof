@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from traceproof.core.contracts.base import ErrorInfo
+from traceproof.core.contracts.evidence import EvidencePack
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,24 @@ class ArtifactSpec:
 
 
 @dataclass(frozen=True)
+class EvidenceSpec:
+    """Run 产出的证据包（G2-2 / G2-4）：由执行器在临时目录构建、提交事务时与 Run 一起落库。"""
+
+    pack: EvidencePack
+    manifest_hash: str
+    raw_result: dict[str, Any] = field(default_factory=dict)
+    raw_result_hash: str | None = None
+
+
+@dataclass(frozen=True)
 class RunSpec:
     """一次回归 / 评测运行的结果摘要（G4 起绑定 run_manifest；MS1 允许无清单）。"""
 
     status: str
     summary: dict[str, Any] = field(default_factory=dict)
     cost_usd: float | None = None
+    manifest_id: str | None = None
+    evidence: EvidenceSpec | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +153,7 @@ class FakeExecutor:
 
 __all__ = [
     "ArtifactSpec",
+    "EvidenceSpec",
     "FakeExecutor",
     "RunSpec",
     "StageContext",

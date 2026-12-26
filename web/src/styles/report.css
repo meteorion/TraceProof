@@ -1,0 +1,928 @@
+/* 报告与证据页（MS2 / G2-4）。所有规则限定在 .report-page 下，不影响其他页面。 */
+
+.report-page {
+  display: block;
+}
+
+.report-page .report-head {
+  align-items: flex-end;
+}
+
+.report-page .report-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.report-page .report-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.report-page .report-select {
+  height: 28px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0 8px;
+  font-size: 12px;
+  max-width: 260px;
+}
+
+.report-page .report-select:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.report-page .empty {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.report-page .report-state .card-b {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-page .state-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.report-page .btn.danger {
+  color: var(--fail);
+  border-color: var(--fail-line);
+}
+
+.report-page .btn.danger:hover {
+  background: var(--fail-bg);
+}
+
+/* 五态与 flaky badge（基础色复用 tokens） */
+.report-page .badge.b-blocked {
+  color: var(--blocked);
+  background: var(--blocked-bg);
+  border-color: var(--blocked-line);
+}
+
+.report-page .badge.b-error {
+  color: var(--fail);
+  background: var(--fail-bg);
+  border-color: var(--fail-line);
+  border-style: dashed;
+}
+
+.report-page .badge.b-flaky {
+  color: var(--flaky);
+  background: var(--flaky-bg);
+  border-color: var(--flaky-line);
+}
+
+/* 顶部汇总 */
+.report-page .report-summary {
+  margin-bottom: 14px;
+}
+
+.report-page .summary-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.report-page .summary-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.report-page .meter {
+  display: flex;
+  height: 8px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--track);
+  margin-top: 12px;
+}
+
+.report-page .meter i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+
+.report-page .meter .m-pass {
+  background: var(--dot-pass);
+}
+
+.report-page .meter .m-fail {
+  background: var(--dot-fail);
+}
+
+.report-page .meter .m-cannot_verify {
+  background: var(--dot-cv);
+}
+
+.report-page .meter .m-blocked {
+  background: var(--dot-blocked);
+}
+
+.report-page .meter .m-error {
+  background: var(--fail);
+}
+
+.report-page .meter .m-empty {
+  background: transparent;
+}
+
+/* 两栏布局 */
+.report-page .report-layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.report-page .report-issues {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+
+.report-page .issue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-page .mini {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px;
+  color: inherit;
+  font: inherit;
+}
+
+.report-page .mini:hover {
+  background: var(--hover);
+}
+
+.report-page .mini.on {
+  background: var(--sel);
+  border-color: var(--brand-line);
+}
+
+.report-page .mini .badge {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  max-width: 100%;
+}
+
+.report-page .mini-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.report-page .mini-t {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.report-page .mini-s {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.report-page .report-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* 判定横幅 */
+.report-page .vbanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 14px;
+}
+
+.report-page .vbanner.vb-pass {
+  border-color: var(--pass-line);
+  background: var(--pass-bg);
+}
+
+.report-page .vbanner.vb-fail {
+  border-color: var(--fail-line);
+  background: var(--fail-bg);
+}
+
+.report-page .vbanner.vb-cannot_verify {
+  border-color: var(--cv-line);
+  background: var(--cv-bg);
+}
+
+.report-page .vbanner.vb-blocked {
+  border-color: var(--blocked-line);
+  background: var(--blocked-bg);
+}
+
+.report-page .vbanner.vb-error {
+  border-color: var(--fail-line);
+  background: var(--fail-bg);
+  border-style: dashed;
+}
+
+.report-page .vmark {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--blocked);
+}
+
+.report-page .vb-pass .vmark {
+  background: var(--pass);
+}
+
+.report-page .vb-fail .vmark,
+.report-page .vb-error .vmark {
+  background: var(--fail);
+}
+
+.report-page .vb-cannot_verify .vmark {
+  background: var(--cv);
+}
+
+.report-page .vbody {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.report-page .vt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.report-page .v-runid {
+  font-weight: 400;
+}
+
+.report-page .vs {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.55;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.report-page .vmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* 通用小块 */
+.report-page .reason-code {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--brand-ink);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  border-radius: 5px;
+  padding: 0 5px;
+  margin: 0 4px 2px 0;
+  white-space: nowrap;
+}
+
+.report-page .reason-text {
+  display: inline;
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.report-page .warn-box {
+  border: 1px solid var(--cv-line);
+  background: var(--cv-bg);
+  color: var(--cv);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.report-page .report-foot {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 14px;
+  line-height: 1.6;
+}
+
+/* 表格 */
+.report-page .tbl-wrap {
+  overflow-x: auto;
+}
+
+.report-page .tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.report-page .tbl th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  background: var(--panel-2);
+}
+
+.report-page .tbl td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.report-page .tbl tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.report-page .tbl tr.row-bad td:first-child {
+  box-shadow: inset 3px 0 0 var(--fail);
+}
+
+.report-page .cell-wrap {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 360px;
+}
+
+.report-page .url-cell {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.report-page .body-preview {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* 证据包 */
+.report-page .evid-root {
+  min-width: 0;
+}
+
+.report-page .evid-loading {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.report-page .evid-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.report-page .shot {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--panel-2);
+  flex: 1 1 320px;
+  max-width: 480px;
+  min-width: 0;
+}
+
+.report-page .shot-link {
+  display: block;
+  background: #fff;
+}
+
+.report-page .shot-link img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 300px;
+  object-fit: contain;
+}
+
+.report-page .shot-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.report-page .shot-cap b {
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.report-page .evid-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.report-page .ev-block {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  padding: 10px;
+  min-width: 0;
+}
+
+.report-page .ev-block.ev-wide {
+  grid-column: 1 / -1;
+}
+
+.report-page .eh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.report-page .eh-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.report-page .req-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex: 0 0 auto;
+}
+
+.report-page .tag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60%;
+}
+
+.report-page .evid-shots + .evid-grid,
+.report-page .evid-grid {
+  margin-top: 0;
+}
+
+.report-page .ev-block .tbl {
+  font-size: 11.5px;
+}
+
+.report-page .ev-block .tbl th {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.report-page .ev-block .tbl td {
+  padding: 5px 6px;
+}
+
+.report-page .ev-block .badge {
+  margin-left: 4px;
+}
+
+.report-page .ev-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--brand-ink);
+  user-select: none;
+}
+
+.report-page .ev-pre {
+  margin: 6px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ink-2);
+}
+
+.report-page .ev-empty {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.report-page .ev-error {
+  font-size: 12px;
+  color: var(--fail);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.report-page .ev-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.report-page .console-list {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.report-page .console-line {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.report-page .console-line:last-child {
+  border-bottom: 0;
+}
+
+.report-page .console-seq {
+  flex: 0 0 34px;
+  color: var(--faint);
+  text-align: right;
+}
+
+.report-page .console-type {
+  flex: 0 0 54px;
+  color: var(--info);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-page .console-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.report-page .console-line.c-err .console-type,
+.report-page .console-line.c-err .console-text {
+  color: var(--fail);
+}
+
+.report-page .console-line.c-warn .console-type {
+  color: var(--cv);
+}
+
+/* 人工确认 */
+.report-page .confirmbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.report-page .confirmbar-text {
+  flex: 1 1 260px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.report-page .confirmbar-text b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.report-page .confirm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  padding: 12px;
+}
+
+.report-page .panel-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.report-page .field-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin-top: 6px;
+}
+
+.report-page .outcome-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.report-page .confirm-panel .inp {
+  width: 100%;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.report-page .confirm-panel .inp:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.report-page .panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.report-page .confirm-records {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.report-page .record-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.report-page .record-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.report-page .record-comment {
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  flex: 1 1 180px;
+}
+
+/* 判定历史 */
+.report-page .verdict-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-page .vh-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  padding: 7px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.report-page .vh-row.current {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.report-page .vh-id {
+  color: var(--muted);
+}
+
+.report-page .vh-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.report-page .vh-summary {
+  flex: 1 1 200px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* 判定依据 */
+.report-page .basis-grid {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: baseline;
+  font-size: 12px;
+}
+
+.report-page .basis-grid .field-label {
+  margin-top: 0;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* 待人工确认 */
+.report-page .human-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+}
+
+.report-page .human-row:first-child {
+  padding-top: 0;
+}
+
+.report-page .human-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.report-page .human-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.report-page .human-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.report-page .human-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.report-page .human-comment {
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  margin-top: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 响应式 */
+@media (max-width: 1120px) {
+  .report-page .report-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .report-page .report-issues {
+    position: static;
+    max-height: none;
+  }
+
+  .report-page .issue-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .report-page .mini {
+    width: auto;
+    flex: 1 1 220px;
+    border-color: var(--line);
+    background: var(--panel-2);
+  }
+}
+
+@media (max-width: 760px) {
+  .report-page .evid-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .report-page .basis-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .report-page .report-actions {
+    width: 100%;
+  }
+
+  .report-page .report-select {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .report-page .report-field {
+    flex: 1 1 180px;
+  }
+
+  .report-page .summary-note {
+    margin-left: 0;
+  }
+}

@@ -544,6 +544,19 @@ body.dense .set-tree{top:60px}
 .vbanner.pass .vmark{background:var(--pass)}
 .vbanner.cv{background:var(--cv-bg);border-color:var(--cv-line)}
 .vbanner.cv .vmark{background:var(--cv)}
+.vbanner.blocked{background:var(--panel-2);border-color:var(--line)}
+.vbanner.blocked .vmark{background:var(--muted)}
+@media print{
+  .sidebar,.topbar,.toast-wrap,.modal-mask,.drawer-mask,.proto-note{display:none!important}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  .shell{display:block!important;height:auto!important}
+  .main{overflow:visible!important;height:auto!important}
+  .pagewrap{padding:0!important;max-width:none!important;overflow:visible!important}
+  .page{display:none!important}
+  .page.on{display:block!important}
+  .head-actions,.btn{display:none!important}
+  .card{break-inside:avoid;box-shadow:none!important}
+}
 .confirm-extra{margin-top:10px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--panel)}
 .confirm-extra .row{margin-top:9px}
 .confirm-extra .field-label:first-child{margin-top:0}
@@ -728,6 +741,11 @@ textarea.inp.sm{min-height:50px;resize:vertical}
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2v3M8 11v3M2 8h3M11 8h3"/><circle cx="8" cy="8" r="2.6"/></svg>
         生成工作台
       </button>
+      <button class="nav-item" data-go="prs">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4.2" cy="3.4" r="1.6"/><circle cx="4.2" cy="12.6" r="1.6"/><circle cx="11.8" cy="6" r="1.6"/><path d="M4.2 5v6M11.8 7.6c0 2.4-2.2 3.2-4.4 3.6" stroke-linecap="round"/></svg>
+        PR 记录
+        <span class="nav-count" id="navPrCount">3</span>
+      </button>
       <button class="nav-item" data-go="library">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="3" width="11.6" height="2.6" rx="1"/><rect x="2.2" y="6.8" width="11.6" height="2.6" rx="1"/><rect x="2.2" y="10.6" width="7.4" height="2.6" rx="1"/></svg>
         用例库
@@ -803,8 +821,8 @@ textarea.inp.sm{min-height:50px;resize:vertical}
         <div class="grid g4">
           <div class="kpi">
             <div class="kpi-label">基线用例</div>
-            <div class="kpi-value">96 <small>active</small></div>
-            <div class="kpi-note">共 128 条 · draft 14 / reviewed 18 / deprecated 6</div>
+            <div class="kpi-value"><span id="ovActive">96</span> <small>active</small></div>
+            <div class="kpi-note">共 <span id="ovTotal">128</span> 条 · draft <span id="ovDraft">14</span> / reviewed 18 / deprecated 6</div>
           </div>
           <div class="kpi">
             <div class="kpi-label">最近回归通过率</div>
@@ -903,12 +921,12 @@ textarea.inp.sm{min-height:50px;resize:vertical}
                       <td><span class="badge b-fail">fail 4</span> <span class="badge b-cv">cv 3</span> <span class="badge b-blocked">blocked 1</span></td>
                       <td class="num">8m12s</td><td class="num">$4.18</td>
                     </tr>
-                    <tr class="click" data-go="exec">
+                    <tr class="click" data-act="run-summary" data-run-id="RUN-261225-06">
                       <td class="id">RUN-261225-06</td><td>PR 选例 #482</td><td>CLI</td>
                       <td><span class="badge b-pass">12 / 12 pass</span></td>
                       <td class="num">1m48s</td><td class="num">$0.42</td>
                     </tr>
-                    <tr class="click" data-go="exec">
+                    <tr class="click" data-act="run-summary" data-run-id="RUN-261225-05">
                       <td class="id">RUN-261225-05</td><td>探索 /checkout</td><td>手动</td>
                       <td><span class="badge b-info">已转草稿 3</span></td>
                       <td class="num">3m40s</td><td class="num">$0.61</td>
@@ -922,13 +940,7 @@ textarea.inp.sm{min-height:50px;resize:vertical}
           <div class="stack">
             <div class="card">
               <div class="card-h"><h3 class="card-title">数据源健康</h3><span class="more" data-go="sources" style="cursor:pointer">配置 →</span></div>
-              <div class="card-b" style="padding-bottom:6px">
-                <div class="lrow"><span class="ico-ok">✓</span><span class="name">代码仓库</span><span class="meta">只读 · a1f3c9e</span></div>
-                <div class="lrow"><span class="ico-ok">✓</span><span class="name">数据库只读副本</span><span class="meta">42ms · 白名单 12 表</span></div>
-                <div class="lrow"><span class="ico-warn">!</span><span class="name">日志平台 Loki</span><span class="meta">延迟 · trace_id 缺失 18%</span></div>
-                <div class="lrow"><span class="ico-ok">✓</span><span class="name">测试账号池</span><span class="meta">4 / 5 可用</span></div>
-                <div class="lrow"><span class="ico-idle">·</span><span class="name">接口契约（OpenAPI）</span><span class="meta">P2 · 未启用</span></div>
-              </div>
+              <div class="card-b" style="padding-bottom:6px" id="ovDsHealth"></div>
             </div>
 
             <div class="card">
@@ -945,15 +957,15 @@ textarea.inp.sm{min-height:50px;resize:vertical}
             <div class="card">
               <div class="card-h"><h3 class="card-title">待确认判定</h3><span class="more">3 条 cannot_verify</span></div>
               <div class="card-b" style="padding-top:6px">
-                <div class="mini" data-go="report">
+                <div class="mini" data-go="report" data-report-case="TC-0231">
                   <span class="badge b-cv">cv</span>
                   <div class="grow"><div class="mini-t">TC-0231 优惠券 · 过期券置灰</div><div class="mini-s">缺 DB 快照证据 · 无法确认券状态</div></div>
                 </div>
-                <div class="mini" data-go="report">
+                <div class="mini" data-go="report" data-report-case="TC-0198">
                   <span class="badge b-cv">cv</span>
                   <div class="grow"><div class="mini-t">TC-0198 发票 · 抬头校验</div><div class="mini-s">日志平台降级 · trace 未取到</div></div>
                 </div>
-                <div class="mini" data-go="report">
+                <div class="mini" data-go="report" data-report-case="TC-0177">
                   <span class="badge b-cv">cv</span>
                   <div class="grow"><div class="mini-t">TC-0177 会员 · 等级升级</div><div class="mini-s">断言缺少 expected 来源</div></div>
                 </div>
@@ -1122,6 +1134,50 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
             </div>
           </div>
         </div>
+        </div>
+      </section>
+
+      <!-- ===================== 2.5 PR RECORDS ===================== -->
+      <section class="page" id="page-prs">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title" id="prPageTitle">PR 记录</h1>
+            <p class="page-sub" id="prPageSub">来自代码仓库的 PR 变更与评审意见；点击查看修改内容与 diff，勾选测试点后可一键生成测试用例草稿到生成工作台</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn sm" data-act="pr-back" id="btnPrBack" style="display:none">‹ 返回 PR 记录</button>
+            <span class="badge b-plain" id="prSyncBadge">只读同步 · GitHub / GitLab</span>
+          </div>
+        </div>
+
+        <div id="prListView">
+          <div class="grid g4 lib-kpis">
+            <div class="kpi"><div class="kpi-label">PR 记录</div><div class="kpi-value">3</div><div class="kpi-note">已合并 2 · 评审中 1</div></div>
+            <div class="kpi"><div class="kpi-label">可生成测试用例</div><div class="kpi-value" id="prKpiCand">6</div><div class="kpi-note">来自 diff 与评审意见</div></div>
+            <div class="kpi"><div class="kpi-label">已生成测试用例</div><div class="kpi-value" id="prKpiDone">0</div><div class="kpi-note">草稿已进入生成工作台</div></div>
+            <div class="kpi"><div class="kpi-label">关联 PRD / AC</div><div class="kpi-value">3</div><div class="kpi-note">改动依据可追溯</div></div>
+          </div>
+
+          <div class="card mt">
+            <div class="card-h">
+              <div>
+                <h3 class="card-title">PR 变更记录</h3>
+                <p class="card-sub">点击任意记录进入改动详情；生成后的草稿在「生成工作台」中待评审</p>
+              </div>
+              <span class="more" id="prPanelSummary"></span>
+            </div>
+            <div class="card-b flush" id="prPanelBody"></div>
+          </div>
+        </div>
+
+        <div id="prDetailView" hidden>
+          <div id="prDetailBody"></div>
+          <div class="card mt">
+            <div class="card-b row wrap" style="align-items:center;gap:8px">
+              <span class="note grow" id="prHint"></span>
+              <button class="btn sm primary" data-act="pr-generate" id="btnPrGenerate">一键生成测试用例到工作台</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1418,7 +1474,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                       <td><span class="badge b-fail">fail 4</span> <span class="badge b-cv">cv 3</span> <span class="badge b-blocked">blocked 1</span></td>
                       <td class="num">8m12s</td><td class="num">$4.18</td>
                     </tr>
-                    <tr class="click" data-go="report" data-run-type="explore">
+                    <tr class="click" data-act="run-live" data-run-type="explore" title="查看实时日志">
                       <td><div class="id">RUN-261225-08</div><div class="sub">探索 /coupon · 模板「新功能」</div></td>
                       <td>探索 · 1 任务</td><td>手动</td>
                       <td class="num" style="width:130px">
@@ -1433,13 +1489,13 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                       <td class="num">0 / 14</td>
                       <td><span class="badge b-plain">排队中</span></td><td class="num">—</td><td class="num">—</td>
                     </tr>
-                    <tr class="click" data-go="report" data-run-type="regression">
+                    <tr class="click" data-act="run-summary" data-run-id="RUN-261225-06" data-run-type="regression">
                       <td><div class="id">RUN-261225-06</div><div class="sub">PR #482 选例 · diff 4 文件</div></td>
                       <td>选例 · 12 条</td><td>CLI</td>
                       <td class="num">12 / 12</td>
                       <td><span class="badge b-pass">12 / 12 pass</span></td><td class="num">1m48s</td><td class="num">$0.42</td>
                     </tr>
-                    <tr data-run-type="explore">
+                    <tr class="click" data-act="run-summary" data-run-id="RUN-261225-05" data-run-type="explore">
                       <td><div class="id">RUN-261225-05</div><div class="sub">探索 /checkout</div></td>
                       <td>探索 · 1 任务</td><td>手动</td>
                       <td class="num">完成</td>
@@ -1448,7 +1504,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                   </tbody>
                 </table>
               </div>
-              <div class="card-b" style="border-top:1px solid var(--line)">
+              <div class="card-b" style="border-top:1px solid var(--line)" id="execLiveLog">
                 <div class="field-k" style="margin-bottom:6px">RUN-261225-08 实时日志（browser-use Agent）</div>
                 <div class="console">
                   <div><span class="t">20:52:41</span>step 12/20 · click <span style="color:var(--brand-ink)">[data-testid="coupon-apply"]</span> · ok</div>
@@ -1541,8 +1597,8 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
             <p class="page-sub">RUN-261225-07 · 全量回归 · commit a1f3c9e · 2026-12-25 20:41 · 8m12s</p>
           </div>
           <div class="head-actions">
-            <button class="btn sm">JUnit 输出</button>
-            <button class="btn sm">导出 PDF</button>
+            <button class="btn sm" data-act="export-junit">JUnit 输出</button>
+            <button class="btn sm" data-act="export-pdf">导出 PDF</button>
           </div>
         </div>
 
@@ -1618,11 +1674,11 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
             </div>
 
             <div class="card">
-              <div class="card-h"><h3 class="card-title">断言结果</h3><span class="more">expected 来源：PRD-142 / AC-3</span></div>
+              <div class="card-h"><h3 class="card-title">断言结果</h3><span class="more" id="reportAssertSource">expected 来源：PRD-142 / AC-3</span></div>
               <div class="card-b flush" style="padding-bottom:0">
                 <table class="tbl">
                   <thead><tr><th>#</th><th>类型</th><th>expected</th><th>actual</th><th>结果</th></tr></thead>
-                  <tbody>
+                  <tbody id="reportAssertBody">
                     <tr>
                       <td class="mono">A1</td><td><span class="badge b-info">UI</span></td>
                       <td class="mono">due-amount 文本 = ¥169.20</td>
@@ -1647,8 +1703,9 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
             </div>
 
             <div class="card">
-              <div class="card-h"><h3 class="card-title">证据包</h3><span class="more">EV-261225-0142 · 4 类证据 · 缺证即 cannot_verify</span></div>
+              <div class="card-h"><h3 class="card-title">证据包</h3><span class="more" id="reportEvidenceMeta">EV-261225-0142 · 4 类证据 · 缺证即 cannot_verify</span></div>
               <div class="card-b">
+                <div id="reportEvidenceBlocks">
                 <div class="evid-grid">
                   <!-- shot -->
                   <div class="shot">
@@ -1701,6 +1758,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                       <div>③ 建议：按产品缺陷记 DEF-LOCAL-0031，附证据包</div>
                     </div>
                   </div>
+                </div>
                 </div>
 
                 <div class="confirmbar" style="margin-top:12px" id="confirmBar">
@@ -2055,6 +2113,33 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   </div>
 </div>
 
+<!-- 导出预览 -->
+<div class="modal-mask" id="mExport">
+  <div class="modal" style="width:min(720px,94vw)">
+    <div class="modal-h"><h3 id="exportTitle">导出</h3><button class="x" data-act="close-modal" title="关闭">×</button></div>
+    <div class="modal-b" id="exportBody"></div>
+    <div class="modal-f">
+      <span class="note" id="exportHint" style="margin-right:auto"></span>
+      <button class="btn sm" data-act="close-modal">关闭</button>
+      <button class="btn sm" data-act="export-copy" id="btnExportCopy" hidden>复制 XML</button>
+      <button class="btn sm" data-act="export-download" id="btnExportDownload" hidden>下载 .xml</button>
+      <button class="btn sm primary" data-act="export-print" id="btnExportPrint" hidden>打印 / 另存为 PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- 运行摘要 -->
+<div class="modal-mask" id="mRunSummary">
+  <div class="modal" style="width:min(560px,94vw)">
+    <div class="modal-h"><h3 id="runSumTitle">运行摘要</h3><button class="x" data-act="close-modal" title="关闭">×</button></div>
+    <div class="modal-b" id="runSumBody"></div>
+    <div class="modal-f">
+      <button class="btn sm" data-act="close-modal">关闭</button>
+      <button class="btn sm primary" data-act="run-summary-primary" id="btnRunSumPrimary">查看用例库</button>
+    </div>
+  </div>
+</div>
+
 <!-- 删除用例确认 -->
 <div class="modal-mask" id="mDeleteCase">
   <div class="modal narrow">
@@ -2229,14 +2314,20 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   });
 
   /* ================= routing & modals ================= */
-  var names = {overview:'项目总览', workbench:'生成工作台', library:'用例库', exec:'执行中心', report:'报告与证据', sources:'数据源', eval:'评测与设置'};
+  var names = {overview:'项目总览', workbench:'生成工作台', prs:'PR 记录', library:'用例库', exec:'执行中心', report:'报告与证据', sources:'数据源', eval:'评测与设置'};
   function go(id){
     if(!names[id]) return;
     $$('.page').forEach(function(p){ p.classList.toggle('on', p.id === 'page-' + id); });
     $$('.nav-item').forEach(function(n){ n.classList.toggle('active', n.getAttribute('data-go') === id); });
     var c = document.getElementById('crumb'); if(c) c.textContent = names[id];
     if(id === 'workbench') showWbList();
+    if(id === 'prs') showPrList();
     if(id === 'sources') renderSources();
+    if(id === 'report'){
+      if(state.pendingReportCase){ var prc = state.pendingReportCase; state.pendingReportCase = null; renderReportCase(prc); }
+      else if(!state.reportCase) renderReportCase('TC-0142');
+    }
+    if(id === 'overview') syncOverview();
     closeCaseDrawer();
     window.scrollTo(0, 0);
     if(location.hash !== '#' + id){ try{ history.replaceState(null, '', '#' + id); }catch(e){ location.hash = id; } }
@@ -2285,7 +2376,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       var em = b.querySelector('em'); if(em) em.textContent = setCount(k);
     });
   }
-  var state = {libSet:'all', libStatus:'all', libQuery:'', libPriority:'all', libVerdict:'all', libCase:'TC-0142', caseEditMode:null, caseEditId:null, caseAddSet:null, memKey:null, memDraftIds:null, deleteCaseId:null, runPreset:'full', runFilter:'all', tasks:{}, taskOrder:[], taskSeq:0, runs:{}, manifests:{}, manifestSeq:0, runSeq:10, activeTaskId:null, draftTaskId:null, reconcileTaskId:null, reportTaskId:null, wb:{taskId:null, adopted:false, approved:false, compiled:false, dry:false, committed:false, editing:false, dirty:false, spec:null, snapshot:null}, report:'pending', rejectChoice:null, notes:[]};
+  var state = {libSet:'all', libStatus:'all', libQuery:'', libPriority:'all', libVerdict:'all', libCase:'TC-0142', caseEditMode:null, caseEditId:null, caseAddSet:null, memKey:null, memDraftIds:null, deleteCaseId:null, runPreset:'full', runFilter:'all', tasks:{}, taskOrder:[], taskSeq:13, runs:{}, manifests:{}, manifestSeq:0, runSeq:10, activeTaskId:null, draftTaskId:null, reconcileTaskId:null, reportTaskId:null, wb:{taskId:null, adopted:false, approved:false, compiled:false, dry:false, committed:false, editing:false, dirty:false, spec:null, snapshot:null}, report:'pending', reportCase:'TC-0142', reportStates:{}, pendingReportCase:null, rejectChoice:null, notes:[], runSummaryId:null, exportKind:null, exportXml:'', prCurrent:null, prStatus:{}};
   function setBadgeClass(c){
     if(c.archived) return 'b-plain';
     if(c.type === '动态集') return 'b-brand';
@@ -3381,7 +3472,277 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     };
   }
   var gen = newGenState();
-  function genEntry(id){ return GEN_ENTRIES.filter(function(x){ return x.id === id; })[0]; }
+  function genEntry(id){
+    if(id === 'prdiff') return {id:'prdiff', name:'PR 变更记录', act:'生成', cls:'t-lead', desc:'从 PR 改动与评审意见生成测试用例草稿。', out:'草稿 1–3 条 / PR'};
+    return GEN_ENTRIES.filter(function(x){ return x.id === id; })[0];
+  }
+
+  /* ================= PR records ================= */
+  var PR_RECORDS = [
+    {id:'PR-482', num:482, repo:'acme/shop-web', title:'结算页 · 优惠券叠加修复', author:'meteor', state:'已合并', stateCls:'b-pass', branch:'feature/coupon-stack', base:'main', commit:'a1f3c9e', url:'https://github.com/acme/shop-web/pull/482', prd:'PRD-142 / AC-3',
+      files:[
+        {path:'src/pages/checkout/usePriceSummary.ts', add:12, del:4, diff:[
+          ['ctx','export function calcPayable(cart, coupon, memberRate, shipping) {'],
+          ['ctx','  const subtotal = sum(cart.items);'],
+          ['del','  const couponThreshold = subtotal + shipping;'],
+          ['add','  const couponThreshold = subtotal;'],
+          ['add','  // 门槛只看商品小计，不含运费'],
+          ['ctx','  const couponOff = subtotal >= couponThreshold ? coupon.amount : 0;'],
+          ['del','  const payable = subtotal + shipping - couponOff;'],
+          ['add','  const payable = (subtotal - couponOff) * memberRate + shipping;'],
+          ['add','  return { payable, discounts: [couponOff, subtotal * (1 - memberRate)] };'],
+          ['ctx','}']
+        ]},
+        {path:'src/pages/checkout/CouponList.tsx', add:6, del:2, diff:[
+          ['ctx','export function CouponList({ coupons, subtotal, onSelect }) {'],
+          ['del','  const usable = coupons.filter(c => c.minAmount <= subtotal);'],
+          ['add','  const usable = coupons.filter(c => c.minAmount <= subtotal && c.status === "active");'],
+          ['add','  // 门槛按商品小计判断，券后金额不再二次校验'],
+          ['ctx','  ...'],
+          ['add','  // 过期券置灰且不可选'],
+          ['ctx','}']
+        ]}
+      ],
+      otherFiles:'另有 2 个文件：coupon-stack.spec.ts（+18）、price.ts（+4 −1）',
+      comments:[
+        {who:'@qa-lin', role:'QA', time:'2 小时前', text:'券后金额小于门槛时还会叠加吗？这条边界需要补用例。'},
+        {who:'@dev-wang', role:'开发', time:'1 小时前', text:'已修复：门槛按原价（含运费前小计）判断，券后不再重复校验。'},
+        {who:'@reviewer', role:'评审', time:'40 分钟前', text:'同意补一条「含运费订单满减门槛」与一条「券后低于门槛仍按原价判定」的回归用例。'}
+      ],
+      candidates:[
+        {id:'TC-0154', title:'结算页 · 优惠券与会员折扣叠加', journey:'结算与支付', priority:'P1', precondition:'已登录会员账号 member_01（Lv.3，会员 9 折）；购物车含 SKU-8842 × 2（单价 ¥109.00）；账户有可用「满 200 减 30」券 1 张。', expected:'¥169.20', basis:'usePriceSummary.ts L42-48 · PR 评论 @reviewer', tags:['PR-482','结算','优惠券','会员折扣'], risk:'高 · 金额相关', regressions:['core','full'], assertions:[
+          {type:'UI', text:'应付金额 dueAmount 文本等于', expected:'¥169.20', note:'（(218 − 30) × 0.9，见 AC-3）', source:'PRD-142 / AC-3'},
+          {type:'Network', text:'POST /api/checkout/quote 响应 discounts 同时包含', expected:'coupon 3000 + member 1880', note:'', source:'PRD-142 / AC-3'},
+          {type:'DB', text:'orders.payment_amount = 16920 且 coupon_usage 新增 1 行', expected:'16920 / used', note:'', source:'PRD-142 / AC-3'}
+        ]},
+        {id:'TC-0155', title:'结算页 · 含运费订单满减门槛', journey:'结算与支付', priority:'P1', precondition:'已登录会员账号 member_01（Lv.3，9 折）；购物车商品小计 ¥198.00，运费 ¥8.00；持有「满 200 减 30」券 1 张。', expected:'¥178.20', basis:'usePriceSummary.ts L44-46 · 评审评论', tags:['PR-482','结算','运费','满减门槛'], risk:'中 · 金额边界', regressions:['core'], assertions:[
+          {type:'UI', text:'应付金额 dueAmount 文本等于', expected:'¥178.20', note:'（198 × 0.9 + 8，满减未生效）', source:'PRD-142 / AC-1'},
+          {type:'Network', text:'POST /api/checkout/quote 响应 discounts 仅含', expected:'member 1980（无 coupon）', note:'门槛按商品小计，不含运费', source:'PR-482 · usePriceSummary.ts'},
+          {type:'DB', text:'orders.payment_amount = 17820 且 coupon_usage 无新增', expected:'17820 / 0 行', note:'', source:'PRD-142 / AC-1'}
+        ]},
+        {id:'TC-0156', title:'结算页 · 券后低于门槛仍按原价判定', journey:'结算与支付', priority:'P2', precondition:'已登录会员账号 member_01（Lv.3，9 折）；购物车商品小计 ¥220.00；持有「满 200 减 30」券 1 张。', expected:'¥171.00', basis:'CouponList.tsx L28-31 · PR 评论 @qa-lin', tags:['PR-482','结算','券后边界'], risk:'中 · 边界规则', regressions:['core'], assertions:[
+          {type:'UI', text:'应付金额 dueAmount 文本等于', expected:'¥171.00', note:'（(220 − 30) × 0.9，券仅减一次）', source:'PRD-142 / AC-3'},
+          {type:'Network', text:'POST /api/checkout/quote 响应 discounts 同时包含', expected:'coupon 3000 + member 1900', note:'', source:'PRD-142 / AC-3'},
+          {type:'DB', text:'orders.payment_amount = 17100 且 coupon_usage 新增 1 行', expected:'17100 / used', note:'', source:'PRD-142 / AC-3'}
+        ]}
+      ]},
+    {id:'PR-479', num:479, repo:'acme/shop-web', title:'订单详情 · 退款入口异常', author:'wang', state:'评审中', stateCls:'b-info', branch:'fix/refund-entry', base:'main', commit:'b7d21e4', url:'https://github.com/acme/shop-web/pull/479', prd:'PRD-204 / AC-2',
+      files:[
+        {path:'src/pages/order/RefundEntry.tsx', add:8, del:3, diff:[
+          ['ctx','export function RefundEntry({ order }) {'],
+          ['del','  if (order.status === "shipped") return null;'],
+          ['add','  if (!["shipped", "delivered"].includes(order.status)) return null;'],
+          ['add','  if (order.refunded) return null;'],
+          ['ctx','  return <Button data-testid="refund-entry" onClick={applyRefund}>申请退款</Button>;'],
+          ['ctx','}']
+        ]},
+        {path:'src/api/order/refund.ts', add:4, del:2, diff:[
+          ['del','  return http.post("/api/order/refund/apply", payload);'],
+          ['add','  const res = await http.post("/api/order/refund/apply", payload);'],
+          ['add','  if (res.status !== 202) throw new Error("refund apply failed");'],
+          ['add','  return res.data;'],
+        ]}
+      ],
+      otherFiles:'另有 1 个文件：refund-entry.spec.ts（+12）',
+      comments:[
+        {who:'@qa-lin', role:'QA', time:'3 小时前', text:'已发货和已签收都应展示退款入口，已退款订单不应展示。'},
+        {who:'@dev-wang', role:'开发', time:'2 小时前', text:'接口 500 已修复为 202 + refundId；补充了已退款隐藏逻辑。'}
+      ],
+      candidates:[
+        {id:'TC-0157', title:'订单详情 · 已发货订单申请退款', journey:'订单与售后', priority:'P1', precondition:'已登录买家账号；存在 1 笔状态为「已发货」的订单；该订单未申请过退款。', expected:'202 + refundId', basis:'RefundEntry.tsx L12-18 · refund.ts L8-11', tags:['PR-479','订单','退款'], risk:'中 · 接口状态', regressions:['core'], assertions:[
+          {type:'UI', text:'refund-entry 可见且可点击', expected:'可见且可点击', note:'', source:'PRD-204 / AC-2'},
+          {type:'Network', text:'POST /api/order/refund/apply 返回', expected:'202 + refundId', note:'', source:'PR-479 · refund.ts'},
+          {type:'DB', text:'refund_orders.status = pending', expected:'pending', note:'', source:'PRD-204 / AC-2'}
+        ]},
+        {id:'TC-0158', title:'订单详情 · 已退款订单隐藏入口', journey:'订单与售后', priority:'P2', precondition:'已登录买家账号；存在 1 笔已申请退款且 refunded=true 的订单。', expected:'退款入口不可见', basis:'RefundEntry.tsx L13-14 · 评审评论', tags:['PR-479','订单','退款入口'], risk:'低 · 展示逻辑', regressions:['core'], assertions:[
+          {type:'UI', text:'refund-entry 不可见', expected:'不存在 / 不可点击', note:'', source:'PR-479 · RefundEntry.tsx'},
+          {type:'Network', text:'不触发退款申请请求', expected:'0 次请求', note:'', source:'PRD-204 / AC-2'},
+          {type:'DB', text:'refund_orders 无新增记录', expected:'0 行', note:'', source:'PRD-204 / AC-2'}
+        ]}
+      ]},
+    {id:'PR-475', num:475, repo:'acme/shop-web', title:'搜索 · 价格区间边界修复', author:'lin', state:'已合并', stateCls:'b-pass', branch:'fix/price-range-max', base:'main', commit:'c4e90a2', url:'https://github.com/acme/shop-web/pull/475', prd:'PRD-119 / AC-4',
+      files:[
+        {path:'src/pages/search/PriceFilter.ts', add:3, del:3, diff:[
+          ['ctx','export function inRange(price, min, max) {'],
+          ['del','  return price > min && price < max;'],
+          ['add','  return price >= min && price <= max;'],
+          ['add','  // 闭区间：包含 min / max 边界值'],
+          ['ctx','}']
+        ]}
+      ],
+      otherFiles:'',
+      comments:[
+        {who:'@qa-lin', role:'QA', time:'昨天', text:'max 边界商品被排除，结果少 1 条；需补一条闭区间边界用例。'}
+      ],
+      candidates:[
+        {id:'TC-0159', title:'搜索 · 价格区间包含 max 边界', journey:'搜索与筛选', priority:'P1', precondition:'商品库存在价格 ¥100.00 与 ¥200.00 的边界商品各 1 个；进入搜索页并展开价格区间筛选。', expected:'返回 12 条（含 max 边界）', basis:'PriceFilter.ts L2-4 · PR 评论 @qa-lin', tags:['PR-475','搜索','边界值'], risk:'中 · 边界条件', regressions:['core'], assertions:[
+          {type:'UI', text:'价格区间 100–200 结果包含 max 边界商品', expected:'共 12 条，含 ¥200.00 商品', note:'', source:'PRD-119 / AC-4'},
+          {type:'Network', text:'GET /api/search?min=100&max=200 返回', expected:'200 · 12 条', note:'', source:'PRD-119 / AC-4'},
+          {type:'DB', text:'商品表无变更', expected:'0 行变更', note:'', source:'PRD-119 / AC-4'}
+        ]}
+      ]}
+  ];
+  function prStatus(id){
+    if(!state.prStatus[id]) state.prStatus[id] = {state:'idle', taskIds:[], count:0};
+    return state.prStatus[id];
+  }
+  function prFind(id){ return PR_RECORDS.filter(function(p){ return p.id === id; })[0] || null; }
+  function prCandidateCount(p){ return (p.candidates || []).length; }
+  function renderPrPanel(){
+    var body = document.getElementById('prPanelBody'); if(!body) return;
+    var summary = document.getElementById('prPanelSummary');
+    var totalCand = PR_RECORDS.reduce(function(n, p){ return n + prCandidateCount(p); }, 0);
+    var doneTasks = PR_RECORDS.reduce(function(n, p){ var st = prStatus(p.id); return n + (st.state === 'done' ? st.count : 0); }, 0);
+    var donePrs = PR_RECORDS.filter(function(p){ return prStatus(p.id).state === 'done'; }).length;
+    if(summary) summary.textContent = PR_RECORDS.length + ' 条 PR 记录 · 可生成 ' + totalCand + ' 条 · 已生成 ' + doneTasks + ' 条';
+    var kd = document.getElementById('prKpiDone'); if(kd) kd.textContent = doneTasks;
+    var kc = document.getElementById('prKpiCand'); if(kc) kc.textContent = totalCand;
+    var nc = document.getElementById('navPrCount'); if(nc) nc.textContent = donePrs ? donePrs + '/' + PR_RECORDS.length : PR_RECORDS.length;
+    body.innerHTML = '<table class="tbl"><thead><tr><th>PR</th><th>修改内容</th><th>评审 / 可生成</th><th>生成状态</th><th></th></tr></thead><tbody>' +
+      PR_RECORDS.map(function(p){
+        var st = prStatus(p.id);
+        var statHtml = st.state === 'generating' ? '<span class="badge b-info">生成中 ' + st.count + ' 条</span>' : (st.state === 'done' ? '<span class="badge b-pass">已生成 ' + st.count + ' 条</span>' : '<span class="badge b-plain">待生成</span>');
+        return '<tr class="click" data-act="pr-open" data-pr-id="' + esc(p.id) + '">' +
+          '<td><div class="id">' + esc(p.id) + '</div><div class="sub">' + esc(p.title) + '</div><div class="sub">' + esc(p.repo) + ' · @' + esc(p.author) + ' · <span class="badge ' + esc(p.stateCls) + '" style="font-size:10px;padding:0 5px">' + esc(p.state) + '</span></div></td>' +
+          '<td><div>' + p.files.length + ' 个文件 · <span class="mono">+' + p.files.reduce(function(n, f){ return n + f.add; }, 0) + ' −' + p.files.reduce(function(n, f){ return n + f.del; }, 0) + '</span></div><div class="sub mono">' + esc(p.files[0].path) + '</div></td>' +
+          '<td><div>' + p.comments.length + ' 条评审意见</div><div class="sub">可生成 ' + prCandidateCount(p) + ' 条测试用例</div></td>' +
+          '<td>' + statHtml + '</td>' +
+          '<td class="num"><button class="btn sm" data-act="pr-open" data-pr-id="' + esc(p.id) + '">查看改动</button></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  function showPrList(){
+    state.prCurrent = null;
+    var lv = document.getElementById('prListView'), dv = document.getElementById('prDetailView');
+    if(lv) lv.hidden = false; if(dv) dv.hidden = true;
+    var back = document.getElementById('btnPrBack'); if(back) back.style.display = 'none';
+    var badge = document.getElementById('prSyncBadge'); if(badge) badge.style.display = '';
+    var t = document.getElementById('prPageTitle'); if(t) t.textContent = 'PR 记录';
+    var sub = document.getElementById('prPageSub'); if(sub) sub.textContent = '来自代码仓库的 PR 变更与评审意见；点击查看修改内容与 diff，勾选测试点后可一键生成测试用例草稿到生成工作台';
+    renderPrPanel();
+  }
+  function openPrDetail(id){
+    var p = prFind(id); if(!p) return;
+    state.prCurrent = id;
+    var st = prStatus(id);
+    var t = document.getElementById('prPageTitle'); if(t) t.textContent = p.id + ' · ' + p.title;
+    var sub = document.getElementById('prPageSub'); if(sub) sub.textContent = 'PR 改动详情 · ' + p.repo + ' · @' + p.author + ' · ' + p.state + ' · ' + p.branch + ' → ' + p.base + ' · commit ' + p.commit + ' · 关联 ' + p.prd;
+    var back = document.getElementById('btnPrBack'); if(back) back.style.display = '';
+    var badge = document.getElementById('prSyncBadge'); if(badge) badge.style.display = 'none';
+    var lv = document.getElementById('prListView'), dv = document.getElementById('prDetailView');
+    if(lv) lv.hidden = true; if(dv) dv.hidden = false;
+    var body = document.getElementById('prDetailBody');
+    if(body){
+      var adds = p.files.reduce(function(n, f){ return n + f.add; }, 0);
+      var dels = p.files.reduce(function(n, f){ return n + f.del; }, 0);
+      body.innerHTML = '<div class="card"><div class="card-b">' +
+        '<div class="row wrap" style="gap:6px"><span class="badge ' + esc(p.stateCls) + '">' + esc(p.state) + '</span><span class="badge b-plain">' + esc(p.repo) + '</span><span class="badge b-plain">' + esc(p.branch) + ' → ' + esc(p.base) + '</span><span class="badge b-brand">' + esc(p.prd) + '</span><span class="badge b-plain">commit ' + esc(p.commit) + '</span></div>' +
+        '<p class="note" style="margin:8px 0 0">作者 @' + esc(p.author) + ' · <span class="mono">' + esc(p.url) + '</span></p>' +
+        '<div class="grid g-2-1" style="margin-top:12px;gap:14px"><div>' +
+          '<div class="field-k">修改内容（' + p.files.length + ' 个文件 · <span style="color:var(--pass)">+' + adds + '</span> <span style="color:var(--fail)">−' + dels + '</span>' + (p.otherFiles ? ' · ' + esc(p.otherFiles) : '') + '）</div>' +
+          p.files.map(function(f){
+            var lines = f.diff.map(function(x){ return '<div class="d-l ' + x[0] + '"><span class="s">' + (x[0] === 'add' ? '＋' : (x[0] === 'del' ? '−' : ' ')) + '</span>' + esc(x[1]) + '</div>'; }).join('');
+            return '<div class="diff" style="margin-bottom:8px"><div class="d-h"><span class="mono">' + esc(f.path) + '</span><span style="margin-left:auto;color:var(--pass)">+' + f.add + '</span><span style="color:var(--fail)">−' + f.del + '</span></div>' + lines + '</div>';
+          }).join('') +
+        '</div><div>' +
+          '<div class="field-k">评审评论（' + p.comments.length + '）</div>' +
+          '<div class="stack" style="gap:6px">' + p.comments.map(function(cm){
+            return '<div class="review-box" style="margin-bottom:0"><div class="t"><span class="badge b-plain">' + esc(cm.role) + '</span>' + esc(cm.who) + ' <span class="more" style="margin-left:auto">' + esc(cm.time) + '</span></div><p>' + esc(cm.text) + '</p></div>';
+          }).join('') + '</div>' +
+          '<div class="field-k" style="margin-top:12px">AI 拆解的可生成测试点（勾选后一键生成草稿）</div>' +
+          '<div id="prCandidates">' + p.candidates.map(function(c, i){
+            var on = st.state !== 'generating';
+            return '<div class="chk-row' + (on ? ' on' : '') + '" data-pr-cand="' + i + '" style="align-items:flex-start"><i style="margin-top:2px">✓</i><div class="grow"><b>' + esc(c.id) + ' · ' + esc(c.title) + '</b><div class="sub" style="margin:2px 0 0;white-space:normal">预期 ' + esc(c.expected) + ' · 依据 ' + esc(c.basis) + '</div></div><span class="badge b-plain">' + esc(c.priority) + '</span></div>';
+          }).join('') + '</div>' +
+        '</div></div>' +
+      '</div></div>';
+    }
+    updatePrCount();
+    window.scrollTo(0, 0);
+    var main = document.querySelector('.main'); if(main) main.scrollTop = 0;
+  }
+  function updatePrCount(){
+    var box = document.getElementById('prCandidates'); if(!box) return;
+    var st = state.prCurrent ? prStatus(state.prCurrent) : {state:'idle'};
+    var n = $$('#prCandidates .chk-row.on').length;
+    var btn = document.getElementById('btnPrGenerate');
+    if(btn){
+      if(st.state === 'generating'){ btn.disabled = true; btn.textContent = 'AI 正在生成…'; }
+      else { btn.disabled = n === 0; btn.textContent = (st.state === 'done' ? '再次生成 ' : '一键生成 ') + (n || 0) + ' 条测试用例到工作台'; }
+    }
+    var hint = document.getElementById('prHint');
+    if(hint && st.state !== 'generating') hint.textContent = n ? '已选 ' + n + ' 条测试点 · 将创建生成任务记录，草稿待评审，不会直接入库' : '请至少勾选 1 条测试点';
+  }
+  function prBuildSpec(p, c){
+    var s = cloneSpec(WB_SPEC_INIT);
+    s.id = c.id; s.title = c.title; s.precondition = c.precondition;
+    s.steps = c.steps || [
+      {text:'打开页面并按前置条件准备数据', hint:'→ ' + p.id + ' 变更范围'},
+      {text:'按 PR 变更路径执行：' + c.title, hint:'→ 依据 ' + (c.basis || 'PR diff 与评审意见')},
+      {text:'采集 UI / Network / DB 证据并核对 expected', hint:'→ 生成待评审断言'}
+    ];
+    s.assertions = (c.assertions || []).map(function(a){ return {type:a.type, text:a.text, expected:a.expected, note:a.note || '', source:a.source || ('PR ' + p.id + ' · ' + p.prd)}; });
+    s.meta = {tags:(c.tags || [p.id]).slice(), priority:c.priority || 'P1', risk:c.risk || '中 · PR 变更相关', regressions:c.regressions || ['core'], locators:'4 个（testid 3 / role 1）'};
+    return s;
+  }
+  function prGenerate(){
+    var p = prFind(state.prCurrent); if(!p) return;
+    var st = prStatus(p.id);
+    if(st.state === 'generating'){ toast('该 PR 正在生成中，请稍候', 'warn'); return; }
+    var sel = $$('#prCandidates .chk-row.on').map(function(x){ return parseInt(x.getAttribute('data-pr-cand'), 10); }).filter(function(i){ return !isNaN(i); });
+    if(!sel.length){ toast('请至少勾选 1 条要生成的测试用例', 'warn'); return; }
+    var ids = [];
+    sel.forEach(function(idx, i){
+      var c = p.candidates[idx]; if(!c) return;
+      var t = createTask({type:'generate', entry:'prdiff', name:'PR #' + p.num + ' · ' + c.title, env:'staging', journey:c.journey, priority:c.priority, tags:(c.tags || [p.id]).slice(), status:'running'});
+      t.stages.forEach(function(s){ s.status = 'pending'; });
+      taskStage(t.id, 'intake', 'done'); taskStage(t.id, 'explore', 'done'); taskStage(t.id, 'pre_review', 'running');
+      t.source = {src:p.id + ' · ' + p.title + '（' + p.files[0].path + '）', text:(c.basis || ''), pr:p.id, url:p.url};
+      t.generating = {progress:14 + i * 8, stage:'解析 PR diff', startedAt:nowHM()};
+      t.wbSpec = prBuildSpec(p, c);
+      t.wbState = {adopted:false, approved:false, compiled:false, dry:false, committed:false};
+      t.wbSub = '任务 ' + t.id + ' · 来源 ' + p.id + '（' + p.title + '）· PR 变更生成 · 草稿 ' + c.id + ' · 目标旅程「' + c.journey + '」';
+      t.artifacts = [{kind:'case_spec', id:c.id, status:'draft'}];
+      ids.push(t.id);
+    });
+    if(!ids.length) return;
+    st.state = 'generating'; st.taskIds = ids; st.count = ids.length;
+    closeModals();
+    go('workbench');
+    renderPrPanel();
+    toast('正在从 ' + p.id + ' 生成 ' + ids.length + ' 条测试用例到工作台…', '');
+    addAudit('PR 记录生成用例', p.id + ' · ' + p.title, '勾选 ' + ids.length + ' 条测试点 → 生成任务 ' + ids.join(' / ') + ' · 草稿待评审');
+    ids.forEach(function(tid, i){
+      setTimeout(function(){
+        var t = getTask(tid); if(!t || !t.generating) return;
+        t.generating.progress = 42; t.generating.stage = 'AI 预审';
+        taskStage(t.id, 'pre_review', 'done'); taskStage(t.id, 'review', 'waiting_human');
+        renderWbList();
+      }, 380 + i * 140);
+      setTimeout(function(){
+        var t = getTask(tid); if(!t || !t.generating) return;
+        t.generating.progress = 78; t.generating.stage = '生成断言';
+        renderWbList();
+      }, 760 + i * 140);
+      setTimeout(function(){ prFinishTask(tid, p, ids); }, 1180 + i * 140);
+    });
+  }
+  function prFinishTask(tid, p, ids){
+    var t = getTask(tid); if(!t) return;
+    delete t.generating;
+    t.stages.forEach(function(s){ if(s.key === 'review') s.status = 'waiting_human'; });
+    taskStage(t.id, 'pre_review', 'done'); taskStage(t.id, 'review', 'waiting_human');
+    if(t.status !== 'waiting_human') taskTransition(t.id, 'waiting_human', '草稿已生成，待评审');
+    t.updatedAt = nowHM();
+    if(state.wb.view === 'detail' && state.wb.taskId === t.id){ wbLoadTask(t); }
+    renderWbList(); renderRecentTasks();
+    var allDone = ids.every(function(id){ var x = getTask(id); return x && !x.generating; });
+    if(allDone){
+      var st = prStatus(p.id); st.state = 'done'; st.taskIds = ids; st.count = ids.length;
+      renderPrPanel();
+      toast(p.id + ' 已生成 ' + ids.length + ' 条测试用例草稿 · 已加入生成任务记录，点击任务进入工作台评审', 'ok');
+      addAudit('PR 生成完成', p.id + ' · ' + p.title, '生成 ' + ids.length + ' 条草稿（' + ids.join(' / ') + '）· 已加入工作台 · 待评审，未入库');
+    }
+  }
   function genDec(c){ return gen.picks[c.id] !== undefined ? gen.picks[c.id] : c.def; }
   function genAsk(c, a){ var v = gen.asks[c.id + '.' + a.id]; return v === undefined ? 0 : v; }
   function genEdit(c){ return gen.edits[c.id] || {}; }
@@ -3889,7 +4250,17 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         var st = tr.querySelector('[data-status]'); if(st) st.innerHTML = html;
         var tm = tr.querySelector('[data-time]'); if(tm) tm.textContent = Math.max(9, Math.round(opt.count * 4.2)) + 's';
         var co = tr.querySelector('[data-cost]'); if(co) co.textContent = '$' + (0.2 + opt.count * 0.04).toFixed(2);
-        var idc = tr.querySelector('.run-id'); if(idc) idc.insertAdjacentHTML('beforeend', ' <span class="badge b-info run-link" data-go="report">查看报告</span>');
+        var cost = '$' + (0.2 + opt.count * 0.04).toFixed(2);
+        var dur = Math.max(9, Math.round(opt.count * 4.2)) + 's';
+        var sb = '';
+        if(r.pass) sb += '<span class="badge b-pass">pass ' + r.pass + '</span>';
+        if(r.fail) sb += '<span class="badge b-fail">fail ' + r.fail + '</span>';
+        if(r.cv) sb += '<span class="badge b-cv">cannot_verify ' + r.cv + '</span>';
+        if(r.blocked) sb += '<span class="badge b-blocked">blocked ' + r.blocked + '</span>';
+        RUN_SUMMARIES[id] = {title:'运行摘要 · ' + id + ' · ' + opt.label, badges:sb,
+          rows:[['类型 / 范围', opt.type + ' · ' + opt.count + ' 条'],['触发 / commit', (opt.trigger || '手动') + ' · a1f3c9e'],['耗时 / 成本', dur + ' · ' + cost],['运行清单', opt.manifest || (opt.count + ' 条')],['关联任务', task ? task.id : '—'],['人工确认', r.fail ? '存在 fail，需人工确认判定' : (r.cv ? '存在 cannot_verify，需人工确认或补证据' : '无需人工确认')]],
+          callout: r.fail ? '<div class="callout mt" style="margin-top:10px"><b style="flex:0 0 auto">!</b><span class="grow">存在失败断言：请到用例库 / 报告与证据中确认判定与归因，勿直接判定为产品缺陷。</span></div>' : '<div class="callout info mt" style="margin-top:10px"><b style="flex:0 0 auto">✓</b><span class="grow">本次运行已完成并写入本地留痕。</span></div>'};
+        var idc = tr.querySelector('.run-id'); if(idc) idc.insertAdjacentHTML('beforeend', ' <span class="badge b-info run-link" data-act="run-summary" data-run-id="' + id + '">查看摘要</span>');
         kpiBump(-1);
         if(run){ run.status = 'completed'; run.endedAt = nowHM(); }
         if(task){
@@ -3950,65 +4321,328 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     launchRun({label:c.name, type:c.type, count:n, res:res, manifest:m.id + ' · 钉住 ' + n + ' 个用例版本', manifestId:m.id, taskId:task.id, stageKey:'execute', humanKind:'confirm_verdict', taskType:'regression'});
   }
 
+  /* ================= run summary ================= */
+  var RUN_SUMMARIES = {
+    'RUN-261225-06': {title:'运行摘要 · RUN-261225-06 · PR #482 选例回归', badges:'<span class="badge b-pass">12 / 12 pass</span><span class="badge b-pass">证据 12 / 12</span><span class="badge b-plain">CLI 触发</span>',
+      rows:[['类型 / 选例','PR #482 选例 · 12 条（diff 4 文件）'],['触发 / commit','CLI · a1f3c9e'],['耗时 / 成本','1m48s · $0.42'],['运行清单','MAN-261225-06 · 钉住 12 条选例'],['证据完整率','100%（12 / 12）'],['人工确认','无需人工确认（0 fail / 0 cannot_verify）']],
+      callout:'<div class="callout mt" style="margin-top:10px"><b style="flex:0 0 auto">✓</b><span class="grow">本次选例回归全部通过，无失败与待确认；结果已写入本地留痕。</span></div>'},
+    'RUN-261225-05': {title:'运行摘要 · RUN-261225-05 · 探索 /checkout', badges:'<span class="badge b-info">已转草稿 3</span><span class="badge b-pass">证据完整</span><span class="badge b-plain">手动触发</span>',
+      rows:[['类型 / 范围','探索 · browser-use Agent · 1 任务（20 / 20 步）'],['触发 / 路径','手动 · /checkout'],['耗时 / 成本','3m40s · $0.61'],['产出','3 条草稿已进入生成工作台（评审集 · 草稿）'],['安全信号','prompt_injection_signal: none'],['后续动作','需在生成工作台评审 / 编译 / dry-run 后才会入库']],
+      callout:'<div class="callout info mt" style="margin-top:10px"><b style="flex:0 0 auto">i</b><span class="grow">探索结果已转为草稿，不会直接进入用例库可执行范围；请前往生成工作台继续处理。</span></div>'}
+  };
+  function openRunSummary(id){
+    var d = RUN_SUMMARIES[id]; if(!d){ toast('该运行暂无摘要（原型演示）', ''); return; }
+    state.runSummaryId = id;
+    var title = document.getElementById('runSumTitle'); if(title) title.textContent = d.title;
+    var body = document.getElementById('runSumBody');
+    if(body){
+      body.innerHTML = '<div class="row wrap" style="gap:6px">' + d.badges + '</div>' +
+        '<dl class="kv mt" style="grid-template-columns:112px 1fr;margin-top:12px">' + d.rows.map(function(r){ return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' + d.callout;
+    }
+    var btn = document.getElementById('btnRunSumPrimary'); if(btn) btn.textContent = id === 'RUN-261225-05' ? '查看生成工作台' : '查看用例库';
+    openModal('mRunSummary');
+  }
+  function runSummaryPrimary(){
+    var id = state.runSummaryId;
+    closeModals();
+    if(id === 'RUN-261225-05') go('workbench'); else go('library');
+  }
+  function runLive(){
+    var el = document.getElementById('execLiveLog');
+    if(el && el.scrollIntoView) el.scrollIntoView({behavior:'smooth', block:'center'});
+    toast('RUN-261225-08 运行中 · 已定位实时日志', '');
+  }
+
+  /* ================= overview sync ================= */
+  function syncOverview(){
+    var map = [['ovActive','libKpiActive'],['ovTotal','libKpiTotal'],['ovDraft','libKpiDraft']];
+    map.forEach(function(pair){
+      var dst = document.getElementById(pair[0]), src = document.getElementById(pair[1]);
+      if(dst && src) dst.textContent = src.textContent;
+    });
+    var wrap = document.getElementById('ovDsHealth'); if(!wrap) return;
+    wrap.innerHTML = dsState.sources.map(function(s){
+      var ic = 'ico-idle', mark = '·';
+      if(s.enabled){ if(s.status === 'degraded'){ ic = 'ico-warn'; mark = '!'; } else { ic = 'ico-ok'; mark = '✓'; } }
+      var meta = '';
+      if(!s.enabled && s.id !== 'api') meta = '已停用';
+      else if(s.id === 'repo') meta = '只读 · ' + (s.cfg.commit || '—');
+      else if(s.id === 'db') meta = (s.latency || '—') + ' · 白名单 ' + (s.cfg.whitelist || '—') + ' 表';
+      else if(s.id === 'log') meta = '延迟 · trace_id 缺失 18%';
+      else if(s.id === 'auth') meta = '4 / 5 可用';
+      else if(s.id === 'web') meta = '白名单 ' + dsSplitList(s.cfg.whitelist).length + ' 域名';
+      else if(s.id === 'api') meta = s.enabled ? '已启用 · 只读契约' : (s.cfg.specUrl ? 'P2 · 已登记未启用' : 'P2 · 未启用');
+      return '<div class="lrow"><span class="' + ic + '">' + mark + '</span><span class="name">' + esc(s.name) + '</span><span class="meta">' + esc(meta) + '</span></div>';
+    }).join('');
+  }
+
   /* ================= report confirm ================= */
+  var REPORT_CASES = {
+    'TC-0142': {verdict:'FAIL', flaky:false, title:'结算页 · 优惠券与会员折扣叠加', sub:'断言 A1 / A2 失败：应付金额 ¥196.20（应为 ¥169.20），<span class="mono">discounts[]</span> 缺少 coupon −¥30.00 仅返回 member −¥21.80 · 疑似产品缺陷（AC-3 叠加规则未生效）', ev:'EV-261225-0142', source:'expected 来源：PRD-142 / AC-3', evidenceMeta:'EV-261225-0142 · 4 类证据 · 缺证即 cannot_verify', assertions:null, evidence:null},
+    'TC-0138': {verdict:'FAIL', flaky:false, title:'结算页 · 运费满 99 包邮', sub:'断言 A1 / A2 失败：订单小计 ¥98.00 已满足满 ¥99 包邮条件（按含运费前金额），实际仍收取运费 ¥8.00', ev:'EV-261225-0138', source:'expected 来源：PRD-138 / AC-1', evidenceMeta:'EV-261225-0138 · 4 类证据 · 缺证即 cannot_verify', assertions:[
+      ['A1','UI','shipping-fee 文本 = ¥0.00','¥8.00','fail'],
+      ['A2','Network','POST /api/checkout/quote → shipping_fee = 0','shipping_fee = 800（HTTP 200 · 286ms）','fail'],
+      ['A3','DB','orders.shipping_fee = 0','未执行（A2 失败终止步骤）','skipped']
+    ], evidence:{shot:'结算页运费明细显示 ¥8.00（红框）', console:['[info] checkout page ready','warn · shipping_fee returned 800','[info] coupon quote 200'], network:[['20:39:02','POST','/api/checkout/quote','200','286ms','shipping_fee = 800（应为 0）']], db:[['before','orders 无相关记录'],['after','orders.shipping_fee = 800'],['diff','与失败断言一致，步骤 A3 终止']], attr:['门槛判断使用了优惠后金额，未按含运费前小计判断','useShipping.ts:41 边界条件疑似缺少等号','建议按产品缺陷记 DEF-LOCAL-0032']}},
+    'TC-0204': {verdict:'FAIL', flaky:false, title:'订单详情 · 退款入口', sub:'断言 A2 失败：POST /api/order/refund/apply 返回 500，退款申请未创建；A3 DB 断言未执行', ev:'EV-261225-0204', source:'expected 来源：PRD-204 / AC-2', evidenceMeta:'EV-261225-0204 · 4 类证据 · 缺证即 cannot_verify', assertions:[
+      ['A1','UI','refund-entry 可见且可点击','可见且可点击','pass'],
+      ['A2','Network','POST /api/order/refund/apply → 202 + refundId','HTTP 500 · 无 refundId','fail'],
+      ['A3','DB','refund_orders.status = pending','未执行（A2 失败终止步骤）','skipped']
+    ], evidence:{shot:'订单详情退款入口可见（红框）', console:['[info] order detail ready','[error] POST /api/order/refund/apply 500'], network:[['20:39:31','POST','/api/order/refund/apply','500','512ms','服务端异常，未返回 refundId']], db:[['before','refund_orders 无相关记录'],['after','无新增（步骤终止）'],['diff','未产生脏数据']], attr:['退款入口展示正常，失败集中在申请接口','服务端 500 需结合订单状态机排查','建议按产品缺陷记 DEF-LOCAL-0033']}},
+    'TC-0119': {verdict:'FAIL', flaky:false, title:'搜索 · 价格区间边界值', sub:'断言 A3 失败：价格区间 max 边界商品被排除，结果少 1 条；A1 / A2 通过', ev:'EV-261225-0119', source:'expected 来源：PRD-119 / AC-4', evidenceMeta:'EV-261225-0119 · 4 类证据 · 缺证即 cannot_verify', assertions:[
+      ['A1','UI','price-range 筛选控件可用','控件可用且已应用','pass'],
+      ['A2','Network','GET /api/search?min=100&max=200 → 200','200 · 返回 11 条','pass'],
+      ['A3','UI','结果包含 max 边界商品（共 12 条）','仅 11 条，缺少边界商品','fail']
+    ], evidence:{shot:'价格筛选结果 11 条（红框标记缺失项）', console:['[info] search page ready','[info] query min=100 max=200'], network:[['20:39:52','GET','/api/search?min=100&max=200','200','164ms','返回 11 条，缺边界商品']], db:[['before','商品表无变更'],['after','商品表无变更'],['diff','非数据问题']], attr:['后端与前端均使用开区间，max 边界被排除','PriceFilter.ts:28 条件应为 <= max','建议按产品缺陷记 DEF-LOCAL-0034']}},
+    'TC-0231': {verdict:'CANNOT_VERIFY', flaky:false, title:'优惠券 · 过期券置灰', sub:'A1 UI 与 A2 Network 通过，但缺少 DB 快照证据，无法确认过期券是否被使用，判定 cannot_verify', ev:'EV-261225-0231', source:'expected 来源：PRD-231 / AC-1', evidenceMeta:'EV-261225-0231 · 3 / 4 类证据 · 缺 DB 快照', assertions:[
+      ['A1','UI','过期券置灰且 disabled','置灰且不可点击','pass'],
+      ['A2','Network','GET /api/coupon/list → expired=true 状态正确','200 · expired=true 正确返回','pass'],
+      ['A3','DB','coupon_usage 无新增记录','未取到 DB 快照，无法验证','cv']
+    ], evidence:{shot:'过期券置灰展示正常', console:['[info] coupon page ready','[info] expired coupon rendered disabled'], network:[['20:40:03','GET','/api/coupon/list','200','121ms','expired=true 正确返回']], db:[['before','未取到快照（采集器超时）'],['after','未取到快照'],['diff','证据不足，不能判定 pass']], attr:['UI 与 Network 证据通过','缺少 DB 快照，无法确认是否写入 coupon_usage','建议补齐证据后重跑，不直接改判 pass']}},
+    'TC-0198': {verdict:'CANNOT_VERIFY', flaky:false, title:'发票 · 抬头校验', sub:'日志平台 Loki 降级，trace 未取到，A2 证据不足判定 cannot_verify', ev:'EV-261225-0198', source:'expected 来源：PRD-198 / AC-2', evidenceMeta:'EV-261225-0198 · 3 / 4 类证据 · 日志降级', assertions:[
+      ['A1','UI','发票抬头错误时提示清晰','提示文案符合预期','pass'],
+      ['A2','Network','POST /api/invoice/validate → 400 + 错误码','HTTP 400 · 日志 trace 缺失','cv'],
+      ['A3','DB','invoice_orders 无新增','0 行','pass']
+    ], evidence:{shot:'发票抬头错误提示（红框）', console:['[info] invoice page ready','warn · Loki query timeout 8s','warn · trace_id missing'], network:[['20:40:21','POST','/api/invoice/validate','400','208ms','返回错误码，但 trace 未取到']], db:[['before','invoice_orders 无相关记录'],['after','无新增'],['diff','0 行 → 0 行']], attr:['UI 与 DB 证据通过','Loki 降级导致 trace 未取到','建议日志恢复后重跑或人工补证']}},
+    'TC-0177': {verdict:'CANNOT_VERIFY', flaky:false, title:'会员 · 等级升级', sub:'断言 A2 缺少 expected 来源，无法独立判定，判定 cannot_verify', ev:'EV-261225-0177', source:'expected 缺失：PRD-177 / AC 未定义升级阈值', evidenceMeta:'EV-261225-0177 · 3 / 4 类证据 · expected 缺失', assertions:[
+      ['A1','UI','会员等级展示已更新','展示为 Lv.2','pass'],
+      ['A2','DB','members.level 达到升级阈值','实际为 2，但 expected 来源缺失','cv'],
+      ['A3','UI','升级提示文案展示','未执行（A2 证据不足）','skipped']
+    ], evidence:{shot:'会员等级已更新为 Lv.2', console:['[info] member page ready','warn · expected source missing'], network:[['20:40:44','GET','/api/member/profile','200','133ms','level=2']], db:[['before','members.level = 1'],['after','members.level = 2'],['diff','有变更，但缺少升级阈值来源']], attr:['数据库有等级变化','PRD 未定义升级阈值，无法判定是否应升级','建议补充 AC 后再确认']}},
+    'TC-0320': {verdict:'BLOCKED', flaky:false, title:'支付 · 第三方沙箱', sub:'第三方支付沙箱不可用，依赖阻断，显式跳过（blocked）；不计入失败率，不误判为 fail / pass', ev:'EV-261225-0320', source:'expected 来源：PRD-320 / AC-1', evidenceMeta:'EV-261225-0320 · 依赖阻断 · 显式跳过', assertions:[
+      ['A1','UI','进入支付沙箱收银台','前置依赖不可用，未执行','blocked'],
+      ['A2','Network','POST /api/pay/sandbox/create → 200','沙箱健康检查失败，未调用','blocked'],
+      ['A3','DB','payments.status = pending','未执行','skipped']
+    ], evidence:{shot:'未执行（依赖阻断，无页面截图）', console:['warn · payment sandbox health check failed','[info] case explicitly skipped'], network:[], db:[['before','未执行'],['after','未执行'],['diff','依赖阻断，未产生数据']], attr:['第三方支付沙箱健康检查失败','按依赖阻断显式跳过，等待沙箱恢复','不产生缺陷单，不计入失败率']}}
+  };
+  var reportInitial = null;
+  function reportState(id){
+    if(!state.reportStates[id]) state.reportStates[id] = {status:'pending', record:'', note:'', target:null, reason:''};
+    return state.reportStates[id];
+  }
+  function reportBadge(res){
+    if(res === 'pass') return '<span class="badge b-pass">pass</span>';
+    if(res === 'fail') return '<span class="badge b-fail">fail</span>';
+    if(res === 'cv') return '<span class="badge b-cv">cannot_verify</span>';
+    if(res === 'blocked') return '<span class="badge b-blocked">blocked</span>';
+    return '<span class="badge b-blocked">skipped</span>';
+  }
+  function reportEvidenceHtml(id, d){
+    var ev = d.evidence || {};
+    var shot = ev.shot || '关键步骤截图已归档';
+    var cons = ev.console || ['[info] page ready','[info] assertion evaluated'];
+    var nets = ev.network || [];
+    var dbs = ev.db || [['before','—'],['after','—'],['diff','—']];
+    var attr = ev.attr || ['证据包完整，按断言结果与归因规则生成建议'];
+    var netHtml = nets.length
+      ? '<table class="tbl"><thead><tr><th>时间</th><th>方法</th><th>URL</th><th class="num">状态</th><th class="num">耗时</th><th>证据要点</th></tr></thead><tbody>' + nets.map(function(r){
+          return '<tr><td class="mono">' + esc(r[0]) + '</td><td class="mono">' + esc(r[1]) + '</td><td class="mono">' + esc(r[2]) + '</td><td class="num">' + esc(r[3]) + '</td><td class="num">' + esc(r[4]) + '</td><td>' + esc(r[5]) + '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<div class="note">该用例因依赖阻断未产生关键 Network 证据。</div>';
+    return '<div class="evid-grid">' +
+        '<div class="shot"><div class="img">' +
+          '<div class="blk" style="left:14px;top:26px;width:120px;height:10px;border-radius:3px;border:0;background:#D7DDE6"></div>' +
+          '<div class="blk" style="left:14px;top:44px;right:14px;height:26px"></div>' +
+          '<div class="hl" style="left:20px;top:48px;right:20px;height:16px"></div>' +
+          '<div class="blk" style="left:14px;top:80px;right:14px;height:20px"></div>' +
+        '</div><div class="cap"><b>' + esc(id.toLowerCase()) + '-step.png</b><span>' + esc(shot) + '</span></div></div>' +
+        '<div class="ev-block"><div class="eh">Console / trace <span class="tag">' + (d.verdict === 'BLOCKED' ? '无执行' : (d.verdict === 'CANNOT_VERIFY' ? '部分缺失' : '完整')) + ' · ' + cons.length + ' 条</span></div>' +
+          '<div class="console">' + cons.map(function(x){ return '<div' + (/^warn|^\[error\]/.test(x) ? ' class="w"' : '') + '>' + esc(x) + '</div>'; }).join('') + '</div></div>' +
+      '</div>' +
+      '<div class="ev-block" style="margin-top:10px"><div class="eh">Network（页面会话 HAR）<span class="tag">' + (nets.length ? '关键 ' + nets.length + ' 条' : '无请求') + '</span></div>' + netHtml + '</div>' +
+      '<div class="grid g2" style="margin-top:10px">' +
+        '<div class="ev-block"><div class="eh">DB 快照前后对比 <span class="tag' + (d.verdict === 'CANNOT_VERIFY' ? ' bad' : '') + '">' + (d.verdict === 'CANNOT_VERIFY' ? '证据不完整' : (d.verdict === 'BLOCKED' ? '未执行' : '完整')) + '</span></div>' +
+          '<div class="console" style="line-height:1.8">' + dbs.map(function(x){ return '<div><span class="t">' + esc(x[0]) + '</span><span' + (x[0] === 'diff' ? ' class="w"' : '') + '>' + esc(x[1]) + '</span></div>'; }).join('') + '</div></div>' +
+        '<div class="ev-block"><div class="eh">归因建议（有界 Agent · 3/5 步）<span class="tag bad">待确认</span></div>' +
+          '<div class="console" style="line-height:1.7">' + attr.map(function(x, i){ return '<div>' + (i + 1) + ' ' + esc(x) + '</div>'; }).join('') + '</div></div>' +
+      '</div>';
+  }
+  function renderReportCase(id){
+    var d = REPORT_CASES[id]; if(!d) return;
+    state.reportCase = id;
+    $$('.mini[data-case]').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-case') === id); });
+    var rs = reportState(id); state.report = rs.status; state.rejectChoice = null;
+    hideExtra();
+    var banner = document.getElementById('vbanner'), mark = document.getElementById('vmark'), vt = document.getElementById('vTitle'), vs = document.getElementById('vSub');
+    var disp = d.verdict;
+    if(rs.status === 'rejected' && rs.target) disp = rs.target === 'pass' ? 'PASS' : 'CANNOT_VERIFY';
+    var cls = disp === 'PASS' ? 'pass' : (disp === 'FAIL' ? 'fail' : (disp === 'BLOCKED' ? 'blocked' : 'cv'));
+    var mk = disp === 'PASS' ? '✓' : (disp === 'FAIL' ? '✕' : (disp === 'BLOCKED' ? '!' : '?'));
+    if(banner) banner.className = 'vbanner ' + cls;
+    if(mark) mark.textContent = mk;
+    if(vt){
+      if(rs.status === 'rejected') vt.textContent = (disp === 'PASS' ? '通过（人工改判）' : '无法判定（人工改判）') + ' · ' + id + ' ' + d.title;
+      else vt.textContent = (d.verdict === 'FAIL' ? 'FAIL' : (d.verdict === 'CANNOT_VERIFY' ? 'cannot_verify' : 'blocked')) + ' · ' + id + ' ' + d.title;
+    }
+    if(vs){
+      if(rs.status === 'rejected') vs.innerHTML = '人工改判为 ' + esc(rs.target || '') + ' · 理由：' + esc(rs.reason || '') + ' · 原判定 ' + esc(d.verdict) + ' 与断言结果保留在留痕，不覆盖原始证据';
+      else vs.innerHTML = d.sub;
+    }
+    var vState = document.getElementById('vState');
+    if(vState){
+      if(rs.status === 'confirmed'){ vState.className = 'badge b-pass'; vState.innerHTML = '<span class="rec-dot"></span>已确认'; }
+      else if(rs.status === 'rejected'){
+        if(disp === 'PASS'){ vState.className = 'badge b-pass'; vState.innerHTML = '<span class="rec-dot"></span>已改判 pass'; }
+        else { vState.className = 'badge b-cv'; vState.textContent = '已改判 cannot_verify'; }
+      } else { vState.className = 'badge ' + (d.verdict === 'FAIL' ? 'b-fail' : (d.verdict === 'BLOCKED' ? 'b-blocked' : 'b-cv')); vState.textContent = '待确认'; }
+    }
+    var tb = document.getElementById('reportAssertBody'), src = document.getElementById('reportAssertSource');
+    if(tb){
+      if(id === 'TC-0142' && reportInitial){ tb.innerHTML = reportInitial.assertBody; if(src) src.innerHTML = reportInitial.assertSource; }
+      else {
+        tb.innerHTML = (d.assertions || []).map(function(r){
+          var actualCls = r[4] === 'fail' ? ' style="color:var(--fail)"' : (r[4] === 'cv' || r[4] === 'blocked' || r[4] === 'skipped' ? ' class="mono muted"' : '');
+          return '<tr><td class="mono">' + esc(r[0]) + '</td><td><span class="badge b-info">' + esc(r[1]) + '</span></td><td class="mono">' + esc(r[2]) + '</td><td' + actualCls + '>' + esc(r[3]) + '</td><td>' + reportBadge(r[4]) + '</td></tr>';
+        }).join('');
+        if(src) src.textContent = d.source || 'expected 来源：—';
+      }
+    }
+    var em = document.getElementById('reportEvidenceMeta'); if(em) em.textContent = d.evidenceMeta;
+    var blocks = document.getElementById('reportEvidenceBlocks');
+    if(blocks){
+      if(id === 'TC-0142' && reportInitial) blocks.innerHTML = reportInitial.blocks;
+      else blocks.innerHTML = reportEvidenceHtml(id, d);
+    }
+    var bar = document.getElementById('confirmText');
+    var btnC = document.getElementById('btnConfirm'), btnR = document.getElementById('btnReject'), btnN = document.getElementById('btnNote');
+    var vLabel = d.verdict === 'FAIL' ? 'FAIL' : (d.verdict === 'CANNOT_VERIFY' ? 'cannot_verify' : 'blocked');
+    if(bar){
+      if(rs.status === 'confirmed') bar.innerHTML = '已确认判定 <b style="color:var(--fail)">' + esc(vLabel) + '</b> · flaky ' + (d.flaky ? '是' : '否') + ' · 确认人 meteor · 证据快照 ' + esc(d.ev) + ' · ' + nowHM() + ' 已写入留痕';
+      else if(rs.status === 'rejected') bar.innerHTML = '已改判：<b>' + esc(vLabel) + ' → ' + esc(rs.target || '') + '</b> · 改判人 meteor · ' + nowHM() + ' · 理由：' + esc(rs.reason || '');
+      else bar.innerHTML = '人工确认：判定 <b>' + esc(vLabel) + '</b> · flaky ' + (d.flaky ? '是' : '否') + ' · 本条尚未签收（确认后写入本地留痕，记录确认人 / 证据快照 / 时间）';
+    }
+    if(btnC){ btnC.disabled = rs.status !== 'pending'; btnC.textContent = rs.status === 'confirmed' ? '已确认 · 留痕完成' : (rs.status === 'rejected' ? '已改判 · 留痕完成' : '确认判定 ' + vLabel); }
+    if(btnR){ btnR.style.display = (d.verdict === 'FAIL' && rs.status === 'pending') ? '' : 'none'; btnR.disabled = rs.status !== 'pending'; }
+    if(btnN){ btnN.disabled = rs.status !== 'pending'; btnN.title = rs.status !== 'pending' ? '已确认留痕，仅可在确认前添加备注' : ''; }
+    $$('#rejectChoices .chip-sel').forEach(function(x){ x.classList.remove('on'); });
+    var rec = document.getElementById('confirmRecord');
+    if(rec){ if(rs.record){ rec.hidden = false; rec.textContent = rs.record; } else { rec.hidden = true; rec.textContent = ''; } }
+  }
+  function initReport(){
+    reportInitial = {
+      assertBody: (document.getElementById('reportAssertBody') || {}).innerHTML || '',
+      assertSource: (document.getElementById('reportAssertSource') || {}).innerHTML || '',
+      blocks: (document.getElementById('reportEvidenceBlocks') || {}).innerHTML || ''
+    };
+    renderReportCase('TC-0142');
+  }
   function setReportBar(html){ var el = document.getElementById('confirmText'); if(el) el.innerHTML = html; }
   function hideExtra(){ var r = document.getElementById('rejectPanel'), n = document.getElementById('notePanel'); if(r) r.hidden = true; if(n) n.hidden = true; }
-  function disableConfirm(nextLabel){
-    var a = document.getElementById('btnConfirm'), b = document.getElementById('btnReject'); if(a){ a.disabled = true; a.textContent = nextLabel; } if(b) b.disabled = true;
-  }
   function confirmVerdict(){
-    if(state.report !== 'pending') return;
+    var id = state.reportCase, d = REPORT_CASES[id]; if(!d) return;
+    var rs = reportState(id); if(rs.status !== 'pending') return;
+    rs.status = 'confirmed';
+    rs.record = '签收记录：判定 ' + d.verdict + ' · 确认人 meteor · 2026-12-25 · 证据快照 ' + d.ev + '（4 类证据）';
     state.report = 'confirmed';
-    hideExtra();
-    var vs = document.getElementById('vState'); if(vs) vs.outerHTML = '<span class="badge b-pass" id="vState"><span class="rec-dot"></span>已确认</span>';
-    disableConfirm('已确认 · 留痕完成');
-    setReportBar('已确认判定 <b style="color:var(--fail)">FAIL</b> · flaky 否 · 确认人 meteor · 证据快照 EV-261225-0142 · ' + nowHM() + ' 已写入留痕');
-    var rec = document.getElementById('confirmRecord'); if(rec){ rec.hidden = false; rec.textContent = '签收记录：判定 FAIL · 确认人 meteor · 2026-12-25 · 证据快照 EV-261225-0142（4 类证据）'; }
-    toast('已确认 FAIL · 写入本地留痕（确认人 / 证据快照 / 时间）', 'ok');
-    addAudit('人工确认', 'Verdict · TC-0142 → FAIL', '确认人 meteor · 证据快照 EV-261225-0142');
+    renderReportCase(id);
+    toast('已确认 ' + d.verdict + ' · 写入本地留痕（确认人 / 证据快照 / 时间）', 'ok');
+    addAudit('人工确认', 'Verdict · ' + id + ' → ' + d.verdict, '确认人 meteor · 证据快照 ' + d.ev);
     completeReportTask();
   }
   function submitReject(){
-    if(state.report !== 'pending') return;
+    var id = state.reportCase, d = REPORT_CASES[id]; if(!d) return;
+    var rs = reportState(id); if(rs.status !== 'pending') return;
     if(!state.rejectChoice){ toast('请选择改判后的判定', 'warn'); return; }
     var reasonEl = document.getElementById('rejectReason'); var reason = reasonEl ? reasonEl.value.trim() : '';
     if(!reason){ toast('请填写改判理由（必填）', 'warn'); return; }
     var target = state.rejectChoice;
+    rs.status = 'rejected'; rs.target = target; rs.reason = reason;
+    rs.record = '改判记录：原判定 ' + d.verdict + ' → ' + target + ' · 改判人 meteor · 2026-12-25 · 理由：' + reason + ' · 原始断言与证据包保留';
     state.report = 'rejected';
-    hideExtra();
-    var banner = document.getElementById('vbanner');
-    var mark = document.getElementById('vmark'), vt = document.getElementById('vTitle'), vs = document.getElementById('vSub');
-    if(target === 'pass'){
-      if(banner){ banner.className = 'vbanner pass'; }
-      if(mark) mark.textContent = '✓';
-      if(vt) vt.textContent = '通过（人工改判）· TC-0142 结算页 · 优惠券与会员折扣叠加';
-      if(vs) vs.textContent = '人工改判为 pass · 理由：' + reason + ' · 原判定 FAIL 与断言结果保留在留痕，不覆盖原始证据';
-      var st = document.getElementById('vState'); if(st){ st.className = 'badge b-pass'; st.innerHTML = '<span class="rec-dot"></span>已改判 pass'; }
-    } else {
-      if(banner){ banner.className = 'vbanner cv'; }
-      if(mark) mark.textContent = '?';
-      if(vt) vt.textContent = '无法判定（人工改判）· TC-0142 结算页 · 优惠券与会员折扣叠加';
-      if(vs) vs.textContent = '人工改判为 cannot_verify · 理由：' + reason + ' · 原判定 FAIL 与断言结果保留在留痕';
-      var st2 = document.getElementById('vState'); if(st2){ st2.className = 'badge b-cv'; st2.textContent = '已改判 cannot_verify'; }
-    }
-    // mini list badge
-    var mini = $('.mini.on[data-case]'); if(mini){ var mb = mini.querySelector('.badge'); if(mb){ if(target === 'pass'){ mb.className = 'badge b-pass'; mb.textContent = 'PASS'; } else { mb.className = 'badge b-cv'; mb.textContent = 'CV'; } } }
-    disableConfirm('已改判 · 留痕完成');
-    setReportBar('已改判：<b>FAIL → ' + target + '</b> · 改判人 meteor · ' + nowHM() + ' · 理由：' + esc(reason));
-    var rec = document.getElementById('confirmRecord'); if(rec){ rec.hidden = false; rec.textContent = '改判记录：原判定 FAIL → ' + target + ' · 改判人 meteor · 2026-12-25 · 理由：' + reason + ' · 原始断言与证据包保留'; }
+    var mini = document.querySelector('.mini[data-case="' + id + '"] .badge');
+    if(mini){ if(target === 'pass'){ mini.className = 'badge b-pass'; mini.textContent = 'PASS'; } else { mini.className = 'badge b-cv'; mini.textContent = 'CV'; } }
+    renderReportCase(id);
     toast('已改判为 ' + target + ' · 原判定与理由已写入留痕', 'ok');
-    addAudit('人工改判', 'Verdict · TC-0142 FAIL → ' + target, '理由：' + reason);
+    addAudit('人工改判', 'Verdict · ' + id + ' ' + d.verdict + ' → ' + target, '理由：' + reason);
     completeReportTask();
   }
   function saveNote(){
+    var id = state.reportCase, d = REPORT_CASES[id]; if(!d) return;
+    var rs = reportState(id);
+    if(rs.status === 'confirmed' || rs.status === 'rejected'){ toast('留痕已确认，备注仅可在确认前添加', 'warn'); return; }
     var ta = document.getElementById('noteText'); var v = ta ? ta.value.trim() : '';
     if(!v){ toast('请输入备注内容', 'warn'); return; }
     state.notes.push(v);
+    rs.note = v;
+    rs.record = (rs.record ? rs.record + ' ｜ ' : '') + '备注（' + nowHM() + '）：' + v;
     hideExtra();
-    var rec = document.getElementById('confirmRecord');
-    if(rec){ rec.hidden = false; rec.textContent = (rec.textContent ? rec.textContent + ' ｜ ' : '') + '备注（' + nowHM() + '）：' + v; }
+    renderReportCase(id);
     toast('备注已保存并附到留痕', 'ok');
-    addAudit('添加备注', 'Verdict · TC-0142', v);
+    addAudit('添加备注', 'Verdict · ' + id, v);
+  }
+  function exportJUnit(){
+    var total = 96, fail = 4, cv = 3, blocked = 1, pass = total - fail - cv - blocked;
+    var cases = [
+      ['TC-0142', '结算页 · 优惠券与会员折扣叠加', 'fail', '断言 A1 / A2 失败：应付金额 ¥196.20（应为 ¥169.20）'],
+      ['TC-0138', '结算页 · 运费满 99 包邮', 'fail', '断言 A1 / A2 失败：运费应为 ¥0.00，实际 ¥8.00'],
+      ['TC-0204', '订单详情 · 退款入口', 'fail', '断言 A2 失败：退款申请接口返回 500'],
+      ['TC-0119', '搜索 · 价格区间边界值', 'fail', '断言 A3 失败：max 边界商品被排除'],
+      ['TC-0231', '优惠券 · 过期券置灰', 'cannot_verify', '缺 DB 快照证据'],
+      ['TC-0198', '发票 · 抬头校验', 'cannot_verify', '日志平台降级，trace 未取到'],
+      ['TC-0177', '会员 · 等级升级', 'cannot_verify', '断言缺少 expected 来源'],
+      ['TC-0320', '支付 · 第三方沙箱', 'blocked', '依赖服务不可用，显式跳过']
+    ];
+    var xml = '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="TraceProof" tests="' + total + '" failures="' + fail + '" skipped="' + (cv + blocked) + '" time="492">\n' +
+      '  <testsuite name="RUN-261225-07 · full regression · commit a1f3c9e" tests="' + total + '" failures="' + fail + '" skipped="' + (cv + blocked) + '" time="492">\n' +
+      cases.map(function(c){
+        if(c[2] === 'fail') return '    <testcase classname="e2e.checkout" name="' + c[0] + ' ' + c[1] + '" time="0"><failure message="' + c[3].replace(/"/g, '&quot;') + '">' + c[3].replace(/</g, '&lt;') + '</failure></testcase>';
+        return '    <testcase classname="e2e.checkout" name="' + c[0] + ' ' + c[1] + '" time="0"><skipped message="' + c[2] + ' · ' + c[3].replace(/"/g, '&quot;') + '"/></testcase>';
+      }).join('\n') + '\n' +
+      '    <!-- 其余 ' + (total - cases.length) + ' 条通过用例已省略（pass ' + pass + '） -->\n' +
+      '  </testsuite>\n</testsuites>\n';
+    state.exportKind = 'junit'; state.exportXml = xml;
+    var title = document.getElementById('exportTitle'); if(title) title.textContent = 'JUnit 输出 · RUN-261225-07';
+    var body = document.getElementById('exportBody');
+    if(body) body.innerHTML = '<div class="callout info"><b style="flex:0 0 auto">XML</b><span class="grow">已按当前运行生成 JUnit XML：96 tests / 4 failures / 4 skipped；可复制或下载后接入 CI。</span></div>' +
+      '<pre class="console" style="margin-top:10px;max-height:320px;overflow:auto;white-space:pre-wrap">' + esc(xml) + '</pre>';
+    var hint = document.getElementById('exportHint'); if(hint) hint.textContent = '96 tests · 4 failures · 4 skipped';
+    var c = document.getElementById('btnExportCopy'), dl = document.getElementById('btnExportDownload'), pr = document.getElementById('btnExportPrint');
+    if(c) c.hidden = false; if(dl) dl.hidden = false; if(pr) pr.hidden = true;
+    openModal('mExport');
+    toast('已生成 JUnit XML 预览 · 可复制或下载', 'ok');
+  }
+  function downloadJUnit(){
+    if(!state.exportXml) return;
+    try {
+      var blob = new Blob([state.exportXml], {type:'application/xml;charset=utf-8'});
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'RUN-261225-07-junit.xml';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1500);
+      toast('已下载 RUN-261225-07-junit.xml', 'ok');
+      addAudit('导出 JUnit', 'RUN-261225-07', '96 tests · 4 failures · 4 skipped · 证据完整率 100%');
+    } catch(err){ toast('当前环境不支持文件下载，可直接复制 XML', 'warn'); }
+  }
+  function copyJUnit(){
+    if(!state.exportXml) return;
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(state.exportXml).then(function(){ toast('JUnit XML 已复制到剪贴板', 'ok'); }, function(){ toast('复制失败，请手动选择 XML 文本复制', 'warn'); });
+    } else { toast('当前环境不支持自动复制，请手动选择 XML 文本复制', 'warn'); }
+  }
+  function exportPdf(){
+    state.exportKind = 'pdf';
+    var title = document.getElementById('exportTitle'); if(title) title.textContent = '导出 PDF · RUN-261225-07';
+    var body = document.getElementById('exportBody');
+    if(body) body.innerHTML = '<div class="callout info"><b style="flex:0 0 auto">PDF</b><span class="grow">将导出当前「报告与证据」页（含运行摘要、失败列表、当前用例断言与证据包）；点击「打印 / 另存为 PDF」后在系统对话框选择「另存为 PDF」。</span></div>' +
+      '<dl class="kv mt" style="grid-template-columns:120px 1fr;margin-top:12px">' +
+        '<dt>运行</dt><dd>RUN-261225-07 · 全量回归 · commit a1f3c9e</dd>' +
+        '<dt>判定分布</dt><dd>pass 88 · fail 4 · cannot_verify 3 · blocked 1 · flaky 隔离 2</dd>' +
+        '<dt>证据完整率</dt><dd>100%（96 / 96）</dd>' +
+        '<dt>当前查看</dt><dd>' + esc(state.reportCase || 'TC-0142') + ' · ' + esc((REPORT_CASES[state.reportCase] || {}).title || '') + '</dd>' +
+        '<dt>人工确认</dt><dd>已确认 ' + Object.keys(state.reportStates).filter(function(k){ return state.reportStates[k].status === 'confirmed'; }).length + ' 条 · 待确认 ' + (4 - Object.keys(state.reportStates).filter(function(k){ return state.reportStates[k].status === 'confirmed'; }).length) + ' 条</dd>' +
+      '</dl>' +
+      '<p class="note" style="margin:9px 0 0">提示：打印时会自动隐藏侧边栏、顶部栏与按钮，仅保留当前报告内容。</p>';
+    var hint = document.getElementById('exportHint'); if(hint) hint.textContent = '当前报告：RUN-261225-07 · 96 条';
+    var c = document.getElementById('btnExportCopy'), dl = document.getElementById('btnExportDownload'), pr = document.getElementById('btnExportPrint');
+    if(c) c.hidden = true; if(dl) dl.hidden = true; if(pr) pr.hidden = false;
+    openModal('mExport');
+    toast('已生成 PDF 导出预览 · 点击打印后另存为 PDF', 'ok');
+  }
+  function printReport(){
+    closeModals();
+    addAudit('导出 PDF', 'RUN-261225-07', '打印 / 另存为 PDF · 当前报告与证据包');
+    toast('已打开打印对话框，可选择「另存为 PDF」', 'ok');
+    setTimeout(function(){ try { window.print(); } catch(err){} }, 80);
   }
 
   /* ================= data sources ================= */
@@ -4426,7 +5060,12 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
 
     // navigation
     var nav = t.closest ? t.closest('[data-go]') : null;
-    if(nav){ go(nav.getAttribute('data-go')); return; }
+    if(nav){
+      var rc = nav.getAttribute('data-report-case');
+      if(rc) state.pendingReportCase = rc;
+      go(nav.getAttribute('data-go'));
+      return;
+    }
 
     // actions
     var actEl = t.closest ? t.closest('[data-act]') : null;
@@ -4448,6 +5087,9 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       if(act === 'open-run'){ openRunModal(actEl.getAttribute('data-runkey') || 'full'); return; }
       if(act === 'start-run'){ startRunFromModal(); return; }
       if(act === 'run-filter'){ state.runFilter = actEl.getAttribute('data-filter') || 'all'; applyRunFilter(); return; }
+      if(act === 'run-summary'){ openRunSummary(actEl.getAttribute('data-run-id')); return; }
+      if(act === 'run-summary-primary'){ runSummaryPrimary(); return; }
+      if(act === 'run-live'){ runLive(); return; }
       if(act === 'open-task'){ openTaskFromOverview(actEl.getAttribute('data-task-id')); return; }
       if(act === 'open-reconcile'){ openReconcileTask(getTask(actEl.getAttribute('data-task-id'))); return; }
       if(act === 'reconcile-confirm'){ confirmReconcile(); return; }
@@ -4459,6 +5101,9 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       }
       if(act === 'wb-list'){ showWbList(); return; }
       if(act === 'open-wb-task'){ openWbTask(actEl.getAttribute('data-task-id')); return; }
+      if(act === 'pr-open'){ openPrDetail(actEl.getAttribute('data-pr-id')); return; }
+      if(act === 'pr-back'){ showPrList(); return; }
+      if(act === 'pr-generate'){ prGenerate(); return; }
       if(act === 'compile-to-dryrun'){ closeModals(); wbDryRun(); return; }
       if(act === 'dryrun-commit'){ wbCommit(); if(state.wb.committed) closeModals(); return; }
       if(act === 'ds-toggle'){ dsToggle(actEl.getAttribute('data-id')); return; }
@@ -4549,6 +5194,11 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         openRunModal(k); return;
       }
       if(act === 'confirm'){ confirmVerdict(); return; }
+      if(act === 'export-junit'){ exportJUnit(); return; }
+      if(act === 'export-pdf'){ exportPdf(); return; }
+      if(act === 'export-copy'){ copyJUnit(); return; }
+      if(act === 'export-download'){ downloadJUnit(); return; }
+      if(act === 'export-print'){ printReport(); return; }
       if(act === 'open-reject'){
         if(state.report !== 'pending') return;
         var rp = document.getElementById('rejectPanel'), np = document.getElementById('notePanel');
@@ -4609,7 +5259,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     if(opt){
       if(opt.matches('.opt-card[data-runopt]')){ $$('#runSets .opt-card').forEach(function(x){ x.classList.toggle('on', x === opt); }); return; }
       if(opt.matches('.chip-sel[data-newtype]')){ $$('#setTypes .chip-sel').forEach(function(x){ x.classList.toggle('on', x === opt); }); return; }
-      if(opt.matches('.chk-row')){ opt.classList.toggle('on'); if(opt.closest('#memList')) updateMemCount(); return; }
+      if(opt.matches('.chk-row')){ opt.classList.toggle('on'); if(opt.closest('#memList')) updateMemCount(); if(opt.closest('#prCandidates')) updatePrCount(); return; }
     }
     // case row select
     var row = t.closest ? t.closest('#caseTable tbody tr[data-case]') : null;
@@ -4622,8 +5272,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     // report mini list
     var mini = t.closest ? t.closest('.mini[data-case]') : null;
     if(mini){
-      $$('.mini[data-case]').forEach(function(x){ x.classList.remove('on'); });
-      mini.classList.add('on');
+      renderReportCase(mini.getAttribute('data-case'));
       return;
     }
   });
@@ -4844,6 +5493,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   if(h && names[h]) go(h); else go('overview');
   syncTree(); renderBanner(); applyFilters(); renderSources();
   initLibDetail(); renderCaseDetail(rows()[0]);
+  initReport();
   renderRecentTasks(); renderExecSummary(); applyRunFilter();
 })();
 

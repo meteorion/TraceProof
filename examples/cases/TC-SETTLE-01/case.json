@@ -1,0 +1,75 @@
+{
+  "case_id": "TC-SETTLE-01",
+  "case_version": 1,
+  "title": "J1 结算主路径：会员 buyer 使用 CUT30 券 + 会员 9 折，实付 ¥169.20",
+  "env": "demo",
+  "timeout_s": 45,
+  "data": {
+    "account": "buyer@demo.local",
+    "coupon": "CUT30"
+  },
+  "steps": [
+    {"key": "s1", "action": "goto", "target": "/login"},
+    {"key": "s2", "action": "click", "target": "[data-testid='quick-buyer']"},
+    {"key": "s3", "action": "wait_selector", "target": "[data-testid='cart-subtotal']"},
+    {"key": "s4", "action": "click", "target": "[data-testid='go-checkout']"},
+    {"key": "s5", "action": "wait_selector", "target": "[data-testid='payable-amount']"},
+    {"key": "s6", "action": "click", "target": "[data-testid='coupon-chip-CUT30']"},
+    {"key": "s7", "action": "check", "target": "[data-testid='member-discount']"},
+    {
+      "key": "s8",
+      "action": "wait_text",
+      "target": "[data-testid='member-off']",
+      "contains": "-¥"
+    },
+    {
+      "key": "s9",
+      "action": "checkpoint",
+      "name": "结算页实付金额",
+      "selector": "[data-testid='payable-amount']"
+    },
+    {"key": "s10", "action": "click", "target": "[data-testid='submit-order']"},
+    {"key": "s11", "action": "wait_selector", "target": "[data-testid='order-id']"},
+    {
+      "key": "s12",
+      "action": "checkpoint",
+      "name": "订单页应付金额",
+      "selector": "[data-testid='order-payable']"
+    }
+  ],
+  "assertions": [
+    {
+      "key": "a1",
+      "kind": "ui_text",
+      "target": "[data-testid='payable-amount']",
+      "step_key": "s8",
+      "comparator": "eq",
+      "expected": "¥169.20"
+    },
+    {
+      "key": "a2",
+      "kind": "ui_text",
+      "target": "[data-testid='order-payable']",
+      "step_key": "s11",
+      "comparator": "eq",
+      "expected": "¥169.20"
+    },
+    {
+      "key": "a3",
+      "kind": "network",
+      "target": "POST /api/orders",
+      "extract": "status",
+      "comparator": "eq",
+      "expected": 201
+    },
+    {
+      "key": "a4",
+      "kind": "api_json",
+      "target": "POST /api/orders",
+      "extract": "body.order.payable_amount",
+      "comparator": "eq",
+      "expected": 169.2
+    }
+  ],
+  "notes": "G2-5 / V1 手写用例：正常 pass；注入 coupon_stack 缺陷 fail 且定位到证据；关闭 Network 抓包 cannot_verify。"
+}

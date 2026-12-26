@@ -23,8 +23,15 @@ import uvicorn
 from pydantic import ValidationError
 
 from traceproof import __version__
-from traceproof.config import AppConfig, ConfigError, load_config, resolve_config_path, resolve_db_path
-from traceproof.core.contracts.base import validation_error_lines
+from traceproof.config import (
+    AppConfig,
+    ConfigError,
+    load_config,
+    resolve_config_path,
+    resolve_db_path,
+    resolve_evidence_root,
+)
+from traceproof.core.contracts.base import content_hash, validation_error_lines
 from traceproof.core.contracts.orchestration import TaskBudget
 from traceproof.core.contracts.schema_export import (
     SCHEMA_MODELS,
@@ -34,6 +41,7 @@ from traceproof.core.contracts.schema_export import (
 )
 from traceproof.db.migrate import current_revision, upgrade_db
 from traceproof.doctor import DoctorReport, run_doctor
+from traceproof.evidence import EvidenceStore
 from traceproof.logging import configure_logging, get_logger, set_trace_id
 from traceproof.orchestrator.errors import OrchestrationError
 from traceproof.orchestrator.store import CreateTaskResult, OrchestrationStore
@@ -52,7 +60,13 @@ contracts_app = typer.Typer(no_args_is_help=True, help="契约 v0：导出 JSON 
 app.add_typer(task_app, name="task")
 app.add_typer(audit_app, name="audit")
 app.add_typer(db_app, name="db")
+evidence_app = typer.Typer(no_args_is_help=True, help="证据包校验与分层保留清理（MS2 / G2-2）")
+report_app = typer.Typer(no_args_is_help=True, help="报告聚合查看（MS2 / G2-4）")
+verdict_app = typer.Typer(no_args_is_help=True, help="人工确认 / 否决 / 改判判定（MS2 / G2-4）")
 app.add_typer(contracts_app, name="contracts")
+app.add_typer(evidence_app, name="evidence")
+app.add_typer(report_app, name="report")
+app.add_typer(verdict_app, name="verdict")
 
 
 class TaskType(StrEnum):
@@ -377,6 +391,265 @@ def task_cancel(
         _print_json(payload)
     else:
         typer.echo(f"{task.id} {task.status.value}")
+
+
+# ---------------------------------------------------------------- MS2：证据 / 报告 / 判定
+
+
+def _evidence_store(ctx: typer.Context, root: Path | None = None) -> EvidenceStore:
+    cfg = _cli_ctx(ctx).config
+    return EvidenceStore(
+        resolve_evidence_root(cfg, root),
+        body_max_bytes=cfg.evidence.body_max_kb * 1024,
+        full_retention_days=cfg.evidence.full_retention_days,
+        summary_retention_days=cfg.evidence.summary_retention_days,
+    )
+
+
+@evidence_app.command("verify")
+def evidence_verify(
+    ctx: typer.Context,
+    root: Path | None = typer.Option(None, "--root", help="证据库根目录（默认取配置 evidence.root）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出校验结果"),
+) -> None:
+    """重算全部证据包 manifest 哈希与每项 blob 的 sha256 / size（不可篡改校验）。"""
+    store = _open_store(ctx, db)
+    try:
+        evidence = _evidence_store(ctx, root)
+        records = store.list_evidence_pack_records()
+        checks: list[dict[str, Any]] = []
+        ok = True
+        for record in records:
+            pack = store.get_evidence_pack(record["id"])["pack"]
+            result = evidence.verify_pack(pack)
+            if content_hash(pack) != record["manifest_hash"]:
+                result["ok"] = False
+                result["problems"] = [
+                    *result["problems"],
+                    f"落库 manifest_hash 与重算哈希不一致：{record['manifest_hash']}",
+                ]
+            result["task_id"] = record["task_id"]
+            result["run_id"] = record["run_id"]
+            result["case_id"] = record["case_id"]
+            checks.append(result)
+            ok = ok and bool(result["ok"])
+    finally:
+        store.close()
+    payload = {
+        "ok": ok,
+        "root": str(evidence.root),
+        "packs": len(checks),
+        "items": sum(int(item["items"]) for item in checks),
+        "results": checks,
+    }
+    logger.info("cli.evidence_verified ok=%s packs=%s", ok, len(checks))
+    if as_json:
+        _print_json(payload)
+    else:
+        typer.echo(f"证据包：{payload['packs']} 个 / {payload['items']} 项证据  {'OK' if ok else 'FAIL'}")
+        for item in checks:
+            typer.echo(
+                f"  [{'OK' if item['ok'] else 'FAIL'}] {item['pack_id']} {item['case_id']} "
+                f"completeness={item['completeness']} sha={item['manifest_hash'][:12]}…"
+            )
+            for problem in item["problems"]:
+                typer.echo(f"      - {problem}", err=True)
+    if not ok:
+        raise typer.Exit(code=1)
+
+
+@evidence_app.command("gc")
+def evidence_gc(
+    ctx: typer.Context,
+    dry_run: bool = typer.Option(False, "--dry-run", help="只列出将清理的 blob，不删除"),
+    root: Path | None = typer.Option(None, "--root", help="证据库根目录（默认取配置 evidence.root）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出清理结果"),
+) -> None:
+    """按分层保留策略清理过期证据 blob（manifest 与被引用的 blob 永不删除）。"""
+    store = _open_store(ctx, db)
+    try:
+        packs = store.list_evidence_packs()
+        result = _evidence_store(ctx, root).apply_retention(packs, dry_run=dry_run)
+    finally:
+        store.close()
+    logger.info(
+        "cli.evidence_gc dry_run=%s expired=%s deleted=%s freed=%s",
+        dry_run,
+        result["expired_blobs"],
+        result["deleted_blobs"],
+        result["freed_bytes"],
+    )
+    if as_json:
+        _print_json(result)
+    else:
+        mode = "演练（未删除）" if dry_run else "已清理"
+        typer.echo(
+            f"证据清理（{mode}）：扫描 {result['packs_scanned']} 个证据包，"
+            f"过期 blob {result['expired_blobs']} 个 / {result['expired_bytes']} 字节，"
+            f"删除 {result['deleted_blobs']} 个 / 释放 {result['freed_bytes']} 字节"
+        )
+        for item in result["candidates"]:
+            typer.echo(f"  - {item['sha256'][:16]}… ({item['size_bytes']} 字节)")
+
+
+def render_report(report: dict[str, Any]) -> None:
+    task = report.get("task") or {}
+    summary = report.get("summary") or {}
+    typer.echo(
+        f"任务 {task.get('id')} [{task.get('status')}] {task.get('type')} env={task.get('env')} "
+        f"goal={task.get('goal')}"
+    )
+    outcomes = " ".join(f"{key}={value}" for key, value in (summary.get("by_outcome") or {}).items())
+    typer.echo(
+        f"运行 {summary.get('total_runs', 0)} 条；判定：{outcomes}；问题 {summary.get('issues', 0)} 条；"
+        f"人工确认 {summary.get('confirmations')}；待确认 {summary.get('human_tasks_pending', 0)} 条"
+    )
+    for run in report.get("runs") or []:
+        verdict = run.get("verdict") or {}
+        pack = run.get("evidence_pack") or {}
+        typer.echo(
+            f"- {run.get('run_id')} case={verdict.get('case_id')} outcome={verdict.get('outcome')} "
+            f"completeness={pack.get('completeness')} verdict={verdict.get('id')} "
+            f"reasons={','.join(verdict.get('reason_codes') or []) or '-'}"
+        )
+        if verdict.get("summary"):
+            typer.echo(f"    摘要：{verdict['summary']}")
+        for assertion in run.get("evaluations") or []:
+            if assertion.get("status") != "matched":
+                typer.echo(
+                    f"    断言 {assertion.get('key')} {assertion.get('kind')}: "
+                    f"expected={assertion.get('expected')!r} actual={assertion.get('actual')!r} "
+                    f"[{assertion.get('status')}] {assertion.get('reason_code') or ''}"
+                )
+        for confirmation in run.get("confirmations") or []:
+            typer.echo(
+                f"    审计 {confirmation.get('action')} actor={confirmation.get('actor')} "
+                f"at={confirmation.get('timestamp')} "
+                f"evidence={str(confirmation.get('evidence_hash') or '')[:12]}…"
+            )
+
+
+@report_app.command("get")
+def report_get(
+    ctx: typer.Context,
+    task_id: str = typer.Argument(..., metavar="TASK_ID", help="任务 ID"),
+    run_id: str | None = typer.Option(None, "--run", help="只看某个 Run"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出完整报告"),
+) -> None:
+    """查看任务 / 单 Run 的报告聚合（判定、断言 expected/actual、证据包与确认审计）。"""
+    store = _open_store(ctx, db)
+    try:
+        report = store.build_report(task_id, run_id=run_id)
+    except OrchestrationError as exc:
+        _abort(str(exc), 1)
+    finally:
+        store.close()
+    if as_json:
+        _print_json(report)
+    else:
+        render_report(report)
+
+
+@verdict_app.command("confirm")
+def verdict_confirm(
+    ctx: typer.Context,
+    verdict_id: str = typer.Argument(..., metavar="VERDICT_ID", help="判定 ID，如 VRD-261226-001"),
+    comment: str | None = typer.Option(None, "--comment", help="确认备注"),
+    actor: str = typer.Option("cli", "--actor", help="确认人（写入审计）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出"),
+) -> None:
+    """人工确认当前判定：只追加 verdict.confirm 审计（含确认人、证据 hash、时间）。"""
+    _verdict_decision(
+        ctx, verdict_id, decision="confirm", comment=comment, actor=actor, db=db, as_json=as_json
+    )
+
+
+@verdict_app.command("reject")
+def verdict_reject(
+    ctx: typer.Context,
+    verdict_id: str = typer.Argument(..., metavar="VERDICT_ID", help="判定 ID"),
+    comment: str | None = typer.Option(None, "--comment", help="否决原因"),
+    actor: str = typer.Option("cli", "--actor", help="否决人（写入审计）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出"),
+) -> None:
+    """人工否决当前判定：只追加 verdict.reject 审计（含否决人、证据 hash、时间）。"""
+    _verdict_decision(
+        ctx, verdict_id, decision="reject", comment=comment, actor=actor, db=db, as_json=as_json
+    )
+
+
+def _verdict_decision(
+    ctx: typer.Context,
+    verdict_id: str,
+    *,
+    decision: str,
+    comment: str | None,
+    actor: str,
+    db: Path | None,
+    as_json: bool,
+) -> None:
+    store = _open_store(ctx, db)
+    try:
+        payload = store.confirm_verdict(verdict_id, decision=decision, comment=comment, actor=actor)
+    except OrchestrationError as exc:
+        _abort(str(exc), 1)
+    finally:
+        store.close()
+    logger.info(
+        "cli.verdict_%s verdict_id=%s actor=%s audit=%s",
+        decision,
+        verdict_id,
+        actor,
+        payload["audit_id"],
+    )
+    if as_json:
+        _print_json(payload)
+    else:
+        typer.echo(
+            f"{payload['action']} {payload['verdict_id']} outcome={payload['outcome']} "
+            f"actor={payload['actor']} evidence={payload['evidence_hash'][:12]}… audit={payload['audit_id']}"
+        )
+
+
+@verdict_app.command("override")
+def verdict_override(
+    ctx: typer.Context,
+    verdict_id: str = typer.Argument(..., metavar="VERDICT_ID", help="被改判的判定 ID"),
+    outcome: str = typer.Option(
+        ..., "--outcome", help="改判后的结果：pass / fail / cannot_verify / blocked / error"
+    ),
+    comment: str = typer.Option(..., "--comment", help="改判原因（必填）"),
+    actor: str = typer.Option("cli", "--actor", help="改判人（写入审计）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出"),
+) -> None:
+    """改判：追加新 Verdict（supersedes 旧判定）并写 verdict.override 审计；原判定不可改。"""
+    store = _open_store(ctx, db)
+    try:
+        row = store.override_verdict(verdict_id, outcome=outcome, comment=comment, actor=actor)
+    except OrchestrationError as exc:
+        _abort(str(exc), 1)
+    finally:
+        store.close()
+    logger.info(
+        "cli.verdict_override verdict_id=%s new_verdict_id=%s outcome=%s actor=%s",
+        verdict_id,
+        row["verdict_id"],
+        row["outcome"],
+        actor,
+    )
+    if as_json:
+        _print_json(row)
+    else:
+        typer.echo(
+            f"改判 {verdict_id} → {row['verdict_id']} outcome={row['outcome']} actor={actor} "
+            f"evidence={row['evidence_hash'][:12]}…"
+        )
 
 
 @app.command("run")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -13,6 +14,10 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEMO_SUT_ENTRY = REPO_ROOT / "examples" / "demo-sut" / "server.py"
+
+# 集成测试的子进程统一按 UTF-8 输出，避免 Windows 上管道默认用 cp936 导致中文断言乱码。
+os.environ["PYTHONUTF8"] = "1"
+os.environ["PYTHONIOENCODING"] = "utf-8"
 
 
 @contextmanager

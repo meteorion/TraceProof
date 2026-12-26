@@ -34,7 +34,7 @@ def test_cli_db_upgrade_and_task_create_start_cancel(tmp_path: Path) -> None:
 
     upgraded = _run_cli(["db", "upgrade", "--db", str(db)])
     assert upgraded.returncode == 0, upgraded.stderr
-    assert "0001_ms1_schema" in upgraded.stdout
+    assert "0002_ms2_report" in upgraded.stdout
     assert db.is_file()
 
     created = _run_cli(

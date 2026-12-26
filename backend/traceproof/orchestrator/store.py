@@ -66,6 +66,7 @@ from traceproof.db.models import (
     StageRow,
     StageRunRow,
     TaskRow,
+    VerdictRow,
 )
 from traceproof.orchestrator.errors import (
     InvalidStateError,
@@ -73,6 +74,7 @@ from traceproof.orchestrator.errors import (
     OrchestrationError,
 )
 from traceproof.orchestrator.executor import StageResult
+from traceproof.orchestrator.ms2_store import EvidenceReportMixin
 from traceproof.orchestrator.planner import (
     confirmation_target,
     ensure_supported,
@@ -382,8 +384,12 @@ class CommitOutcome:
 # ---------------------------------------------------------------- Store
 
 
-class OrchestrationStore:
-    """SQLite 编排存储（同步 API；worker 经 `asyncio.to_thread` 调用，FastAPI 同步端点直接调用）。"""
+class OrchestrationStore(EvidenceReportMixin):
+    """SQLite 编排存储（同步 API；worker 经 `asyncio.to_thread` 调用，FastAPI 同步端点直接调用）。
+
+    MS2 的报告能力（运行清单 / 证据包 / 追加式 Verdict / 确认改判 / 报告聚合）由
+    `EvidenceReportMixin` 提供（见 `orchestrator/ms2_store.py`）。
+    """
 
     def __init__(
         self,
@@ -862,6 +868,12 @@ class OrchestrationStore:
                     details={"human_task_id": human_task_id, "status": human.status.value},
                 )
             now = self.now()
+            payload_evidence = human.payload.get("evidence_hash") if isinstance(human.payload, dict) else None
+            evidence_hash = (
+                payload_evidence
+                if isinstance(payload_evidence, str) and len(payload_evidence) == 64
+                else None
+            )
             try:
                 resolved = human_task_transition(
                     human,
@@ -870,6 +882,7 @@ class OrchestrationStore:
                     decision=decision,
                     comment=comment,
                     resolved_by=actor,
+                    evidence_hash=evidence_hash,
                 )
             except ValueError as exc:
                 raise InvalidStateError(str(exc), code="invalid_decision") from exc
@@ -886,6 +899,15 @@ class OrchestrationStore:
                     "comment": comment,
                 },
             )
+            if human.kind is HumanTaskKind.CONFIRM_VERDICT and isinstance(human.payload, dict):
+                self._confirm_from_human_in_session(
+                    session,
+                    payload=human.payload,
+                    decision=decision,
+                    comment=comment,
+                    actor=actor,
+                    at=now,
+                )
             if human.stage_id:
                 srow = session.get(StageRow, human.stage_id)
                 if srow is not None and srow.status == StageStatus.WAITING_HUMAN.value:
@@ -1012,7 +1034,7 @@ class OrchestrationStore:
                     select(StageRunRow).where(StageRunRow.task_id == task_id).order_by(StageRunRow.id)
                 )
             )
-            return {
+            detail = {
                 "task": task,
                 "stages": stages,
                 "runs": runs,
@@ -1022,6 +1044,8 @@ class OrchestrationStore:
                 "events": [_event_to_dict(r) for r in event_rows],
                 "stage_runs": [_stage_run_to_dict(r) for r in stage_run_rows],
             }
+        detail["report"] = self.build_report(task_id)
+        return detail
 
     # ------------------------------------------------------------ 哈希链校验
 
@@ -1342,14 +1366,14 @@ class OrchestrationStore:
                         "sha256": spec.sha256,
                     },
                 )
-            # 2) 运行（多 Run 可一次产出）
+            # 2) 运行（多 Run 可一次产出；可绑定运行清单与证据包）
             for spec in result.runs:
                 run_id = _next_id(session, RunRow.id, "RUN", at)
                 session.add(
                     RunRow(
                         id=run_id,
                         task_id=task.id,
-                        manifest_id=None,
+                        manifest_id=spec.manifest_id,
                         env=task.env,
                         status=spec.status,
                         summary_json=_json(spec.summary),
@@ -1366,8 +1390,24 @@ class OrchestrationStore:
                     now=at,
                     task_id=task.id,
                     run_id=run_id,
-                    payload={"status": spec.status, "cost_usd": spec.cost_usd},
+                    payload={
+                        "status": spec.status,
+                        "cost_usd": spec.cost_usd,
+                        "manifest_id": spec.manifest_id,
+                    },
                 )
+                if spec.evidence is not None:
+                    self._persist_evidence_pack_in_session(
+                        session,
+                        pack=spec.evidence.pack,
+                        manifest_hash=spec.evidence.manifest_hash,
+                        raw_result=spec.evidence.raw_result,
+                        raw_result_hash=spec.evidence.raw_result_hash,
+                        task_id=task.id,
+                        run_id=run_id,
+                        at=at,
+                        actor="system",
+                    )
             # 3) 阶段完成
             done_stage = stage_transition(stage, StageStatus.DONE, at=at, output=dict(result.output))
             _write_stage(srow, done_stage)
@@ -1417,6 +1457,28 @@ class OrchestrationStore:
                 )
                 template = template_for(task.type, waiting_stage.key)
                 human_id = _next_id(session, HumanTaskRow.id, "HT", at)
+                human_payload: dict[str, Any] = {
+                    "stage_key": waiting_stage.key,
+                    "task_type": task.type.value,
+                    "env": task.env,
+                }
+                if (template.human_kind or HumanTaskKind.CONFIRM_VERDICT) is HumanTaskKind.CONFIRM_VERDICT:
+                    prior_verdict = session.scalars(
+                        select(VerdictRow)
+                        .where(VerdictRow.task_id == task.id)
+                        .order_by(VerdictRow.seq.desc())
+                        .limit(1)
+                    ).first()
+                    if prior_verdict is not None:
+                        human_payload.update(
+                            {
+                                "evidence_hash": prior_verdict.evidence_hash,
+                                "verdict_id": prior_verdict.id,
+                                "run_id": prior_verdict.run_id,
+                                "case_id": prior_verdict.case_id,
+                                "outcome": prior_verdict.outcome,
+                            }
+                        )
                 human = HumanTask(
                     id=human_id,
                     task_id=task.id,
@@ -1425,11 +1487,7 @@ class OrchestrationStore:
                     status=HumanTaskStatus.PENDING,
                     title=waiting_stage.name,
                     options=template.human_options,
-                    payload={
-                        "stage_key": waiting_stage.key,
-                        "task_type": task.type.value,
-                        "env": task.env,
-                    },
+                    payload=human_payload,
                     created_at=at,
                 )
                 hrow = HumanTaskRow()

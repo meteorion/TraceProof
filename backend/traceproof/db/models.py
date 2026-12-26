@@ -205,3 +205,54 @@ class AuditRow(Base):
     timestamp: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     prev_hash: Mapped[str | None] = mapped_column(String(64))
     hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class EvidencePackRow(Base):
+    """一次 attempt 的证据包（manifest 内容寻址哈希 + completeness + 关联 run）。"""
+
+    __tablename__ = "evidence_pack"
+
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    task_id: Mapped[str | None] = mapped_column(
+        String(24), ForeignKey("task.id", ondelete="CASCADE"), index=True
+    )
+    run_id: Mapped[str | None] = mapped_column(
+        String(24), ForeignKey("run.id", ondelete="SET NULL"), index=True
+    )
+    case_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    case_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    manifest_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    manifest_json: Mapped[str] = mapped_column(Text, nullable=False)
+    raw_result_hash: Mapped[str | None] = mapped_column(String(64))
+    raw_result_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    completeness: Mapped[float] = mapped_column(Float, nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class VerdictRow(Base):
+    """追加式判定记录：原 Verdict 不可改，改判 = 追加新行（supersedes_id 指向被改判的旧行）。"""
+
+    __tablename__ = "verdict"
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(24), nullable=False, unique=True)
+    task_id: Mapped[str | None] = mapped_column(
+        String(24), ForeignKey("task.id", ondelete="CASCADE"), index=True
+    )
+    run_id: Mapped[str] = mapped_column(
+        String(24), ForeignKey("run.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    case_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    case_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    evidence_pack_id: Mapped[str] = mapped_column(String(24), nullable=False)
+    evidence_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    engine_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    verdict_json: Mapped[str] = mapped_column(Text, nullable=False)
+    evaluations_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    supersedes_id: Mapped[str | None] = mapped_column(String(24))
+    actor: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)

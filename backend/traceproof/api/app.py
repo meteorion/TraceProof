@@ -24,10 +24,11 @@ from fastapi.staticfiles import StaticFiles
 
 from traceproof import __version__
 from traceproof.api.errors import install_error_handlers
+from traceproof.api.report_routes import router as report_router
 from traceproof.api.task_routes import router as task_router
 from traceproof.config import load_config, resolve_db_path
 from traceproof.logging import get_logger
-from traceproof.orchestrator.executor import FakeExecutor
+from traceproof.orchestrator.regression import build_evidence_store, build_stage_executor
 from traceproof.orchestrator.store import OrchestrationStore
 from traceproof.orchestrator.worker import OrchestratorWorker
 
@@ -88,14 +89,16 @@ def spike_stage_delay_s() -> float:
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     cfg = load_config()
     store = OrchestrationStore(resolve_db_path(cfg))
+    evidence = build_evidence_store(cfg)
     worker = OrchestratorWorker(
         store,
-        executor=FakeExecutor(stage_delay_s=fake_stage_delay_s()),
+        executor=build_stage_executor(cfg, store, evidence=evidence),
         concurrency=cfg.worker.concurrency,
         lease_ttl=worker_lease_ttl_s(),
         poll_interval=_WORKER_POLL_INTERVAL_S,
     )
     app.state.store = store
+    app.state.evidence_store = evidence
     app.state.worker = worker
     await worker.start()
     logger.info("api.worker_started owner=%s concurrency=%s", worker.owner, worker.concurrency)
@@ -116,6 +119,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         await worker.stop()
         store.close()
         app.state.store = None
+        app.state.evidence_store = None
         app.state.worker = None
         logger.info("api.worker_stopped")
 
@@ -136,6 +140,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": "traceproof", "version": __version__}
 
     app.include_router(task_router)
+    app.include_router(report_router)
 
     if spike_enabled():
         from traceproof.api.spike_routes import router as spike_router

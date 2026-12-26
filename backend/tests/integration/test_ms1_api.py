@@ -24,6 +24,8 @@ _TASK_BODY = {
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("TRACEPROOF_STORAGE__DB_PATH", str(tmp_path / "api.db"))
     monkeypatch.setenv("TRACEPROOF_WORKER_LEASE_TTL_S", "5")
+    # MS1 生命周期用例固定使用假执行器（真实回归执行器由 MS2 V1 集成测试覆盖）
+    monkeypatch.setenv("TRACEPROOF_EXECUTOR", "fake")
     with TestClient(create_app()) as test_client:
         yield test_client
 

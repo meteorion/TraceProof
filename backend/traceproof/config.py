@@ -50,6 +50,14 @@ class RunnerConfig(_Section):
     parallel: int = Field(default=2, ge=1, le=8)
     case_timeout_s: int = Field(default=120, ge=1, le=3600)
     allow_real_env: bool = False
+    cases_dir: str = Field(
+        default="examples/cases",
+        min_length=1,
+        description="手写 / 编译用例目录（相对路径先按 cwd，再按仓库根）",
+    )
+    demo_base_url: str = Field(
+        default="http://127.0.0.1:8790", min_length=1, description="Phase 0 唯一允许运行的 demo SUT 地址"
+    )
 
 
 class BudgetConfig(_Section):
@@ -64,6 +72,9 @@ class BudgetConfig(_Section):
 
 
 class EvidenceConfig(_Section):
+    root: str = Field(
+        default="data/evidence", min_length=1, description="证据内容寻址目录 data/evidence/<sha256>"
+    )
     body_max_kb: int = Field(default=256, ge=1, le=10240)
     full_retention_days: int = Field(default=30, ge=1, le=3650)
     summary_retention_days: int = Field(default=180, ge=1, le=3650)
@@ -107,6 +118,27 @@ def resolve_db_path(config: AppConfig, override: str | Path | None = None) -> Pa
     """解析 SQLite 状态库路径（相对路径按当前工作目录解析）。"""
     raw = override if override is not None else config.storage.db_path
     return Path(raw).expanduser().resolve()
+
+
+def resolve_evidence_root(config: AppConfig, override: str | Path | None = None) -> Path:
+    """解析证据内容寻址目录（相对路径按当前工作目录解析）。"""
+    raw = override if override is not None else config.evidence.root
+    return Path(raw).expanduser().resolve()
+
+
+def resolve_cases_dir(config: AppConfig, override: str | Path | None = None) -> Path:
+    """解析用例目录：相对路径先按 cwd，不存在再按仓库根（默认 examples/cases）。"""
+    raw = override if override is not None else config.runner.cases_dir
+    candidate = Path(raw).expanduser()
+    if candidate.is_absolute():
+        return candidate.resolve()
+    cwd_candidate = (Path.cwd() / candidate).resolve()
+    if cwd_candidate.is_dir():
+        return cwd_candidate
+    repo_candidate = (_repo_root() / candidate).resolve()
+    if repo_candidate.is_dir():
+        return repo_candidate
+    return cwd_candidate
 
 
 def _repo_root() -> Path:

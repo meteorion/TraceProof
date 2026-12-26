@@ -51,6 +51,7 @@ class ServerProcess:
         env["TRACEPROOF_STORAGE__DB_PATH"] = str(db)
         env["TRACEPROOF_FAKE_STAGE_DELAY_MS"] = str(stage_delay_ms)
         env["TRACEPROOF_WORKER_LEASE_TTL_S"] = str(lease_ttl_s)
+        env["TRACEPROOF_EXECUTOR"] = "fake"
         self._log = self.log_path.open("w", encoding="utf-8")
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "traceproof", "start", "--port", str(self.port)],
