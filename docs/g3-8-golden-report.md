@@ -127,35 +127,29 @@ pass 明细：passed=True cases=16 deny=3
 - **数据边界**：10 与 20 条样本合法；9 与 21 条报 `case_count`；重复 `id`/`ac_id` 被 Pydantic 拒绝；`quote`/`anchor.section`/`source_section`/`ac_text` 被篡改、`l1_source` 缺 hint 或 hint 不在原文、无依据样本带 basis 或带预期候选、单模块/无无依据样本 → 均被校验器报告；`load_golden_set` 对缺失文件抛 `FileNotFoundError`，`validate=False` 可加载 9 条非法数量文件。
 - **序列化 / CLI**：`report_to_json` → JSON 可 `json.loads` 且 `GoldenEvalReport.model_validate` 往返后字符串完全一致（确定性：同一输入两次评估输出逐字节相同）；`write_report` 写 UTF-8 且以换行结尾；合成 `GenerationResult` 经 JSON 落盘再加载后评估结果与内存一致；CLI 全对 → 退出码 `0`，含泄漏 → `1`，`--out` 写报告且 `passed=True`。
 
-## 5. 真实标定（Wave 3.3）待办与运行步骤
+## 5. 真实标定（Wave 3.3）入口与待办
 
-以下为**占位待办**，本文不含任何真实管线数值。
+真实标定入口已实现于 `backend/traceproof/generation/golden_run.py`（G3-8 / T3-10）：`run_golden_generation` 走真实 `OpenAICompatibleGateway` 调 `DecomposeOutput`，把拆解候选经 review 守卫转成 `GenerationResult`（结果格式见 `docs/ms3-api-contract.md` §2.1），再调 `evaluate_and_write` 评估并写报告。CLI 与 `make golden-calibrate` 已接好，**未配置模型时退出码 2 且不产出任何假数值**；当前仓库无真实模型 key，本节仍无真实指标。
 
-1. 由真实生成管线导出 `GenerationResult` JSON（逐 AC 的 `candidates`（含 `citation`、`status`、`suggested_expected`、`expected_basis`）、review 阶段 `guard`（`stage`/`blocked`/`code`）、`spec_assertions`），以及管线自身的 source_id。
-2. 运行评估器并落盘报告：
+1. 前置：在 `backend/config/config.toml`（或环境变量）配置 `[model]` 的 `base_url`、`model` 和 `TRACEPROOF_MODEL_API_KEY`，`traceproof doctor` 的 model 项通过。
+2. 运行真实管线并评估（默认写 `data/golden-generation.json` 与 `data/golden-report.json`）：
 
    ```powershell
-   uv run --directory backend python -m traceproof.generation.golden_eval `
-     --golden ../examples/golden/golden_set.json --result <真实结果.json> --out <报告.json>
+   make golden-calibrate
+   # 等价于：
+   uv run --directory backend python -m traceproof.generation.golden_run `
+     --golden ../examples/golden/golden_set.json `
+     --result-out ../data/golden-generation.json --report-out ../data/golden-report.json
    ```
 
-   退出码 `0` = 三个门禁指标（引用准确率 ≥0.95、空断言拦截率 ==1.0、无依据 expected 泄漏 ==0）全部通过；`1` = 未通过。
+   退出码 `0` = 三个门禁指标（引用准确率 ≥0.95、空断言拦截率 ==1.0、无依据 expected 泄漏 ==0）全部通过；`1` = 评估未通过或模型网关错误；`2` = 模型未配置。也可分步运行 `make golden-calibrate` 后再用 `make eval-golden` 复评。
 3. 回填本报告「真实标定」小节：`citation_accuracy`、`adoption_rate`、`empty_assertion_interception_rate`、`unsupported_expected_leaks` 的真实值 + 逐 AC 明细（尤其是无依据样本 GC-005/GC-011/GC-016 的 guard 记录）。
-4. 待确认事项：真实管线 guard 字段与 `GuardOutcome` 的映射（`stage` / `code` 取值）；候选 `status` 的真实语义（`adopted` 是否等价于「进入 spec」）；真实运行下无依据样本是否有对应 review 记录。
+4. 已确认的字段映射：`golden_run._case_generation` 把 `review` 阶段守卫记录为 `GuardOutcome(stage=GuardStage.REVIEW, blocked=..., code=...)`；候选 `status` 为 `adopted` 表示候选已按 `ac_refs`/锚点/标题归属到该 AC 并进入其候选列表，是否进入 spec 由守卫阻断与否体现。真实模型下黄金集 16 条 AC 的覆盖、守卫拦截与排序仍需用真实输出复核；若真实输出未命中任一黄金 AC，会通过 `missing_ac_ids` 体现。
+5. 黄金集无依据样本在真实输出下若模型未给出候选或给出空步骤，`golden_run` 仍按所属 AC 生成 review 守卫记录（缺候选时 `blocked=False` 不构成本 AC 的拦截，指标按评估器口径计为泄漏/未拦截）。
 
 ## 6. 接入建议与已知限制
 
-接入建议（本次未改 `Makefile`，`make eval-golden` 仍是占位 echo；仓库 `Makefile` 用 `/bin/sh`、每个 recipe 单行命令）：
-
-```makefile
-GOLDEN_RESULT ?= data/golden/generation_result.json
-GOLDEN_REPORT ?= data/golden/eval_report.json
-
-eval-golden:
-	uv run --directory backend python -m traceproof.generation.golden_eval --golden ../examples/golden/golden_set.json --result $(GOLDEN_RESULT) --out $(GOLDEN_REPORT)
-```
-
-即把 `GOLDEN_RESULT` / `GOLDEN_REPORT` 参数化，并把 `tests/golden` 纳入 `make test`（当前 `make test` 只跑 `tests/unit tests/contract`）；Wave 3.3 直接复用同一入口，无需改评估器代码。
+接入现状：`Makefile` 已接入 `eval-golden`（`GOLDEN_RESULT` / `GOLDEN_REPORT` 参数化，默认 `../data/golden-generation.json` / `../data/golden-report.json`）与 `golden-calibrate`（调 `traceproof.generation.golden_run`），`make check` / `make test` 已包含 `tests/golden`。真实标定直接复用同一入口，无需改评估器代码。
 
 已知限制：
 

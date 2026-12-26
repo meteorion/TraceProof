@@ -2,7 +2,7 @@ SHELL := /bin/sh
 
 DEMO_SUT_PORT ?= 8790
 
-.PHONY: help install dev demo-sut check test test-int contracts bench eval-golden e2e clean
+.PHONY: help install dev demo-sut check test test-int contracts bench eval-golden golden-calibrate e2e clean
 
 GOLDEN_SET ?= ../examples/golden/golden_set.json
 GOLDEN_RESULT ?= ../data/golden-generation.json
@@ -18,6 +18,7 @@ help:
 	@echo "  make contracts re-export contract v0 JSON Schemas to schemas/*.schema.json and verify"
 	@echo "  make bench     seed-defect benchmark (G5-3 / MS5, not implemented yet)"
 	@echo "  make eval-golden evaluate golden set (G4-2 / T3-5; GOLDEN_RESULT=<generation result json>)"
+	@echo "  make golden-calibrate run real model decomposition on golden set, then evaluate (requires configured model)"
 	@echo "  make e2e       end-to-end acceptance (MS6, not implemented yet)"
 	@echo "  make clean     remove build output and caches (keeps data/)"
 
@@ -55,6 +56,10 @@ bench:
 eval-golden:
 	uv run --directory backend python -m traceproof.generation.golden_eval \
 		--golden $(GOLDEN_SET) --result $(GOLDEN_RESULT) --out $(GOLDEN_REPORT)
+
+golden-calibrate:
+	uv run --directory backend python -m traceproof.generation.golden_run \
+		--golden $(GOLDEN_SET) --result-out $(GOLDEN_RESULT) --report-out $(GOLDEN_REPORT)
 
 e2e:
 	@echo "e2e: not implemented yet (MS6 end-to-end acceptance)"
