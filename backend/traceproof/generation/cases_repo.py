@@ -26,7 +26,9 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,6 +46,18 @@ COMMIT_MESSAGE_TEMPLATE = "case: activate {case_id}@v{version}"
 ROLLBACK_MESSAGE_TEMPLATE = "case: rollback {case_id}@v{version}"
 CASES_REPO_ENV = "TRACEPROOF_CASES_REPO"
 _GIT_TIMEOUT_S = 60.0
+
+_CASE_LOCKS_GUARD = threading.Lock()
+_CASE_LOCKS: dict[str, threading.RLock] = {}
+
+
+@contextmanager
+def case_lock(case_id: str) -> Iterator[None]:
+    """同一 case 的编译 / dry-run / 入库 / 回滚 / 草稿保存-重置串行化（进程内，per-case）。"""
+    with _CASE_LOCKS_GUARD:
+        lock = _CASE_LOCKS.setdefault(case_id, threading.RLock())
+    with lock:
+        yield
 
 
 class CasesRepoError(OrchestrationError):
@@ -252,6 +266,19 @@ class CasesRepo:
         _write_text(self.repo_path / compiled.spec_path, compiled.spec_text)
         _write_text(self.repo_path / compiled.test_path, compiled.test_source)
 
+    def restore_artifact(self, artifact: ArtifactFiles) -> None:
+        """把工作区产物恢复为已读回的旧内容（失败补偿用）。"""
+        self.ensure_repo()
+        _write_text(self.repo_path / artifact.spec_path, artifact.spec_text)
+        _write_text(self.repo_path / artifact.test_path, artifact.test_source)
+
+    def delete_artifact(self, case_id: str, version: int) -> None:
+        """删除某用例某版本的编译产物文件（新写入产物回滚用）。"""
+        for target in (self.spec_file(case_id, version), self.test_file(case_id, version)):
+            with contextlib.suppress(OSError):
+                target.unlink()
+            _prune_empty_parents(target.parent, self.repo_path)
+
     def read_artifact(self, case_id: str, version: int) -> ArtifactFiles | None:
         """读回工作区的编译产物；文件缺失返回 None。"""
         spec_file = self.spec_file(case_id, version)
@@ -314,6 +341,12 @@ class CasesRepo:
                 with contextlib.suppress(OSError):
                     os.unlink(tmp_name)
         return path
+
+    def delete_state(self, case_id: str, version: int) -> None:
+        """删除某用例某版本的状态文件（新写入状态回滚用）。"""
+        path = self.state_path(case_id, version)
+        with contextlib.suppress(OSError):
+            path.unlink()
 
     def list_states(self, case_id: str) -> list[dict[str, Any]]:
         """列出某用例所有版本的状态（按 version 升序）。"""
@@ -382,6 +415,10 @@ class CasesRepo:
                 self._git("reset", "--hard", head_before, check=False)
             raise
 
+    def reset_hard(self, commit_sha: str) -> None:
+        """把仓库硬重置到指定提交（回滚后 DB 失败时撤回新产生的 revert 提交）。"""
+        self._git("reset", "--hard", commit_sha)
+
     def _restore_paths(self, paths: Sequence[str], head: str | None) -> None:
         """把给定路径恢复到 `head` 版本（不存在于 head 的文件直接删除，并清掉空目录）。"""
         with contextlib.suppress(OrchestrationError):
@@ -439,6 +476,7 @@ __all__ = [
     "ArtifactFiles",
     "CasesRepo",
     "CasesRepoError",
+    "case_lock",
     "new_state",
     "resolve_cases_repo_path",
 ]

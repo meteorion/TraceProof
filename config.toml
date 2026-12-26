@@ -35,9 +35,9 @@ attempts = 2                # 编译产物最多试跑 1–2 次
 
 [model]
 provider = "openai_compatible"  # 进程内 ModelGateway 提供方（仅 OpenAI 兼容）
-base_url = ""               # OpenAI 兼容端点，如 https://api.example.com/v1 或 http://127.0.0.1:11434/v1
-model = ""                  # 模型名，如 gpt-4.1-mini
-api_key_env = "TRACEPROOF_MODEL_API_KEY"  # 存放 API Key 的环境变量名（G3-2 起改存 OS keychain）
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"  # OpenAI 兼容端点（DashScope 兼容模式）
+model = "qwen-plus"          # 模型名
+api_key_env = "AI_DASHSCOPE_API_KEY"  # 存放 API Key 的环境变量名
 timeout_s = 60.0            # 单次模型调用超时（秒）
 max_retries = 2             # 结构化输出校验失败后最多修复重试次数（0–2）
 max_output_tokens = 4096    # 单次响应 token 上限

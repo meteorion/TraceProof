@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 from collections.abc import Callable, Iterator
@@ -57,6 +58,7 @@ from traceproof.db.models import (
     StageRow,
     TaskRow,
 )
+from traceproof.generation.cases_repo import case_lock
 from traceproof.generation.guards import ensure_assertions_ready
 from traceproof.orchestrator.errors import (
     InvalidInputError,
@@ -83,7 +85,10 @@ _CASE = "用例"
 _CASE_VERSION = "用例版本"
 _PROJECT = "项目"
 
-_TASK_TERMINAL_SKIP = frozenset({"cancelled", "archived"})
+# 失败 / 终态 / 运行中任务不把状态改回 waiting_human（failed 的 error 证据必须保留；
+# running 由外层直接跳过重置，避免抢走 worker 的租约）。
+_TASK_STATUS_PRESERVE = frozenset({"failed", "cancelled", "archived", "succeeded"})
+_TASK_RUNNING = "running"
 
 
 class ConflictError(OrchestrationError):
@@ -190,6 +195,48 @@ def _mentions_case(raw: str | None, case_id: str) -> bool:
         return False
     pattern = rf"(?<![A-Za-z0-9_]){re.escape(case_id)}(?![A-Za-z0-9_-])"
     return re.search(pattern, raw) is not None
+
+
+def _meta_case_id(meta_json: str | None) -> str | None:
+    """从产物 meta_json 中读取显式 ``case_id``（无法解析 / 缺失返回 None）。"""
+    if not meta_json:
+        return None
+    try:
+        data = json.loads(meta_json)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(data, dict):
+        value = data.get("case_id")
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def _mentions_other_case(
+    raw_parts: tuple[str | None, ...], case_id: str, known_case_ids: tuple[str, ...]
+) -> bool:
+    """文本里是否出现其它已注册用例的 ``case_id``（避免误伤同任务其它 case）。"""
+    return any(
+        other != case_id and any(_mentions_case(raw, other) for raw in raw_parts) for other in known_case_ids
+    )
+
+
+def _stage_claimed_by_other_case(
+    artifacts: list[ArtifactRow],
+    stage_id: str,
+    case_id: str,
+    known_case_ids: tuple[str, ...],
+) -> bool:
+    """该阶段是否有显式指向其它 case 的产物（meta.case_id 或产物名含其它 case_id）。"""
+    for artifact in artifacts:
+        if artifact.stage_id != stage_id:
+            continue
+        meta_case = _meta_case_id(artifact.meta_json)
+        if meta_case is not None and meta_case != case_id:
+            return True
+        if any(other != case_id and _mentions_case(artifact.name, other) for other in known_case_ids):
+            return True
+    return False
 
 
 class SpecDraftService:
@@ -299,6 +346,10 @@ class SpecDraftService:
         try:
             with self._session() as session:
                 self._require_project(session, project_id)
+                if payload.task_id is not None:
+                    task = session.get(TaskRow, payload.task_id)
+                    if task is None or task.project_id != project_id:
+                        raise NotFoundError("任务", payload.task_id)
                 if session.get(CaseEntityRow, case_id) is not None:
                     raise ConflictError(
                         f"{_CASE}已存在：{case_id}",
@@ -311,6 +362,7 @@ class SpecDraftService:
                     priority=spec.priority,
                     scenario_type=spec.scenario_type.value,
                     status=CaseStatus.DRAFT.value,
+                    source_task_id=payload.task_id,
                     current_version=1,
                     created_at=now,
                     updated_at=now,
@@ -417,7 +469,7 @@ class SpecDraftService:
                 "spec.case_id 与路径不一致",
                 details={"path_case_id": case_id, "spec_case_id": payload.spec.case_id},
             )
-        with self._session() as session:
+        with case_lock(case_id), self._session() as session:
             self._require_project(session, project_id)
             entity = session.get(CaseEntityRow, case_id)
             created_entity = False
@@ -536,6 +588,7 @@ class SpecDraftService:
                 session,
                 project_id=project_id,
                 case_id=case_id,
+                source_task_id=entity.source_task_id,
                 target_version=version_row.version,
                 actor=payload.actor,
                 now=now,
@@ -549,6 +602,7 @@ class SpecDraftService:
         *,
         project_id: str,
         case_id: str,
+        source_task_id: str | None = None,
         target_version: int,
         actor: str,
         now: datetime,
@@ -556,11 +610,17 @@ class SpecDraftService:
         tasks = session.scalars(
             select(TaskRow).where(TaskRow.project_id == project_id).order_by(TaskRow.id)
         ).all()
+        known_case_ids = tuple(
+            session.scalars(select(CaseEntityRow.id).where(CaseEntityRow.project_id == project_id)).all()
+        )
         artifacts_marked = 0
         reset_stage_keys: set[str] = set()
         task_status: str | None = None
 
         for task in tasks:
+            # running 任务由 worker 持有租约：重置会与执行交错并触发重新领取，直接跳过。
+            if task.status == _TASK_RUNNING:
+                continue
             stages = session.scalars(
                 select(StageRow).where(StageRow.task_id == task.id).order_by(StageRow.seq)
             ).all()
@@ -569,51 +629,109 @@ class SpecDraftService:
             ).all()
 
             downstream_stages = [s for s in stages if s.key in DOWNSTREAM_STAGE_KEYS]
+            downstream_stage_ids = {s.id for s in downstream_stages}
             mentioned_stage_ids = {
                 s.id
                 for s in stages
                 if _mentions_case(s.input_json, case_id) or _mentions_case(s.output_json, case_id)
             }
-            linked_artifact_rows = [
+            direct_artifacts = [
                 a
                 for a in artifacts
                 if _mentions_case(a.name, case_id) or _mentions_case(a.meta_json, case_id)
             ]
-            for artifact in linked_artifact_rows:
-                if artifact.stage_id is not None:
-                    mentioned_stage_ids.add(artifact.stage_id)
-            downstream_stage_ids = {s.id for s in downstream_stages}
-            linked_artifacts = [
-                a for a in artifacts if a in linked_artifact_rows or a.stage_id in downstream_stage_ids
+            direct_ids = {a.id for a in direct_artifacts}
+            # 阶段输入/输出提到该 case 时，只把该阶段里“未显式指向其它 case”的产物算作本 case；
+            # 阶段里其它 case 的产物（name/meta 含别的 case_id）不能被一并吞掉。
+            stage_assoc_artifacts = [
+                a
+                for a in artifacts
+                if a.id not in direct_ids
+                and a.stage_id in mentioned_stage_ids
+                and not _mentions_other_case((a.name, a.meta_json), case_id, known_case_ids)
+                and _meta_case_id(a.meta_json) in (None, case_id)
             ]
-            task_linked = bool(
-                mentioned_stage_ids
-                or linked_artifact_rows
-                or _mentions_case(task.goal, case_id)
-                or _mentions_case(task.source, case_id)
-            )
+            linked_artifact_rows = [*direct_artifacts, *stage_assoc_artifacts]
+            linked_stage_ids = set(mentioned_stage_ids)
+            linked_stage_ids.update(a.stage_id for a in linked_artifact_rows if a.stage_id is not None)
+            fine_grained = bool(mentioned_stage_ids or linked_artifact_rows)
+            meta_linked = any(_meta_case_id(a.meta_json) == case_id for a in linked_artifact_rows)
+            explicit_linked = source_task_id is not None and task.id == source_task_id
+            text_linked = _mentions_case(task.goal, case_id) or _mentions_case(task.source, case_id)
+            task_linked = fine_grained or explicit_linked or text_linked
             if not task_linked:
                 continue
 
+            # 仅当没有强 case 级关联（阶段输入/输出提及，或产物 meta_json 显式写 case_id），
+            # 只能靠 task.goal/source 文本、source_task_id 或仅产物名命中时，才退回整任务
+            # 下游重置的旧语义；仍排除显式属于其它 case 的产物/阶段。
+            fallback = not (mentioned_stage_ids or meta_linked) and (
+                explicit_linked or text_linked or bool(linked_artifact_rows)
+            )
+            if fallback:
+                linked_artifacts = [
+                    a
+                    for a in artifacts
+                    if a.stage_id in downstream_stage_ids
+                    and not _mentions_other_case((a.name, a.meta_json), case_id, known_case_ids)
+                    and _meta_case_id(a.meta_json) in (None, case_id)
+                ]
+                candidate_stages = [
+                    s
+                    for s in downstream_stages
+                    if not _mentions_other_case((s.input_json, s.output_json), case_id, known_case_ids)
+                    and not _stage_claimed_by_other_case(artifacts, s.id, case_id, known_case_ids)
+                ]
+            else:
+                linked_artifacts = linked_artifact_rows
+                candidate_stages = [s for s in downstream_stages if s.id in linked_stage_ids]
+
             task_changed = False
+            task_marked = 0
+            stale_artifact_stage_ids: set[str] = set()
             for artifact in linked_artifacts:
                 if artifact.status != "stale":
                     artifact.status = "stale"
                     artifacts_marked += 1
+                    task_marked += 1
                     task_changed = True
+                    if artifact.stage_id is not None:
+                        stale_artifact_stage_ids.add(artifact.stage_id)
             # 仅当阶段已有执行痕迹（非 pending / attempt>0 / 残留 error / 非空输出）才需要重置，
-            # 避免把本就 pending 的阶段重复计入 reset_stages，拖累其它阶段的判定。
+            # 或本次有本 case 的产物刚被标 stale（其所属阶段即使 pending 也计入）；
+            # 已 stale 产物且阶段无痕迹时不再重复计入 reset_stages。
             stages_to_reset = [
                 s
-                for s in downstream_stages
-                if s.status != "pending"
-                or s.attempt > 0
-                or s.error_json is not None
-                or s.output_json not in ("{}", "", None)
+                for s in candidate_stages
+                if (
+                    s.status != "pending"
+                    or s.attempt > 0
+                    or s.error_json is not None
+                    or s.output_json not in ("{}", "", None)
+                    or s.id in stale_artifact_stage_ids
+                )
             ]
             if not stages_to_reset and not task_changed:
                 continue
 
+            stage_before = {
+                stage.key: {
+                    "status": stage.status,
+                    "attempt": stage.attempt,
+                    "error_json": stage.error_json,
+                    "output_json": stage.output_json,
+                }
+                for stage in stages_to_reset
+            }
+            task_before = {
+                "task_id": task.id,
+                "status": task.status,
+                "error_json": task.error_json,
+                "lease_owner": task.lease_owner,
+                "lease_until": task.lease_until,
+                "stages": stage_before,
+            }
+            task_reset_stages: list[str] = []
             for stage in stages_to_reset:
                 stage.status = "pending"
                 stage.attempt = 0
@@ -622,27 +740,34 @@ class SpecDraftService:
                 stage.ended_at = None
                 stage.output_json = "{}"
                 reset_stage_keys.add(stage.key)
+                task_reset_stages.append(stage.key)
 
-            if stages_to_reset or task_changed:
-                if task.status not in _TASK_TERMINAL_SKIP:
-                    task.status = "waiting_human"
-                    task.error_json = None
-                    task.lease_owner = None
-                    task.lease_until = None
-                    task.updated_at = now
-                    task_status = "waiting_human"
-                self._audit(
-                    session,
-                    actor=actor,
-                    action="spec.downstream_reset",
-                    resource=f"case:{case_id}@v{target_version}",
-                    now=now,
-                    after={
-                        "task_id": task.id,
-                        "reset_stages": sorted(reset_stage_keys, key=DOWNSTREAM_STAGE_KEYS.index),
-                        "artifacts_marked_stale": artifacts_marked,
-                    },
-                )
+            # failed / cancelled / archived / succeeded 保留原状态与 error_json 证据（如
+            # budget_exceeded），只重置下游阶段/产物；其余非运行态任务回到 waiting_human。
+            if task.status not in _TASK_STATUS_PRESERVE:
+                task.status = "waiting_human"
+                task.error_json = None
+                task.lease_owner = None
+                task.lease_until = None
+                task.updated_at = now
+                task_status = "waiting_human"
+            self._audit(
+                session,
+                actor=actor,
+                action="spec.downstream_reset",
+                resource=f"case:{case_id}@v{target_version}",
+                now=now,
+                before=task_before,
+                after={
+                    "task_id": task.id,
+                    "status": task.status,
+                    "error_json": task.error_json,
+                    "lease_owner": task.lease_owner,
+                    "lease_until": task.lease_until,
+                    "reset_stages": sorted(task_reset_stages, key=DOWNSTREAM_STAGE_KEYS.index),
+                    "artifacts_marked_stale": task_marked,
+                },
+            )
 
         ordered_stages = tuple(key for key in DOWNSTREAM_STAGE_KEYS if key in reset_stage_keys)
         return DownstreamResetOut(

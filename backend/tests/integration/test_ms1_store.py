@@ -17,7 +17,7 @@ from traceproof.core.contracts.enums import (
     TaskStatus,
 )
 from traceproof.db.engine import create_sqlite_engine
-from traceproof.db.migrate import current_revision, downgrade_db, upgrade_db
+from traceproof.db.migrate import current_revision, downgrade_db, head_revision, upgrade_db
 from traceproof.orchestrator.errors import InvalidStateError, NotFoundError
 from traceproof.orchestrator.executor import ArtifactSpec, FakeExecutor, RunSpec, StageResult
 from traceproof.orchestrator.store import OrchestrationStore
@@ -81,7 +81,7 @@ def test_migration_roundtrip_and_wal(tmp_path: Path) -> None:
     db = tmp_path / "mig.db"
     assert current_revision(db) is None
     upgrade_db(db)
-    assert current_revision(db) == "0003_ms3_generation"
+    assert current_revision(db) == head_revision()
     engine = create_sqlite_engine(db)
     try:
         with engine.connect() as conn:
@@ -103,7 +103,7 @@ def test_migration_roundtrip_and_wal(tmp_path: Path) -> None:
         engine.dispose()
 
     upgrade_db(db)
-    assert current_revision(db) == "0003_ms3_generation"
+    assert current_revision(db) == head_revision()
     engine = create_sqlite_engine(db)
     try:
         with engine.connect() as conn:
@@ -117,7 +117,7 @@ def test_upgrade_creates_missing_parent_directory(tmp_path: Path) -> None:
     assert not db.parent.exists()
     upgrade_db(db)
     assert db.is_file()
-    assert current_revision(db) == "0003_ms3_generation"
+    assert current_revision(db) == head_revision()
 
 
 def test_stage_run_attempt_is_unique(tmp_path: Path) -> None:

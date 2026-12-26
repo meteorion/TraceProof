@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -33,6 +35,7 @@ from traceproof.gateway.usage import (
     UsageRecord,
     UsageStore,
     begin_capture,
+    estimate_reservation_cost_usd,
     finish_capture,
     prompt_hash,
 )
@@ -100,6 +103,11 @@ class StubClient:
     def __init__(self, responses: list[Any]) -> None:
         self.completions = StubCompletions(responses)
         self.chat = SimpleNamespace(completions=self.completions)
+        self.close_calls = 0
+
+    async def close(self) -> None:
+        await asyncio.sleep(0)
+        self.close_calls += 1
 
     @property
     def calls(self) -> list[dict[str, Any]]:
@@ -429,3 +437,241 @@ def test_secret_never_leaks_to_error_or_db(tmp_path: Path, monkeypatch: pytest.M
         ensure_ascii=False,
     )
     assert SECRET not in persisted
+
+
+# ---------------------------------------------------------------- P3-1 错误不回显原始输出
+def test_schema_validation_error_hides_model_raw_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    config = make_config(tmp_path, max_retries=0)
+    raw = '{"name": "RAW_OUTPUT_SENTINEL_1", "score": "RAW_OUTPUT_SENTINEL_2"}'
+    client = StubClient([stub_response(raw)])
+    gateway = OpenAICompatibleGateway(config, client=client)
+    try:
+        with pytest.raises(ModelOutputError) as info:
+            run(gateway)
+    finally:
+        gateway.close()
+
+    message = str(info.value)
+    assert "DemoOutput" in message
+    assert "1 处错误" in message
+    assert "score" in message and "int_parsing" in message
+    assert "RAW_OUTPUT_SENTINEL_1" not in message
+    assert "RAW_OUTPUT_SENTINEL_2" not in message
+    assert "RAW_OUTPUT_SENTINEL" not in repr(info.value.details)
+
+
+def test_invalid_json_output_error_hides_model_raw_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    config = make_config(tmp_path, max_retries=0)
+    raw = "RAW_OUTPUT_NOT_JSON_SENTINEL"
+    client = StubClient([stub_response(raw)])
+    gateway = OpenAICompatibleGateway(config, client=client)
+    try:
+        with pytest.raises(ModelOutputError) as info:
+            run(gateway)
+    finally:
+        gateway.close()
+
+    message = str(info.value)
+    assert "DemoOutput" in message and "JSON" in message
+    assert "RAW_OUTPUT_NOT_JSON_SENTINEL" not in message
+    assert "RAW_OUTPUT_NOT_JSON_SENTINEL" not in repr(info.value.details)
+
+
+# ---------------------------------------------------------------- F5 客户端只建一次且关闭
+def _install_owned_client(
+    monkeypatch: pytest.MonkeyPatch, gateway: OpenAICompatibleGateway, responses: list[Any]
+) -> tuple[StubClient, list[Any]]:
+    inner = StubClient(responses)
+    built: list[Any] = []
+
+    class OwnedClient:
+        def __init__(self) -> None:
+            self.chat = inner.chat
+            self.close_calls = 0
+
+        async def close(self) -> None:
+            await asyncio.sleep(0)
+            self.close_calls += 1
+
+    def build(key: str) -> OwnedClient:
+        assert key == SECRET
+        client = OwnedClient()
+        built.append(client)
+        return client
+
+    monkeypatch.setattr(gateway, "_build_client", build)
+    return inner, built
+
+
+def test_owned_client_built_once_and_closed_once_on_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    config = make_config(tmp_path, max_retries=2)
+    gateway = OpenAICompatibleGateway(config)
+    inner, built = _install_owned_client(monkeypatch, gateway, [stub_response('{"name": "ok", "score": 1}')])
+    try:
+        value = run(gateway)
+    finally:
+        gateway.close()
+
+    assert value.name == "ok"
+    assert len(inner.calls) == 1
+    assert len(built) == 1 and built[0].close_calls == 1
+
+
+def test_owned_client_built_once_and_closed_once_across_repair_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    config = make_config(tmp_path, max_retries=2)
+    gateway = OpenAICompatibleGateway(config)
+    inner, built = _install_owned_client(
+        monkeypatch,
+        gateway,
+        [stub_response("not json"), stub_response('{"name": "ok", "score": 1}')],
+    )
+    try:
+        value = run(gateway)
+    finally:
+        gateway.close()
+
+    assert value.name == "ok"
+    assert len(inner.calls) == 2
+    assert len(built) == 1 and built[0].close_calls == 1
+
+
+def test_owned_client_closed_once_when_upstream_failures_exhaust_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    config = make_config(tmp_path, max_retries=1)
+    gateway = OpenAICompatibleGateway(config)
+    inner, built = _install_owned_client(
+        monkeypatch, gateway, [RuntimeError("upstream down"), RuntimeError("upstream down")]
+    )
+    try:
+        with pytest.raises(ModelCallError):
+            run(gateway)
+    finally:
+        gateway.close()
+
+    assert len(inner.calls) == 2
+    assert len(built) == 1 and built[0].close_calls == 1
+
+
+def test_injected_client_is_not_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    config = make_config(tmp_path)
+    client = StubClient([stub_response('{"name": "ok", "score": 1}')])
+    gateway = OpenAICompatibleGateway(config, client=client)
+    try:
+        assert run(gateway).name == "ok"
+    finally:
+        gateway.close()
+    assert client.close_calls == 0
+
+
+# ---------------------------------------------------------------- P2-1 并发原子预留
+async def _complete_for(gateway: OpenAICompatibleGateway, task_id: str) -> Any:
+    return await gateway.complete(task_id, DemoOutput, prompt(), None)
+
+
+def _run_call(gateway: OpenAICompatibleGateway, task_id: str) -> Any:
+    return asyncio.run(_complete_for(gateway, task_id))
+
+
+class BlockingCompletions:
+    def __init__(self, entered: threading.Event, release: threading.Event) -> None:
+        self._entered = entered
+        self._release = release
+        self.calls: list[dict[str, Any]] = []
+
+    async def create(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        self._entered.set()
+        while not self._release.is_set():
+            await asyncio.sleep(0.005)
+        return stub_response('{"name": "ok", "score": 1}')
+
+
+class BlockingClient:
+    def __init__(self, entered: threading.Event, release: threading.Event) -> None:
+        self.completions = BlockingCompletions(entered, release)
+        self.chat = SimpleNamespace(completions=self.completions)
+
+
+def test_concurrent_task_reservations_allow_only_one_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    base = make_config(tmp_path)
+    reserve = estimate_reservation_cost_usd(prompt(), base)
+    config = make_config(tmp_path, task_usd=reserve * 1.5, day_usd=10.0)
+    entered = threading.Event()
+    release = threading.Event()
+    client = BlockingClient(entered, release)
+    gateway = OpenAICompatibleGateway(config, client=client)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(_run_call, gateway, TASK_ID)
+            assert entered.wait(5.0), "首个调用未进入上游（未预留成功）"
+            second = pool.submit(_run_call, gateway, TASK_ID)
+            try:
+                with pytest.raises(BudgetExceeded) as info:
+                    second.result(timeout=5.0)
+            finally:
+                release.set()
+            assert info.value.details["limit_type"] == "task"
+            assert info.value.details["spent_usd"] == pytest.approx(reserve, abs=1e-6)
+            assert info.value.details["limit_usd"] == pytest.approx(reserve * 1.5, abs=1e-6)
+            assert first.result(timeout=5.0).name == "ok"
+    finally:
+        release.set()
+        gateway.close()
+
+    assert len(client.completions.calls) == 1
+    rows = usage_rows(config)
+    assert [row.status for row in rows] == ["ok"]
+
+
+def test_concurrent_day_reservations_allow_only_one_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, SECRET)
+    base = make_config(tmp_path)
+    reserve = estimate_reservation_cost_usd(prompt(), base)
+    limit = reserve * 1.5
+    config = make_config(tmp_path, task_usd=limit, day_usd=limit)
+    entered = threading.Event()
+    release = threading.Event()
+    client = BlockingClient(entered, release)
+    gateway = OpenAICompatibleGateway(config, client=client)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(_run_call, gateway, "TASK-261226-101")
+            assert entered.wait(5.0), "首个调用未进入上游（未预留成功）"
+            second = pool.submit(_run_call, gateway, "TASK-261226-102")
+            try:
+                with pytest.raises(BudgetExceeded) as info:
+                    second.result(timeout=5.0)
+            finally:
+                release.set()
+            assert info.value.details["limit_type"] == "day"
+            assert info.value.details["task_id"] == "TASK-261226-102"
+            assert info.value.details["spent_usd"] == pytest.approx(reserve, abs=1e-6)
+            assert info.value.details["limit_usd"] == pytest.approx(limit, abs=1e-6)
+            assert first.result(timeout=5.0).name == "ok"
+    finally:
+        release.set()
+        gateway.close()
+
+    assert len(client.completions.calls) == 1
+    rows = usage_rows(config)
+    assert len(rows) == 1 and rows[0].status == "ok" and rows[0].task_id == "TASK-261226-101"

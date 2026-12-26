@@ -30,6 +30,7 @@ from typing import Any
 
 from pydantic import Field, ValidationError
 
+from traceproof.config import AppConfig, BudgetConfig
 from traceproof.core.contracts.base import Citation, ContractModel
 from traceproof.core.contracts.enums import (
     AuthorityLevel,
@@ -44,6 +45,7 @@ from traceproof.core.contracts.ms3 import (
 )
 from traceproof.gateway.contracts import ModelGateway, ModelOutputError
 from traceproof.gateway.schemas import register_schema
+from traceproof.gateway.usage import UsageStore, check_budget
 from traceproof.generation.candidates import (
     CandidateDraft,
     CandidateService,
@@ -52,6 +54,7 @@ from traceproof.generation.candidates import (
     compute_dedupe_key,
     is_blank_expected,
 )
+from traceproof.orchestrator.store import OrchestrationStore
 
 SCHEMA_NAME = "decompose"
 MAX_PROMPT_ANCHOR_CHARS = 60_000
@@ -312,6 +315,35 @@ class DecomposeService:
 
     candidates: CandidateService
     gateway: ModelGateway
+    config: AppConfig | None = None
+    store: OrchestrationStore | None = None
+    usage_store: UsageStore | None = None
+
+    def _budget_for(self, payload: DecomposeRequest) -> BudgetConfig | None:
+        """有 task_id 时以任务预算（缺省为全局任务上限）构造预算，单日上限恒取全局值。"""
+        if self.config is None:
+            return None
+        task_limit = self.config.budget.task_usd
+        if payload.task_id is not None and self.store is not None:
+            detail = self.store.get_task_detail(payload.task_id)
+            task = detail.get("task") if isinstance(detail, dict) else None
+            raw_budget = task.get("budget") if isinstance(task, dict) else None
+            if isinstance(raw_budget, dict) and raw_budget.get("limit_usd") is not None:
+                task_limit = float(raw_budget["limit_usd"])
+        day_limit = self.config.budget.day_usd
+        try:
+            return BudgetConfig(task_usd=task_limit, day_usd=day_limit)
+        except ValidationError:
+            return BudgetConfig.model_construct(task_usd=task_limit, day_usd=day_limit)
+
+    def _usage_store(self) -> UsageStore | None:
+        if self.usage_store is not None:
+            return self.usage_store
+        if self.config is None:
+            return None
+        if self.store is not None:
+            return UsageStore.from_config(self.config, engine=self.store.engine)
+        return UsageStore.from_config(self.config)
 
     async def decompose(self, payload: DecomposeRequest) -> DecomposeResponse:
         context = self.candidates.load_source_context(
@@ -320,8 +352,13 @@ class DecomposeService:
         messages = build_decompose_messages(context)
         # 无 task_id 时用来源作用域的记账 key（≤24 字符，避免污染任务预算）。
         task_scope = payload.task_id or f"decompose:{payload.source_id}"
+        budget = self._budget_for(payload)
+        usage_store = self._usage_store()
+        if budget is not None and self.config is not None:
+            # 调用网关前先做任务 / 单日预算预检；网关内部另有原子预留检查。
+            check_budget(usage_store, task_scope, budget, self.config)
         try:
-            output = await self.gateway.complete(task_scope, DecomposeOutput, messages, None)
+            output = await self.gateway.complete(task_scope, DecomposeOutput, messages, budget)
         except ValidationError as exc:
             raise ModelOutputError(
                 f"模型输出未通过 {SCHEMA_NAME} 校验（{exc.error_count()} 处错误）"

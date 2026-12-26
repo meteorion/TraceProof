@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from traceproof.db.migrate import head_revision
+
 pytestmark = pytest.mark.integration
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -34,7 +36,7 @@ def test_cli_db_upgrade_and_task_create_start_cancel(tmp_path: Path) -> None:
 
     upgraded = _run_cli(["db", "upgrade", "--db", str(db)])
     assert upgraded.returncode == 0, upgraded.stderr
-    assert "0003_ms3_generation" in upgraded.stdout
+    assert head_revision() in upgraded.stdout
     assert db.is_file()
 
     created = _run_cli(

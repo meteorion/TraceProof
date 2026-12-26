@@ -348,6 +348,7 @@ class DecomposeResponse(ContractModel):
 class SpecDraftCreate(ContractModel):
     spec: CaseSpec
     actor: str = Field(default="local", min_length=1, max_length=80)
+    task_id: TaskId | None = None
 
 
 class SpecVersionOut(ContractModel):

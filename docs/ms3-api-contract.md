@@ -92,12 +92,12 @@
 - `spec_hash` = `spec` 规范化 JSON 的 sha256（`content_hash` 规则）；`status` 以 `spec.status` 为准同步。
 - **不可变**：`review_status=approved` 或 `status != draft` 的版本禁止原地修改；修改必须走 `PUT .../draft` 产生新草稿版本（`version+1`）。
 - 空断言草稿允许创建 / 更新；评审通过、编译、dry-run、入库四处均用 `ensure_assertions_ready` 校验，拒绝时 `code="empty_assertion"` 且 `details.stage` 区分四道守卫。
-- 修改已评审 / 已编译版本后：旧版本（含曾 `reviewed/active`）标 `stale=true`（`stale_reason="spec_updated_to_v<N>"`）；下游编译产物 / dry-run 记录标 stale；关联任务的 `compile/dry_run/commit` 阶段重置为 `pending`，任务回 `waiting_human`。
+- 修改已评审 / 已编译版本后：旧版本（含曾 `reviewed/active`）标 `stale=true`（`stale_reason="spec_updated_to_v<N>"`）；仅该 case 关联的下游编译产物 / dry-run 记录标 stale，仅该 case 关联的 `compile/dry_run/commit` 阶段重置为 `pending`；关联任务（非 `running`、非终态）回 `waiting_human`。
 
 ### 1.5 其他模型
 
 - `ModelMessage(role: system|user|assistant, content)`；`ModelUsageSummary(prompt_tokens, completion_tokens, total_tokens, cost_usd, latency_ms, model, model_version?)`。
-- `SpecDraftCreate(spec, actor)`；`SpecDraftUpdate(spec, actor)`；`SpecReviewRequest(action, version?, comment?, actor)`（`reject` 必须带 `comment`）。
+- `SpecDraftCreate(spec, actor, task_id?)`：`task_id` 为可选的任务 ID（`TaskId`，长度 ≤ 40）；提供时校验任务存在（不存在 → 404 `not_found`）并记录为用例的 `source_task_id`，后续保存草稿的下游重置可按该任务/case 细粒度关联；未传时保持旧的文本/产物关联方式。`SpecDraftUpdate(spec, actor)`；`SpecReviewRequest(action, version?, comment?, actor)`（`reject` 必须带 `comment`）。
 - `CompileRequest(version?, actor)`、`DryRunRequest(version?, attempts?)`、`CommitRequest(version?, actor)`、`RollbackRequest(commit_sha, reason?, actor)`。
 
 ## 2. 项目 / 应用 / 环境 / 密钥 / 来源（T3-2，`api/project_routes.py`）
@@ -213,7 +213,7 @@ POST /api/projects/demo/sources
 
 | 方法 | 路径 | 请求 | 成功响应 | 说明 |
 |---|---|---|---|---|
-| POST | `/api/projects/{project_id}/specs` | `SpecDraftCreate` | 201 `SpecVersionOut` | 新建用例实体 + v1 草稿；`spec.version` 归一为 1、`status` 归一为 `draft`；case_id 重复 → 409 `conflict`；空断言允许 |
+| POST | `/api/projects/{project_id}/specs` | `SpecDraftCreate` | 201 `SpecVersionOut` | 新建用例实体 + v1 草稿；`spec.version` 归一为 1、`status` 归一为 `draft`；`task_id?` 非空时校验任务存在（404 `not_found`）并记录 `source_task_id`；case_id 重复 → 409 `conflict`；空断言允许 |
 | GET | `/api/projects/{project_id}/specs` | query：`status?`、`stale?` | 200 `SpecVersionList` | 每用例最新版本摘要 |
 | GET | `/api/projects/{project_id}/specs/{case_id}/versions` | — | 200 `SpecVersionList` | 该用例全部版本摘要，`version` 升序 |
 | GET | `/api/projects/{project_id}/specs/{case_id}/versions/{version}` | — | 200 `SpecVersionOut` | 含完整 `spec` |
@@ -222,6 +222,11 @@ POST /api/projects/demo/sources
 | GET | `/api/projects/{project_id}/specs/{case_id}/diff` | query：`from_version`、`to_version` | 200 `SpecDiffResponse` | 两个版本 `spec` 的字段级 diff（JSON pointer 路径）；版本不存在 → 404 |
 
 ### 4.1 保存与下游重置（`SpecSaveResponse`）
+
+```json
+// 可选：POST /api/projects/demo/specs 请求体可带 task_id，把草稿关联到来源任务
+{"spec": { "...": "CaseSpec" }, "actor": "local", "task_id": "TASK-261226-001"}
+```
 
 ```json
 {
@@ -248,17 +253,17 @@ POST /api/projects/demo/sources
 
 规则：
 
-1. 首次从 `reviewed/active` 进入新草稿或修改已评审内容时，`reset_stages` 列出被重置的下游阶段（已存在且已完成的 `compile/dry_run/commit`），`spec_version.stale=false`（新内容本身不 stale），旧版本 `stale=true`；`artifacts_marked_stale` 为被标 stale 的编译产物 / dry-run 记录数。
+1. 首次从 `reviewed/active` 进入新草稿或修改已评审内容时，`reset_stages` 列出被重置的下游阶段（已存在且已完成的 `compile/dry_run/commit`），`spec_version.stale=false`（新内容本身不 stale），旧版本 `stale=true`；`artifacts_marked_stale` 为被标 stale 的编译产物 / dry-run 记录数。按 case 粒度收敛：只标 stale 名称/元数据（或所属阶段输入/输出）指向该 case 的产物，只重置与该 case 有直接关联的下游阶段；同一任务里其它 case 独占的阶段与产物不受影响。仅当任务没有任何 case 级细粒度关联、只能靠任务 `goal/source` 文本命中时才回退到整任务下游重置，且仍排除显式属于其它 case 的阶段/产物。
 2. 没有下游产物时 `reset_stages=[]`、`artifacts_marked_stale=0`、`task_status=null`。
-3. 关联任务存在时回 `waiting_human`，下游阶段 `status=pending`、`attempt=0`、清空 error；已产生证据保留。
+3. 关联任务存在时：`waiting_human`/`queued`/`done` 等非终态、非运行态任务回 `waiting_human` 并清空 lease/error；`failed` 等保留原状态与 `error_json` 证据（例如 `budget_exceeded`）；`running` 任务由 worker 持有租约，跳过重置（阶段/产物与 lease 均不动）。下游阶段 `status=pending`、`attempt=0`、清空 error 与输出；审计记录变更前后状态；已产生证据保留。
 4. 评审通过响应：`{"spec_version": {...}, "review": {"id":"CRV-…","case_id":"…","version":1,"action":"approve","comment":null,"actor":"local","created_at":"…"}}`；拒绝必须带 `comment`，不满足由 422 校验拒绝。
 
 ## 5. 编译 / dry-run / 入库 / 回滚（T3-8，`api/compile_routes.py`）
 
 | 方法 | 路径 | 请求 | 成功响应 | 说明 |
 |---|---|---|---|---|
-| POST | `/api/projects/{project_id}/specs/{case_id}/versions/{version}/compile` | `CompileRequest`（body 可省略） | 200 `CompileResponse` | 只接受 `review_status=approved` 且非 stale 的版本；先跑空断言守卫（stage=`compile`）；编译产物写 `cases-repo` 工作区（不提交）；重复编译同 hash 返回 `status="already_compiled"` |
-| POST | `/api/projects/{project_id}/specs/{case_id}/versions/{version}/dry-run` | `DryRunRequest`（body 可省略） | 200 `DryRunResponse` | 需已有编译产物；守卫 stage=`dry_run`；`attempts` 默认取 `config.dry_run.attempts`（1–2）；失败进入修订（不自动改 spec）；两次结果不一致标 `flaky=true`（仅标签） |
+| POST | `/api/projects/{project_id}/specs/{case_id}/versions/{version}/compile` | `CompileRequest`（body 可省略） | 200 `CompileResponse` | 只接受 `review_status=approved` 且非 stale 的版本；先跑空断言守卫（stage=`compile`）；编译产物写 `cases-repo` 工作区（不提交）；若用例有 `source_task_id`，写入 `artifact` 记录（`kind="compile"`，`task_id=source_task_id`，`meta_json` 含 `case_id`/`version`），供保存草稿时定位并标 stale；重复编译同 hash 返回 `status="already_compiled"` |
+| POST | `/api/projects/{project_id}/specs/{case_id}/versions/{version}/dry-run` | `DryRunRequest`（body 可省略） | 200 `DryRunResponse` | 需已有编译产物；守卫 stage=`dry_run`；`attempts` 默认取 `config.dry_run.attempts`（1–2）；失败进入修订（不自动改 spec）；两次结果不一致标 `flaky=true`（仅标签）；若用例有 `source_task_id`，写入 `artifact` 记录（`kind="dry_run"`，`meta_json` 含 `case_id`/`version` 与 dry-run 结果摘要） |
 | POST | `/api/projects/{project_id}/specs/{case_id}/versions/{version}/commit` | `CommitRequest`（body 可省略） | 200 `CommitResponse` | 需评审通过 + 编译完成 + dry-run 通过 + 工作区仅有本用例改动；守卫 stage=`commit`；**单写者**：由编译服务做唯一一次 Git 提交（`cases/<case_id>/v<version>/spec.json` + 生成测试），失败回滚工作区；成功后 `case.status=active`、版本 `status=active`；提交 / 产物记录写审计；无 dry-run 通过 → 409 `invalid_state` |
 | POST | `/api/projects/{project_id}/specs/{case_id}/rollback` | `RollbackRequest` | 200 `RollbackResponse` | `commit_sha` 必须属于该用例的入库提交；生成一个新的 revert 提交（不改写历史），版本标 `deprecated`；不存在 / 不属于 → 404 或 409 `invalid_state` |
 

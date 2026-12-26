@@ -111,6 +111,14 @@ def estimate_cost_usd(prompt_tokens: int, completion_tokens: int, config: AppCon
     ) / 1_000_000.0
 
 
+def estimate_reservation_cost_usd(messages: Sequence[MessageLike], config: AppConfig) -> float:
+    """每次调用的最坏成本预留额：输入按 UTF-8 字节上界 + 消息协议开销，输出按 max_tokens 上限。"""
+    prompt_upper_tokens = 0
+    for message in canonical_messages(messages):
+        prompt_upper_tokens += len(message["content"].encode("utf-8")) + 24
+    return estimate_cost_usd(prompt_upper_tokens, int(config.model.max_output_tokens), config)
+
+
 class UsageStore:
     """`model_usage` 记账与预算汇总（同步 SQLite；复用 app 的 engine 可共享连接池）。"""
 
@@ -199,6 +207,116 @@ class UsageStore:
         with self._session() as session:
             session.add(row)
 
+    def reserve(
+        self,
+        entry: UsageRecord,
+        *,
+        budget: BudgetConfig | None,
+        config: AppConfig,
+        at: datetime | None = None,
+    ) -> int:
+        """原子执行「预算检查 + 插入预留行」（同一 `BEGIN IMMEDIATE` 事务）。
+
+        预留行写入 `model_usage`（`status="reserved"`、`cost_usd=最坏成本`），
+        因此并发请求看到的已花费额包含尚未结算的预留额；随后由 `settle` 原位替换为
+        实际 usage，或在异常中止时由 `release` 删除。触顶抛 `BudgetExceeded`。
+        """
+        moment = (at or utcnow()).astimezone(UTC)
+        task_limit, day_limit = _budget_limits(config, budget)
+        reserve_usd = max(0.0, float(entry.cost_usd))
+        day_start = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        with self._session() as session:
+            task_spent = float(
+                session.scalar(
+                    select(func.coalesce(func.sum(ModelUsageRow.cost_usd), 0.0)).where(
+                        ModelUsageRow.task_id == entry.task_id
+                    )
+                )
+                or 0.0
+            )
+            if task_spent >= task_limit or task_spent + reserve_usd > task_limit + 1e-12:
+                raise BudgetExceeded(
+                    task_id=entry.task_id,
+                    limit_type="task",
+                    spent_usd=task_spent,
+                    limit_usd=task_limit,
+                )
+            day_spent = float(
+                session.scalar(
+                    select(func.coalesce(func.sum(ModelUsageRow.cost_usd), 0.0)).where(
+                        (ModelUsageRow.created_at >= day_start) & (ModelUsageRow.created_at < day_end)
+                    )
+                )
+                or 0.0
+            )
+            if day_spent >= day_limit or day_spent + reserve_usd > day_limit + 1e-12:
+                raise BudgetExceeded(
+                    task_id=entry.task_id,
+                    limit_type="day",
+                    spent_usd=day_spent,
+                    limit_usd=day_limit,
+                )
+            row = ModelUsageRow(
+                task_id=entry.task_id,
+                stage_id=entry.stage_id,
+                provider=entry.provider,
+                model=entry.model,
+                model_version=entry.model_version,
+                schema_name=entry.schema_name,
+                request_id=entry.request_id,
+                attempt=entry.attempt,
+                prompt_tokens=entry.prompt_tokens,
+                completion_tokens=entry.completion_tokens,
+                total_tokens=entry.total_tokens,
+                cost_usd=reserve_usd,
+                latency_ms=entry.latency_ms,
+                status="reserved",
+                error_code=entry.error_code,
+                prompt_hash=entry.prompt_hash,
+                prompt_json=entry.prompt_json,
+                response_json=entry.response_json,
+                created_at=moment,
+            )
+            session.add(row)
+            session.flush()
+            return int(row.id)
+
+    def settle(self, reservation_id: int, entry: UsageRecord) -> None:
+        """把预留行原位结算为实际 usage（成功 / 校验失败 / 上游失败）。"""
+        with self._session() as session:
+            row = session.get(ModelUsageRow, reservation_id)
+            if row is None:
+                raise RuntimeError(f"usage 预留记录不存在：{reservation_id}")
+            row.status = entry.status
+            row.error_code = entry.error_code
+            row.prompt_tokens = entry.prompt_tokens
+            row.completion_tokens = entry.completion_tokens
+            row.total_tokens = entry.total_tokens
+            row.cost_usd = entry.cost_usd
+            row.latency_ms = entry.latency_ms
+            row.model_version = entry.model_version
+            row.request_id = entry.request_id
+            row.prompt_hash = entry.prompt_hash
+            row.prompt_json = entry.prompt_json
+            row.response_json = entry.response_json
+
+    def release(self, reservation_id: int) -> None:
+        """删除未结算的预留行（仅用于调用被意外中断、未产生实际 usage 的兜底）。"""
+        with self._session() as session:
+            row = session.get(ModelUsageRow, reservation_id)
+            if row is not None:
+                session.delete(row)
+
+
+def _budget_limits(config: AppConfig, budget: BudgetConfig | None) -> tuple[float, float]:
+    """单任务 / 单日上限：调用方预算只能收紧单任务与单日上限，不能抬高单日上限。"""
+    task_limit = budget.task_usd if budget is not None else config.budget.task_usd
+    day_limit = config.budget.day_usd
+    if budget is not None:
+        day_limit = min(budget.day_usd, day_limit)
+    return task_limit, day_limit
+
 
 def check_budget(
     store: UsageStore | None,
@@ -215,8 +333,7 @@ def check_budget(
     """
     if store is None:
         return
-    task_limit = budget.task_usd if budget is not None else config.budget.task_usd
-    day_limit = budget.day_usd if budget is not None else config.budget.day_usd
+    task_limit, day_limit = _budget_limits(config, budget)
     task_spent = store.task_spend_usd(task_id)
     if task_spent >= task_limit:
         raise BudgetExceeded(task_id=task_id, limit_type="task", spent_usd=task_spent, limit_usd=task_limit)
@@ -234,6 +351,7 @@ __all__ = [
     "canonical_prompt_json",
     "check_budget",
     "estimate_cost_usd",
+    "estimate_reservation_cost_usd",
     "finish_capture",
     "prompt_hash",
     "set_last_completion",

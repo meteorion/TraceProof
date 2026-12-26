@@ -75,13 +75,28 @@ def test_model_returns_structured_output_and_calls_gateway(
 
 
 def test_caller_budget_is_forwarded(api_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = load_config()
     gateway = install_fake({"DecomposeOutput": {"items": []}})
     response = post_model(api_client, auth_headers(monkeypatch), make_body(budget_usd=0.02))
     assert response.status_code == 200, response.text
     budget = gateway.calls[0].budget
     assert budget is not None
     assert budget.task_usd == pytest.approx(0.02)
-    assert budget.day_usd >= budget.task_usd
+    assert budget.day_usd == pytest.approx(config.budget.day_usd)
+
+
+def test_caller_budget_cannot_raise_day_limit(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_config()
+    gateway = install_fake({"DecomposeOutput": {"items": []}})
+    # contract 的 budget_usd 上界为 1000；即便取最大值也绝不能抬高单日上限。
+    response = post_model(api_client, auth_headers(monkeypatch), make_body(budget_usd=1000))
+    assert response.status_code == 200, response.text
+    budget = gateway.calls[0].budget
+    assert budget is not None
+    assert budget.task_usd == pytest.approx(1000)
+    assert budget.day_usd == pytest.approx(config.budget.day_usd)
 
 
 def test_spec_draft_schema_is_whitelisted(api_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

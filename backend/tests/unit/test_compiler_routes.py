@@ -17,12 +17,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from traceproof.api.compile_routes import CompileService
 from traceproof.core.contracts.base import content_hash
 from traceproof.core.contracts.case_spec import CaseSpec
 from traceproof.db.base import utcnow
-from traceproof.db.models import AuditRow, CaseEntityRow, CaseVersionRow
+from traceproof.db.models import ArtifactRow, AuditRow, CaseEntityRow, CaseVersionRow
 from traceproof.evidence.store import EvidenceStore
 from traceproof.generation import dry_run
+from traceproof.generation.cases_repo import CasesRepo
 
 PROJECT_ID = "demo"
 CASE_ID = "TC-ROUTE-01"
@@ -188,11 +190,14 @@ def _ensure_project(api_client: TestClient) -> None:
     assert response.status_code == 201, response.text
 
 
-def _create_approved_spec(api_client: TestClient, case_id: str = CASE_ID) -> None:
+def _create_approved_spec(
+    api_client: TestClient, case_id: str = CASE_ID, *, task_id: str | None = None
+) -> None:
     _ensure_project(api_client)
-    response = api_client.post(
-        f"/api/projects/{PROJECT_ID}/specs", json={"spec": _spec_dict(case_id), "actor": "alice"}
-    )
+    payload: dict[str, Any] = {"spec": _spec_dict(case_id), "actor": "alice"}
+    if task_id is not None:
+        payload["task_id"] = task_id
+    response = api_client.post(f"/api/projects/{PROJECT_ID}/specs", json=payload)
     assert response.status_code == 201, response.text
     response = api_client.post(
         f"/api/projects/{PROJECT_ID}/specs/{case_id}/versions/1/review",
@@ -839,3 +844,153 @@ def test_compile_unknown_case_or_version_returns_404(api_client: TestClient, rep
     missing_version = api_client.post(url)
     assert missing_version.status_code == 404, missing_version.text
     assert missing_version.json()["error"]["code"] == "not_found"
+
+
+# ---------------------------------------------------------------------- 产物记录 / 失败补偿
+
+
+def _create_generate_task(api_client: TestClient) -> str:
+    _ensure_project(api_client)
+    store = api_client.app.state.store
+    result = store.create_task(
+        task_type="generate",
+        entry="prd",
+        env="demo",
+        project_id=PROJECT_ID,
+        goal="通用生成任务（goal 不含用例号）",
+        actor="tester",
+    )
+    return result.task.id
+
+
+def test_compile_and_dry_run_record_case_artifacts(
+    api_client: TestClient, repo: Path, fake_dry_run: Any
+) -> None:
+    fake_dry_run([EXPECTED_TEXT])
+    task_id = _create_generate_task(api_client)
+    _create_approved_spec(api_client, task_id=task_id)
+
+    assert _compile(api_client).status_code == 200
+    store = api_client.app.state.store
+    with Session(store.engine) as session:
+        rows = list(session.scalars(select(ArtifactRow).where(ArtifactRow.task_id == task_id)))
+        assert len(rows) == 1
+        compile_row = rows[0]
+        assert compile_row.kind == "compile"
+        assert compile_row.status == "generated"
+        assert compile_row.stage_id is not None
+        assert CASE_ID in compile_row.name
+        compile_meta = json.loads(compile_row.meta_json or "{}")
+        assert compile_meta["case_id"] == CASE_ID
+        assert compile_meta["version"] == 1
+
+    response = _dry_run(api_client, body={"attempts": 1})
+    assert response.status_code == 200, response.text
+    with Session(store.engine) as session:
+        rows = list(
+            session.scalars(
+                select(ArtifactRow).where(ArtifactRow.task_id == task_id).order_by(ArtifactRow.kind)
+            )
+        )
+        assert [row.kind for row in rows] == ["compile", "dry_run"]
+        dry_row = rows[1]
+        assert dry_row.status == "generated"
+        assert dry_row.stage_id is not None
+        assert CASE_ID in dry_row.name
+        dry_meta = json.loads(dry_row.meta_json or "{}")
+        assert dry_meta["case_id"] == CASE_ID
+        assert dry_meta["version"] == 1
+        assert dry_meta["dry_run_status"] == "passed"
+        assert dry_meta["passed"] is True
+
+
+def test_compile_write_state_failure_leaves_no_db_artifact_or_audit(
+    api_client: TestClient, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task_id = _create_generate_task(api_client)
+    _create_approved_spec(api_client, task_id=task_id)
+
+    def _boom(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(CasesRepo, "write_state", _boom)
+    with pytest.raises(OSError):
+        _compile(api_client)
+
+    assert not (repo / ".traceproof" / "state" / f"{CASE_ID}@v1.json").exists()
+    store = api_client.app.state.store
+    with Session(store.engine) as session:
+        rows = list(session.scalars(select(ArtifactRow).where(ArtifactRow.task_id == task_id)))
+        assert rows == []
+    assert _audit_rows(api_client, "case.compile") == []
+
+
+def test_compile_db_failure_restores_state_file_and_no_artifact(
+    api_client: TestClient, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task_id = _create_generate_task(api_client)
+    _create_approved_spec(api_client, task_id=task_id)
+
+    def _boom(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(CompileService, "_record_audit", _boom)
+    with pytest.raises(RuntimeError):
+        _compile(api_client)
+
+    assert not (repo / ".traceproof" / "state" / f"{CASE_ID}@v1.json").exists()
+    store = api_client.app.state.store
+    with Session(store.engine) as session:
+        rows = list(session.scalars(select(ArtifactRow).where(ArtifactRow.task_id == task_id)))
+        assert rows == []
+    assert _audit_rows(api_client, "case.compile") == []
+
+
+def test_dry_run_write_state_failure_keeps_old_state_and_no_artifact(
+    api_client: TestClient, repo: Path, fake_dry_run: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_dry_run([EXPECTED_TEXT])
+    task_id = _create_generate_task(api_client)
+    _create_approved_spec(api_client, task_id=task_id)
+    assert _compile(api_client).status_code == 200
+    state_before = _state_file(repo)
+
+    def _boom(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(CasesRepo, "write_state", _boom)
+    with pytest.raises(OSError):
+        _dry_run(api_client, body={"attempts": 1})
+
+    assert _state_file(repo) == state_before
+    store = api_client.app.state.store
+    with Session(store.engine) as session:
+        rows = list(session.scalars(select(ArtifactRow).where(ArtifactRow.task_id == task_id)))
+        assert [row.kind for row in rows] == ["compile"]
+    assert _audit_rows(api_client, "case.dry_run") == []
+
+
+def test_rollback_write_state_failure_restores_head_and_keeps_old_state(
+    api_client: TestClient, repo: Path, fake_dry_run: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_dry_run([EXPECTED_TEXT])
+    _create_approved_spec(api_client)
+    _compiled_and_passed(api_client)
+    committed = _commit(api_client)
+    assert committed.status_code == 200, committed.text
+    sha = committed.json()["commit_sha"]
+    state_before = _state_file(repo)
+
+    def _boom(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(CasesRepo, "write_state", _boom)
+    with pytest.raises(OSError):
+        _rollback(api_client, {"commit_sha": sha, "reason": "写入失败"})
+
+    assert _git(repo, "rev-parse", "HEAD") == sha
+    assert _state_file(repo) == state_before
+    snapshot = _db_snapshot(api_client)
+    assert snapshot["entity_status"] == "active"
+    assert snapshot["version_status"] == "active"
+    assert _audit_rows(api_client, "case.rollback") == []

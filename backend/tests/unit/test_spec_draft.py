@@ -852,3 +852,306 @@ def test_put_case_owned_by_other_project_is_404(
         json={"spec": _spec_data(fixtures_dir), "actor": "alice"},
     )
     _assert_error(resp, 404, "not_found")
+
+
+# ------------------------------------------------- V4 任务关联 / case 粒度重置 / 任务状态保留
+
+
+def _create_generate_task(
+    store: Any,
+    *,
+    goal: str = "通用生成任务（goal 不含用例号）",
+    status: str = "done",
+    error_json: str | None = None,
+    lease_owner: str | None = "worker-1",
+    lease_until: float = 123.0,
+) -> str:
+    result = store.create_task(
+        task_type="generate",
+        entry="prd",
+        env="test",
+        project_id="demo",
+        goal=goal,
+        actor="tester",
+    )
+    task_id = result.task.id
+    with Session(store.engine) as session, session.begin():
+        row = session.get(TaskRow, task_id)
+        assert row is not None
+        row.status = status
+        row.error_json = error_json
+        row.lease_owner = lease_owner
+        row.lease_until = lease_until
+        row.updated_at = datetime.now(UTC)
+    return task_id
+
+
+def _seed_artifact_on_stage(
+    store: Any,
+    *,
+    task_id: str,
+    stage_key: str,
+    artifact_id: str,
+    case_id: str,
+    run_stage: bool = True,
+) -> None:
+    now = datetime.now(UTC)
+    with Session(store.engine) as session, session.begin():
+        stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == stage_key))
+        assert stage is not None
+        if run_stage:
+            stage.status = "done"
+            stage.attempt = 1
+            stage.error_json = '{"code":"old"}'
+            stage.started_at = now
+            stage.ended_at = now
+        session.add(
+            ArtifactRow(
+                id=artifact_id,
+                task_id=task_id,
+                stage_id=stage.id,
+                kind="compile_bundle" if stage_key == "compile" else "dry_run",
+                name=f"{case_id}-{stage_key}.bundle.json",
+                sha256=None,
+                status="active",
+                meta_json=json.dumps({"case_id": case_id}),
+                created_at=now,
+            )
+        )
+        session.flush()
+
+
+def test_create_spec_draft_with_task_id_links_source_task(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    store = api_client.app.state.store
+    task_id = _create_generate_task(store)
+    resp = api_client.post(
+        BASE, json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": task_id}
+    )
+    assert resp.status_code == 201, resp.text
+    with Session(store.engine) as session:
+        entity = session.get(CaseEntityRow, CASE_ID)
+        assert entity is not None and entity.source_task_id == task_id
+
+
+def test_create_spec_draft_unknown_task_id_is_not_found(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    resp = api_client.post(
+        BASE,
+        json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": "TASK-261226-999"},
+    )
+    _assert_error(resp, 404, "not_found")
+    store = api_client.app.state.store
+    with Session(store.engine) as session:
+        assert session.get(CaseEntityRow, CASE_ID) is None
+
+
+def test_downstream_reset_via_source_task_id_only(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    store = api_client.app.state.store
+    task_id = _create_generate_task(store)
+    created = api_client.post(
+        BASE, json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": task_id}
+    )
+    assert created.status_code == 201, created.text
+    assert _review(api_client, CASE_ID, 1, {"action": "approve"}).status_code == 200
+    # 仅靠 source_task_id 关联：阶段输出为空、产物 meta 无 case_id。
+    _seed_artifact_on_stage(
+        store, task_id=task_id, stage_key="compile", artifact_id="ART-SRC-ONLY", case_id=CASE_ID
+    )
+    with Session(store.engine) as session, session.begin():
+        artifact = session.get(ArtifactRow, "ART-SRC-ONLY")
+        assert artifact is not None
+        artifact.meta_json = "{}"
+        artifact.name = "bundle-without-case.zip"
+        stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == "compile"))
+        assert stage is not None
+        stage.input_json = "{}"
+        stage.output_json = "{}"
+
+    modified = _spec_data(fixtures_dir)
+    modified["notes"] = "v2"
+    saved = _put_draft(api_client, CASE_ID, modified, actor="alice")
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["spec_version"]["version"] == 2
+    downstream = saved.json()["downstream"]
+    assert downstream["reset_stages"] == ["compile"]
+    assert downstream["artifacts_marked_stale"] == 1
+    assert downstream["task_status"] == "waiting_human"
+    with Session(store.engine) as session:
+        artifact = session.get(ArtifactRow, "ART-SRC-ONLY")
+        assert artifact is not None and artifact.status == "stale"
+
+
+def test_downstream_reset_same_task_resets_only_case_owned_artifacts_and_stages(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    store = api_client.app.state.store
+    task_id = _create_generate_task(store)
+    other_case = "TC-SAMPLE-02"
+    created = api_client.post(
+        BASE, json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": task_id}
+    )
+    assert created.status_code == 201, created.text
+    other_spec = _spec_data(fixtures_dir)
+    other_spec["case_id"] = other_case
+    other_created = api_client.post(BASE, json={"spec": other_spec, "actor": "alice", "task_id": task_id})
+    assert other_created.status_code == 201, other_created.text
+    assert _review(api_client, CASE_ID, 1, {"action": "approve"}).status_code == 200
+
+    # A 仅在 compile 有产物；dry_run 阶段独占属于 B → A 保存时 dry_run 不得被重置。
+    _seed_artifact_on_stage(
+        store, task_id=task_id, stage_key="compile", artifact_id="ART-A-COMPILE", case_id=CASE_ID
+    )
+    _seed_artifact_on_stage(
+        store, task_id=task_id, stage_key="dry_run", artifact_id="ART-B-DRY", case_id=other_case
+    )
+    with Session(store.engine) as session, session.begin():
+        for key in ("compile", "dry_run"):
+            stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == key))
+            assert stage is not None
+            stage.input_json = "{}"
+            stage.output_json = "{}"
+
+    modified = _spec_data(fixtures_dir)
+    modified["notes"] = "v2"
+    saved = _put_draft(api_client, CASE_ID, modified, actor="alice")
+    assert saved.status_code == 200, saved.text
+    downstream = saved.json()["downstream"]
+    assert downstream["reset_stages"] == ["compile"]
+    assert downstream["artifacts_marked_stale"] == 1
+    assert downstream["task_status"] == "waiting_human"
+    with Session(store.engine) as session:
+        a_artifact = session.get(ArtifactRow, "ART-A-COMPILE")
+        b_artifact = session.get(ArtifactRow, "ART-B-DRY")
+        assert a_artifact is not None and a_artifact.status == "stale"
+        assert b_artifact is not None and b_artifact.status == "active"
+        dry_stage = session.scalar(
+            select(StageRow).where(StageRow.task_id == task_id, StageRow.key == "dry_run")
+        )
+        assert dry_stage is not None
+        assert dry_stage.status == "done" and dry_stage.attempt == 1
+
+
+def test_downstream_reset_same_task_keeps_other_case_artifacts_active(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    store = api_client.app.state.store
+    task_id = _create_generate_task(store)
+    other_case = "TC-SAMPLE-02"
+    created = api_client.post(
+        BASE, json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": task_id}
+    )
+    assert created.status_code == 201, created.text
+    other_spec = _spec_data(fixtures_dir)
+    other_spec["case_id"] = other_case
+    assert (
+        api_client.post(BASE, json={"spec": other_spec, "actor": "alice", "task_id": task_id}).status_code
+        == 201
+    )
+    assert _review(api_client, CASE_ID, 1, {"action": "approve"}).status_code == 200
+
+    for case_id, prefix in ((CASE_ID, "ART-A"), (other_case, "ART-B")):
+        for key in ("compile", "dry_run"):
+            _seed_artifact_on_stage(
+                store,
+                task_id=task_id,
+                stage_key=key,
+                artifact_id=f"{prefix}-{key}",
+                case_id=case_id,
+            )
+    with Session(store.engine) as session, session.begin():
+        for key in ("compile", "dry_run"):
+            stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == key))
+            assert stage is not None
+            stage.input_json = "{}"
+            stage.output_json = "{}"
+
+    modified = _spec_data(fixtures_dir)
+    modified["notes"] = "v2"
+    saved = _put_draft(api_client, CASE_ID, modified, actor="alice")
+    assert saved.status_code == 200, saved.text
+    downstream = saved.json()["downstream"]
+    assert downstream["reset_stages"] == ["compile", "dry_run"]
+    assert downstream["artifacts_marked_stale"] == 2
+    with Session(store.engine) as session:
+        for prefix, expected in (("ART-A", "stale"), ("ART-B", "active")):
+            for key in ("compile", "dry_run"):
+                artifact = session.get(ArtifactRow, f"{prefix}-{key}")
+                assert artifact is not None and artifact.status == expected
+
+
+def test_downstream_reset_preserves_failed_task_error(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    store = api_client.app.state.store
+    budget_error = json.dumps({"code": "budget_exceeded", "details": {"blocked": True, "limit_type": "task"}})
+    task_id = _create_generate_task(store, status="failed", error_json=budget_error)
+    created = api_client.post(
+        BASE, json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": task_id}
+    )
+    assert created.status_code == 201, created.text
+    assert _review(api_client, CASE_ID, 1, {"action": "approve"}).status_code == 200
+    _seed_artifact_on_stage(
+        store, task_id=task_id, stage_key="compile", artifact_id="ART-FAILED", case_id=CASE_ID
+    )
+
+    modified = _spec_data(fixtures_dir)
+    modified["notes"] = "v2"
+    saved = _put_draft(api_client, CASE_ID, modified, actor="alice")
+    assert saved.status_code == 200, saved.text
+    downstream = saved.json()["downstream"]
+    assert downstream["reset_stages"] == ["compile"]
+    assert downstream["artifacts_marked_stale"] == 1
+    assert downstream["task_status"] is None
+    with Session(store.engine) as session:
+        task = session.get(TaskRow, task_id)
+        assert task is not None
+        assert task.status == "failed"
+        assert task.error_json == budget_error
+        assert task.lease_owner == "worker-1"
+        assert task.lease_until == 123.0
+        artifact = session.get(ArtifactRow, "ART-FAILED")
+        assert artifact is not None and artifact.status == "stale"
+        stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == "compile"))
+        assert stage is not None and stage.status == "pending" and stage.attempt == 0
+
+
+def test_downstream_reset_skips_running_task(
+    api_client: TestClient, demo_project: str, fixtures_dir: Path
+) -> None:
+    store = api_client.app.state.store
+    task_id = _create_generate_task(store, status="running", lease_until=9_999_999_999.0)
+    created = api_client.post(
+        BASE, json={"spec": _spec_data(fixtures_dir), "actor": "alice", "task_id": task_id}
+    )
+    assert created.status_code == 201, created.text
+    assert _review(api_client, CASE_ID, 1, {"action": "approve"}).status_code == 200
+    _seed_artifact_on_stage(
+        store, task_id=task_id, stage_key="compile", artifact_id="ART-RUNNING", case_id=CASE_ID
+    )
+    with Session(store.engine) as session:
+        row = session.get(TaskRow, task_id)
+        assert row is not None and row.status == "running"
+
+    modified = _spec_data(fixtures_dir)
+    modified["notes"] = "v2"
+    saved = _put_draft(api_client, CASE_ID, modified, actor="alice")
+    assert saved.status_code == 200, saved.text
+    downstream = saved.json()["downstream"]
+    assert downstream["reset_stages"] == []
+    assert downstream["artifacts_marked_stale"] == 0
+    assert downstream["task_status"] is None
+    with Session(store.engine) as session:
+        task = session.get(TaskRow, task_id)
+        assert task is not None
+        assert task.status == "running"
+        assert task.lease_owner == "worker-1"
+        assert task.lease_until == 9_999_999_999.0
+        artifact = session.get(ArtifactRow, "ART-RUNNING")
+        assert artifact is not None and artifact.status == "active"
+        stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == "compile"))
+        assert stage is not None and stage.status == "done" and stage.attempt == 1

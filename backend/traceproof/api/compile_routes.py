@@ -23,6 +23,9 @@ cases-repo 路径可经 ``app.state.cases_repo_path``（测试注入）或环境
 from __future__ import annotations
 
 import contextlib
+import copy
+import json
+import secrets
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -36,7 +39,7 @@ from sqlalchemy.orm import Session
 from traceproof.config import AppConfig, load_config
 from traceproof.core.contracts.base import content_hash
 from traceproof.core.contracts.case_spec import CaseSpec
-from traceproof.core.contracts.enums import CaseStatus, GuardStage
+from traceproof.core.contracts.enums import ArtifactStatus, CaseStatus, GuardStage
 from traceproof.core.contracts.ms3 import (
     CommitRequest,
     CommitResponse,
@@ -49,10 +52,17 @@ from traceproof.core.contracts.ms3 import (
     RollbackResponse,
 )
 from traceproof.db.base import utcnow
-from traceproof.db.models import CaseEntityRow, CaseVersionRow, ProjectRow
+from traceproof.db.models import (
+    ArtifactRow,
+    CaseEntityRow,
+    CaseVersionRow,
+    ProjectRow,
+    StageRow,
+)
 from traceproof.generation.cases_repo import (
     COMMIT_MESSAGE_TEMPLATE,
     CasesRepo,
+    case_lock,
     new_state,
     resolve_cases_repo_path,
 )
@@ -91,6 +101,11 @@ _DRY_RUN_ACTOR = "local"
 
 def _iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _artifact_id(now: datetime) -> str:
+    """产物 ID（``ART-YYMMDD-<hex>``，长度 < 24，满足 ArtifactRow.id String(24)）。"""
+    return f"ART-{now:%y%m%d}-{secrets.token_hex(4)}"
 
 
 class CompileService:
@@ -168,20 +183,25 @@ class CompileService:
         before: Any = None,
         after: Any = None,
         evidence_hash: str | None = None,
+        artifact: ArtifactRow | None = None,
     ) -> None:
-        if self._store is None:
+        if self._store is None and artifact is None:
             return
         with self._session() as session:
-            self._audit(
-                session,
-                actor=actor,
-                action=action,
-                resource=resource,
-                now=now,
-                before=before,
-                after=after,
-                evidence_hash=evidence_hash,
-            )
+            if artifact is not None:
+                session.add(artifact)
+                session.flush()
+            if self._store is not None:
+                self._audit(
+                    session,
+                    actor=actor,
+                    action=action,
+                    resource=resource,
+                    now=now,
+                    before=before,
+                    after=after,
+                    evidence_hash=evidence_hash,
+                )
 
     @staticmethod
     def _require_project(session: Session, project_id: str) -> ProjectRow:
@@ -266,8 +286,113 @@ class CompileService:
             )
         return digest
 
+    @staticmethod
+    def _linked_stage_id(session: Session, task_id: str | None, key: str) -> tuple[str | None, str | None]:
+        """返回 (source_task_id, 对应阶段 id)；无来源任务或阶段不存在时为 None。"""
+        if task_id is None:
+            return None, None
+        stage = session.scalar(select(StageRow).where(StageRow.task_id == task_id, StageRow.key == key))
+        return task_id, stage.id if stage is not None else None
+
+    @staticmethod
+    def _compile_artifact(
+        *,
+        case_id: str,
+        version: int,
+        task_id: str | None,
+        stage_id: str | None,
+        compiled: Any,
+        now: datetime,
+    ) -> ArtifactRow | None:
+        if task_id is None:
+            return None
+        meta = {
+            "case_id": case_id,
+            "version": version,
+            "spec_hash": compiled.spec_hash,
+            "spec_path": compiled.spec_path,
+            "test_path": compiled.test_path,
+            "spec_sha256": compiled.spec_sha256,
+            "test_sha256": compiled.test_sha256,
+        }
+        return ArtifactRow(
+            id=_artifact_id(now),
+            task_id=task_id,
+            stage_id=stage_id,
+            kind="compile",
+            name=f"{case_id}@v{version} compile artifact",
+            sha256=compiled.spec_sha256,
+            status=ArtifactStatus.GENERATED.value,
+            meta_json=json.dumps(meta, ensure_ascii=False, sort_keys=True),
+            created_at=now,
+        )
+
+    def _dry_run_artifact(
+        self,
+        *,
+        case_id: str,
+        version: int,
+        task_id: str | None,
+        stage_id: str | None,
+        outcome: DryRunOutcome,
+        spec_hash: str,
+        test_sha256: Any,
+        now: datetime,
+    ) -> ArtifactRow | None:
+        if task_id is None:
+            return None
+        meta = {
+            "case_id": case_id,
+            "version": version,
+            "spec_hash": spec_hash,
+            "test_sha256": test_sha256,
+            "dry_run_status": outcome.status,
+            "passed": outcome.status == "passed",
+            "flaky": outcome.flaky,
+            "needs_revision": outcome.needs_revision,
+            "attempts": len(outcome.attempts),
+        }
+        return ArtifactRow(
+            id=_artifact_id(now),
+            task_id=task_id,
+            stage_id=stage_id,
+            kind="dry_run",
+            name=f"{case_id}@v{version} dry_run artifact",
+            sha256=self._evidence_hash(outcome),
+            status=ArtifactStatus.GENERATED.value,
+            meta_json=json.dumps(meta, ensure_ascii=False, sort_keys=True),
+            created_at=now,
+        )
+
+    def _restore_compile_snapshot(
+        self, case_id: str, version: int, old_state: Any, old_artifact: Any
+    ) -> None:
+        """compile 文件/DB 写入中途失败时，把工作区与状态文件恢复为写入前快照。"""
+        if old_state is not None:
+            with contextlib.suppress(OSError, OrchestrationError):
+                self._repo.write_state(old_state)
+        else:
+            with contextlib.suppress(OSError, OrchestrationError):
+                self._repo.delete_state(case_id, version)
+        if old_artifact is not None:
+            with contextlib.suppress(OSError, OrchestrationError):
+                self._repo.restore_artifact(old_artifact)
+        else:
+            with contextlib.suppress(OSError, OrchestrationError):
+                self._repo.delete_artifact(case_id, version)
+
     # ------------------------------------------------------------------ 编译
     def compile(
+        self,
+        project_id: str,
+        case_id: str,
+        version: int,
+        payload: CompileRequest | None = None,
+    ) -> CompileResponse:
+        with case_lock(case_id):
+            return self._compile_locked(project_id, case_id, version, payload)
+
+    def _compile_locked(
         self,
         project_id: str,
         case_id: str,
@@ -279,13 +404,14 @@ class CompileService:
         now = self._now()
         with self._session() as session:
             self._require_project(session, project_id)
-            self._require_entity(session, project_id, case_id)
+            entity = self._require_entity(session, project_id, case_id)
             row = self._require_version(session, case_id, version)
             self._require_approved(row, case_id, version)
             spec = self._load_spec(row, case_id, version)
             ensure_assertions_ready(spec, GuardStage.COMPILE)
             spec_hash = self._spec_digest(row, spec, case_id, version)
             before_status = row.status
+            task_id, stage_id = self._linked_stage_id(session, entity.source_task_id, "compile")
 
         self._repo.ensure_repo()
         state = self._repo.read_state(case_id, version)
@@ -342,22 +468,37 @@ class CompileService:
             compiled = compile_case_spec(spec, spec_hash=spec_hash)
         except CompileError as exc:
             raise InvalidInputError(exc.message, details=exc.details) from exc
-        self._repo.write_artifact(compiled)
-        self._repo.write_state(new_state(compiled=compiled, compiled_at=now, compiled_by=request.actor))
-        self._record_audit(
-            actor=request.actor,
-            action="case.compile",
-            resource=f"case:{case_id}@v{version}",
+        old_state = state
+        old_artifact = self._repo.read_artifact(case_id, version)
+        artifact = self._compile_artifact(
+            case_id=case_id,
+            version=version,
+            task_id=task_id,
+            stage_id=stage_id,
+            compiled=compiled,
             now=now,
-            before={"status": before_status, "spec_hash": spec_hash},
-            after={
-                "status": "compiled",
-                "spec_path": compiled.spec_path,
-                "test_path": compiled.test_path,
-                "spec_sha256": compiled.spec_sha256,
-                "test_sha256": compiled.test_sha256,
-            },
         )
+        try:
+            self._repo.write_artifact(compiled)
+            self._repo.write_state(new_state(compiled=compiled, compiled_at=now, compiled_by=request.actor))
+            self._record_audit(
+                actor=request.actor,
+                action="case.compile",
+                resource=f"case:{case_id}@v{version}",
+                now=now,
+                before={"status": before_status, "spec_hash": spec_hash},
+                after={
+                    "status": "compiled",
+                    "spec_path": compiled.spec_path,
+                    "test_path": compiled.test_path,
+                    "spec_sha256": compiled.spec_sha256,
+                    "test_sha256": compiled.test_sha256,
+                },
+                artifact=artifact,
+            )
+        except Exception:
+            self._restore_compile_snapshot(case_id, version, old_state, old_artifact)
+            raise
         return CompileResponse(
             case_id=case_id,
             version=version,
@@ -375,17 +516,28 @@ class CompileService:
         version: int,
         payload: DryRunRequest | None = None,
     ) -> DryRunResponse:
+        with case_lock(case_id):
+            return await self._dry_run_locked(project_id, case_id, version, payload)
+
+    async def _dry_run_locked(
+        self,
+        project_id: str,
+        case_id: str,
+        version: int,
+        payload: DryRunRequest | None = None,
+    ) -> DryRunResponse:
         request = payload or DryRunRequest()
         self._check_request_version(version, request.version)
         now = self._now()
         with self._session() as session:
             self._require_project(session, project_id)
-            self._require_entity(session, project_id, case_id)
+            entity = self._require_entity(session, project_id, case_id)
             row = self._require_version(session, case_id, version)
             self._require_approved(row, case_id, version)
             spec = self._load_spec(row, case_id, version)
             ensure_assertions_ready(spec, GuardStage.DRY_RUN)
             spec_hash = self._spec_digest(row, spec, case_id, version)
+            task_id, stage_id = self._linked_stage_id(session, entity.source_task_id, "dry_run")
 
         state = self._repo.read_state(case_id, version)
         if state is None:
@@ -435,32 +587,53 @@ class CompileService:
             env=DEFAULT_ENV,
             timeout_s=self._timeout_s,
         )
+        state_before = copy.deepcopy(state)
         state["status"] = "compiled"
         state["dry_run"] = self._dry_run_record(
             outcome, spec_hash=spec_hash, test_sha256=state.get("test_sha256"), now=now
         )
-        self._repo.write_state(state)
-        self._record_audit(
-            actor=_DRY_RUN_ACTOR,
-            action="case.dry_run",
-            resource=f"case:{case_id}@v{version}",
+        artifact = self._dry_run_artifact(
+            case_id=case_id,
+            version=version,
+            task_id=task_id,
+            stage_id=stage_id,
+            outcome=outcome,
+            spec_hash=spec_hash,
+            test_sha256=state.get("test_sha256"),
             now=now,
-            before={
-                "status": state_status,
-                "dry_run": (previous_dry_run or {}).get("status"),
-            },
-            after={
-                "status": outcome.status,
-                "flaky": outcome.flaky,
-                "needs_revision": outcome.needs_revision,
-                "attempts": [
-                    {"attempt": item.attempt, "status": item.status, "duration_ms": item.duration_ms}
-                    for item in outcome.attempts
-                ],
-                "base_url": self._base_url,
-            },
-            evidence_hash=self._evidence_hash(outcome),
         )
+        try:
+            self._repo.write_state(state)
+            self._record_audit(
+                actor=_DRY_RUN_ACTOR,
+                action="case.dry_run",
+                resource=f"case:{case_id}@v{version}",
+                now=now,
+                before={
+                    "status": state_status,
+                    "dry_run": (previous_dry_run or {}).get("status"),
+                },
+                after={
+                    "status": outcome.status,
+                    "flaky": outcome.flaky,
+                    "needs_revision": outcome.needs_revision,
+                    "attempts": [
+                        {
+                            "attempt": item.attempt,
+                            "status": item.status,
+                            "duration_ms": item.duration_ms,
+                        }
+                        for item in outcome.attempts
+                    ],
+                    "base_url": self._base_url,
+                },
+                evidence_hash=self._evidence_hash(outcome),
+                artifact=artifact,
+            )
+        except Exception:
+            with contextlib.suppress(OSError, OrchestrationError):
+                self._repo.write_state(state_before)
+            raise
         return DryRunResponse(
             case_id=case_id,
             version=version,
@@ -507,6 +680,16 @@ class CompileService:
 
     # ------------------------------------------------------------------ 入库
     def commit(
+        self,
+        project_id: str,
+        case_id: str,
+        version: int,
+        payload: CommitRequest | None = None,
+    ) -> CommitResponse:
+        with case_lock(case_id):
+            return self._commit_locked(project_id, case_id, version, payload)
+
+    def _commit_locked(
         self,
         project_id: str,
         case_id: str,
@@ -594,13 +777,13 @@ class CompileService:
         # 编译服务是唯一 Git 写者：单次提交 spec.json + 生成测试；失败由 CasesRepo 回滚工作区。
         commit_sha = self._repo.commit_artifact(case_id, version)
         commit_message = COMMIT_MESSAGE_TEMPLATE.format(case_id=case_id, version=version)
-        state_before_commit = dict(state)
-        state["status"] = "committed"
-        state["commit_sha"] = commit_sha
-        state["committed_at"] = _iso(now)
-        state["commit_message"] = commit_message
-        self._repo.write_state(state)
+        state_before_commit = copy.deepcopy(state)
         try:
+            state["status"] = "committed"
+            state["commit_sha"] = commit_sha
+            state["committed_at"] = _iso(now)
+            state["commit_message"] = commit_message
+            self._repo.write_state(state)
             with self._session() as session:
                 entity = self._require_entity(session, project_id, case_id)
                 row = self._require_version(session, case_id, version)
@@ -675,6 +858,15 @@ class CompileService:
         case_id: str,
         payload: RollbackRequest,
     ) -> RollbackResponse:
+        with case_lock(case_id):
+            return self._rollback_locked(project_id, case_id, payload)
+
+    def _rollback_locked(
+        self,
+        project_id: str,
+        case_id: str,
+        payload: RollbackRequest,
+    ) -> RollbackResponse:
         now = self._now()
         with self._session() as session:
             self._require_project(session, project_id)
@@ -714,45 +906,55 @@ class CompileService:
                 details={"case_id": case_id, "version": version, "commit_sha": resolved},
             )
 
+        head_before = self._repo.head_sha()
+        state_before = copy.deepcopy(state)
         new_commit_sha = self._repo.revert_commit(
             resolved, case_id=case_id, version=version, reason=payload.reason
         )
-        rollbacks = state.get("rollbacks") if isinstance(state.get("rollbacks"), list) else []
-        state["rollbacks"] = [
-            *rollbacks,
-            {
-                "reverted_commit": resolved,
-                "new_commit_sha": new_commit_sha,
-                "actor": payload.actor,
-                "reason": payload.reason,
-                "at": _iso(now),
-            },
-        ]
-        state["status"] = "deprecated"
-        self._repo.write_state(state)
-        with self._session() as session:
-            entity = self._require_entity(session, project_id, case_id)
-            row = self._require_version(session, case_id, version)
-            before_status = row.status
-            row.status = CaseStatus.DEPRECATED.value
-            row.updated_at = now
-            if entity.current_version == version:
-                entity.status = CaseStatus.DEPRECATED.value
-                entity.updated_at = now
-            self._audit(
-                session,
-                actor=payload.actor,
-                action="case.rollback",
-                resource=f"case:{case_id}@v{version}",
-                now=now,
-                before={"status": before_status, "commit_sha": resolved},
-                after={
-                    "status": CaseStatus.DEPRECATED.value,
+        try:
+            rollbacks = state.get("rollbacks") if isinstance(state.get("rollbacks"), list) else []
+            state["rollbacks"] = [
+                *rollbacks,
+                {
                     "reverted_commit": resolved,
                     "new_commit_sha": new_commit_sha,
+                    "actor": payload.actor,
                     "reason": payload.reason,
+                    "at": _iso(now),
                 },
-            )
+            ]
+            state["status"] = "deprecated"
+            self._repo.write_state(state)
+            with self._session() as session:
+                entity = self._require_entity(session, project_id, case_id)
+                row = self._require_version(session, case_id, version)
+                before_status = row.status
+                row.status = CaseStatus.DEPRECATED.value
+                row.updated_at = now
+                if entity.current_version == version:
+                    entity.status = CaseStatus.DEPRECATED.value
+                    entity.updated_at = now
+                self._audit(
+                    session,
+                    actor=payload.actor,
+                    action="case.rollback",
+                    resource=f"case:{case_id}@v{version}",
+                    now=now,
+                    before={"status": before_status, "commit_sha": resolved},
+                    after={
+                        "status": CaseStatus.DEPRECATED.value,
+                        "reverted_commit": resolved,
+                        "new_commit_sha": new_commit_sha,
+                        "reason": payload.reason,
+                    },
+                )
+        except Exception:
+            # 状态文件写入 / DB 更新失败补偿：撤销 revert 提交并恢复状态文件旧值。
+            with contextlib.suppress(OSError, OrchestrationError):
+                self._repo.reset_hard(head_before)
+            with contextlib.suppress(OSError):
+                self._repo.write_state(state_before)
+            raise
         return RollbackResponse(
             case_id=case_id,
             reverted_commit=resolved,

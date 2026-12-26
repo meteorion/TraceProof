@@ -17,7 +17,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
-from traceproof.config import ConfigError
+from traceproof.config import AppConfig, ConfigError, load_config
 from traceproof.core.contracts.ms3 import (
     BatchAdoptRequest,
     BatchAdoptResponse,
@@ -55,6 +55,21 @@ def _service(request: Request) -> CandidateService:
     return CandidateService(_store(request).engine)
 
 
+def _config(request: Request) -> AppConfig:
+    config = getattr(request.app.state, "config", None)
+    if config is not None:
+        return config
+    try:
+        return load_config()
+    except ConfigError as exc:
+        raise OrchestrationError(
+            "配置加载失败",
+            code="config_error",
+            status_code=500,
+            details={"error": type(exc).__name__},
+        ) from exc
+
+
 def _gateway(request: Request) -> ModelGateway:
     """优先取测试注入的 `app.state.model_gateway`，否则按配置 / 密钥构建真实网关。"""
     gateway = getattr(request.app.state, "model_gateway", None)
@@ -75,7 +90,12 @@ def _gateway(request: Request) -> ModelGateway:
 @router.post("/generate/decompose", response_model=DecomposeResponse)
 async def decompose(payload: DecomposeRequest, request: Request) -> DecomposeResponse:
     """按来源（Source + anchors）拆解出候选卡 + 确认点；模型调用经 ModelGateway。"""
-    service = DecomposeService(_service(request), _gateway(request))
+    service = DecomposeService(
+        _service(request),
+        _gateway(request),
+        config=_config(request),
+        store=_store(request),
+    )
     return await service.decompose(payload)
 
 

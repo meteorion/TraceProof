@@ -46,13 +46,19 @@ def _require_internal_token(request: Request) -> None:
 
 
 def _call_budget(payload: InternalModelRequest, config: AppConfig) -> BudgetConfig | None:
-    """调用方 `budget_usd` 作为单任务上限；单日上限取全局值且不低于它。"""
+    """调用方 `budget_usd` 仅收紧单任务上限；单日上限恒取全局 `config.budget.day_usd`。
+
+    请求体不能抬高单日上限；`budget_usd` 大于单日上限时仍保留其作为任务上限，
+    由网关按单日上限拦截（`BudgetConfig` 的校验约束不允许构造时为 day < task，
+    因此该场景用 `model_construct` 原样透传）。
+    """
     if payload.budget_usd is None:
         return None
-    return BudgetConfig(
-        task_usd=payload.budget_usd,
-        day_usd=max(payload.budget_usd, config.budget.day_usd),
-    )
+    task_usd = payload.budget_usd
+    day_usd = config.budget.day_usd
+    if task_usd <= day_usd:
+        return BudgetConfig(task_usd=task_usd, day_usd=day_usd)
+    return BudgetConfig.model_construct(task_usd=task_usd, day_usd=day_usd)
 
 
 @router.post("/internal/model", response_model=InternalModelResponse)
@@ -92,7 +98,12 @@ async def internal_model(request: Request, payload: InternalModelRequest) -> Int
             data=data,
             usage=result.usage,
         )
-    model_name = (config.model.model or "").strip() or str(getattr(gateway, "provider", "") or "fake")
+    provider = str(getattr(gateway, "provider", "") or "")
+    if provider == "fake":
+        # fake 网关没有真实模型捕获路径：契约测试期望无 usage 记录时模型名为 "fake"。
+        model_name = "fake"
+    else:
+        model_name = (config.model.model or "").strip() or provider or "fake"
     return InternalModelResponse(
         request_id=f"req_{uuid.uuid4().hex}",
         model=model_name,

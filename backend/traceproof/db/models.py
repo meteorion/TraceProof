@@ -435,6 +435,7 @@ class CaseEntityRow(Base):
     priority: Mapped[str] = mapped_column(String(4), nullable=False, default="P1")
     scenario_type: Mapped[str] = mapped_column(String(32), nullable=False, default="normal")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    source_task_id: Mapped[str | None] = mapped_column(String(40))
     current_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)

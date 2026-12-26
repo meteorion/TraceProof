@@ -14,12 +14,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tests.fixtures.fake_gateway import FakeModelGateway
-from traceproof.config import BudgetConfig
+from traceproof.config import BudgetConfig, load_config
 from traceproof.core.contracts.base import Citation, canonical_json, sha256_hex
 from traceproof.core.contracts.enums import AuthorityLevel, ExpectedBasis, ScenarioType, SourceType
 from traceproof.core.contracts.ms3 import CandidateStep, ModelMessage
 from traceproof.db.models import CandidateRow, ConfirmationPointRow, SourceRow
 from traceproof.gateway.contracts import BudgetExceeded, GatewayNotConfiguredError
+from traceproof.gateway.usage import UsageRecord, UsageStore
 from traceproof.generation.candidates import (
     SourceAnchorView,
     SourceContext,
@@ -399,8 +400,62 @@ def test_decompose_attaches_optional_task_and_uses_task_budget_scope(api_client,
 
     gateway = api_client.app.state.model_gateway
     assert gateway.calls[-1].task_id == task_id
-    # budget=None → 由 gateway 使用 config [budget]
-    assert gateway.calls[-1].budget is None
+    budget = gateway.calls[-1].budget
+    config = load_config()
+    assert budget is not None
+    assert budget.task_usd == pytest.approx(config.budget.task_usd)
+    assert budget.day_usd == pytest.approx(config.budget.day_usd)
+
+
+def test_decompose_uses_task_budget_and_keeps_global_day_limit(api_client, source) -> None:
+    task = api_client.post(
+        "/api/tasks",
+        json={
+            "type": "generate",
+            "entry": "prd",
+            "project_id": PROJECT_ID,
+            "env": "test",
+            "goal": "拆解 PRD",
+            "budget_usd": 2.5,
+        },
+    )
+    assert task.status_code == 201, task.text
+    task_id = task.json()["task_id"]
+    gateway = _use_gateway(api_client, FakeModelGateway([{"candidates": [_candidate_payload()]}]))
+    response = api_client.post("/api/generate/decompose", json=_decompose_body(source["id"], task_id=task_id))
+    assert response.status_code == 200, response.text
+    budget = gateway.calls[-1].budget
+    config = load_config()
+    assert budget is not None
+    assert budget.task_usd == pytest.approx(2.5)
+    assert budget.day_usd == pytest.approx(config.budget.day_usd)
+
+
+def test_decompose_seeded_usage_over_task_budget_returns_409_without_gateway_call(api_client, source) -> None:
+    task = api_client.post(
+        "/api/tasks",
+        json={
+            "type": "generate",
+            "entry": "prd",
+            "project_id": PROJECT_ID,
+            "env": "test",
+            "goal": "拆解 PRD",
+            "budget_usd": 2.5,
+        },
+    )
+    assert task.status_code == 201, task.text
+    task_id = task.json()["task_id"]
+    usage_store = UsageStore(engine=api_client.app.state.store.engine)
+    usage_store.record(UsageRecord(task_id=task_id, provider="fake", model="fake", cost_usd=3.0, status="ok"))
+    gateway = _use_gateway(api_client, FakeModelGateway([{"candidates": []}]))
+    response = api_client.post("/api/generate/decompose", json=_decompose_body(source["id"], task_id=task_id))
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert error["code"] == "budget_exceeded"
+    assert error["details"]["limit_type"] == "task"
+    assert error["details"]["limit_usd"] == pytest.approx(2.5)
+    assert error["details"]["spent_usd"] == pytest.approx(3.0)
+    assert gateway.calls == []
 
 
 def test_decompose_empty_candidates_is_allowed(api_client, source) -> None:
