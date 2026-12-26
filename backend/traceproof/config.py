@@ -49,6 +49,7 @@ class WorkerConfig(_Section):
 class RunnerConfig(_Section):
     parallel: int = Field(default=2, ge=1, le=8)
     case_timeout_s: int = Field(default=120, ge=1, le=3600)
+    max_retries: int = Field(default=1, ge=0, le=5, description="仅瞬时错误自动重试次数；断言失败不重试")
     allow_real_env: bool = False
     cases_dir: str = Field(
         default="examples/cases",

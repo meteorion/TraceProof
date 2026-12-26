@@ -436,6 +436,9 @@ class CaseEntityRow(Base):
     scenario_type: Mapped[str] = mapped_column(String(32), nullable=False, default="normal")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
     source_task_id: Mapped[str | None] = mapped_column(String(40))
+    tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    owner: Mapped[str | None] = mapped_column(String(80))
+    journey: Mapped[str | None] = mapped_column(String(160))
     current_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
@@ -498,3 +501,184 @@ class ModelUsageRow(Base):
     prompt_json: Mapped[str | None] = mapped_column(Text)
     response_json: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, index=True)
+
+
+# ---------------------------------------------------------------------------
+# MS4（G4-1 ~ G4-5）：用例库扩展 / 断言库 / 定位器 / 集合 / 执行记录
+# ---------------------------------------------------------------------------
+
+
+class AssertionDefRow(Base):
+    """断言模板定义（G4-2）：入库有据，basis 指向 L1 原文或人工确认。"""
+
+    __tablename__ = "assertion_def"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    template_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    basis: Mapped[str | None] = mapped_column(String(24))
+    origin_ref: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    created_by: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class LocatorRow(Base):
+    """定位器注册表（G4-2）：role → testid → css 优先，失效可标记 stale / 候选替换。"""
+
+    __tablename__ = "locator"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="SET NULL"), index=True
+    )
+    case_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("case_entity.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    strategy: Mapped[str] = mapped_column(String(16), nullable=False)
+    value: Mapped[str] = mapped_column(String(500), nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    candidate_replacement: Mapped[str | None] = mapped_column(String(500))
+    stale_reason: Mapped[str | None] = mapped_column(Text)
+    last_seen_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class TestSetRow(Base):
+    """测试集（G4-3）：只存引用（静态）或规则（动态），不复制用例。"""
+
+    __tablename__ = "test_set"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+
+
+class TestSetRefRow(Base):
+    """静态集成员引用（G4-3）：只存 case_id，不存版本 / 内容副本。"""
+
+    __tablename__ = "test_set_ref"
+
+    set_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("test_set.id", ondelete="CASCADE"), primary_key=True
+    )
+    case_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("case_entity.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class TestSetRuleRow(Base):
+    """动态集规则（G4-3）：求值在运行时进行，结果反映用例当前版本。"""
+
+    __tablename__ = "test_set_rule"
+
+    set_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("test_set.id", ondelete="CASCADE"), primary_key=True
+    )
+    rule_json: Mapped[str] = mapped_column(Text, nullable=False)
+    rule_depth: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class BaselineRow(Base):
+    """基线（G4-4）：只指向 run_manifest。"""
+
+    __tablename__ = "baseline"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="SET NULL"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    manifest_id: Mapped[str] = mapped_column(
+        String(24), ForeignKey("run_manifest.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_by: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CaseExecutionRow(Base):
+    """一次 Run 中的用例执行记录（G4-5）：钉住 case_version，聚合多个 attempt。"""
+
+    __tablename__ = "case_execution"
+    __table_args__ = (UniqueConstraint("run_id", "case_id", name="uq_case_execution_run_case"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        String(24), ForeignKey("run.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    manifest_id: Mapped[str | None] = mapped_column(
+        String(24), ForeignKey("run_manifest.id", ondelete="SET NULL"), index=True
+    )
+    task_id: Mapped[str | None] = mapped_column(
+        String(24), ForeignKey("task.id", ondelete="SET NULL"), index=True
+    )
+    case_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    case_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    case_version_id: Mapped[str | None] = mapped_column(String(40))
+    priority: Mapped[str | None] = mapped_column(String(4))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    verdict_id: Mapped[str | None] = mapped_column(String(24))
+    flaky: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class AttemptRow(Base):
+    """单次执行尝试（G4-5）：重试 / 超时 / flaky 重跑均追加新 attempt。"""
+
+    __tablename__ = "attempt"
+    __table_args__ = (UniqueConstraint("case_execution_id", "attempt_no", name="uq_attempt_execution_no"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    case_execution_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("case_execution.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    attempt_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    trigger: Mapped[str] = mapped_column(String(20), nullable=False, default="initial")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="running")
+    transient_error: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    evidence_pack_id: Mapped[str | None] = mapped_column(String(24))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class HumanConfirmationRow(Base):
+    """append-only 人工确认 / 否决 / 改判记录（I6）。"""
+
+    __tablename__ = "human_confirmation"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    verdict_id: Mapped[str | None] = mapped_column(String(24), index=True)
+    task_id: Mapped[str | None] = mapped_column(
+        String(24), ForeignKey("task.id", ondelete="SET NULL"), index=True
+    )
+    action: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+    comment: Mapped[str | None] = mapped_column(Text)
+    evidence_hash: Mapped[str | None] = mapped_column(String(64))
+    new_verdict_id: Mapped[str | None] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)

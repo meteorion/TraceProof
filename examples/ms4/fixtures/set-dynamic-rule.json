@@ -1,0 +1,61 @@
+{
+  "id": "release-acceptance",
+  "name": "发布验收",
+  "description": "并 / 差 / 嵌套示例：smoke ∪ 结算专项 − 隔离区",
+  "project_id": "demo",
+  "kind": "dynamic",
+  "status": "enabled",
+  "refs": [],
+  "rule": {
+    "op": "diff",
+    "field": null,
+    "operator": null,
+    "values": [],
+    "set_id": null,
+    "operands": [],
+    "include": {
+      "op": "union",
+      "field": null,
+      "operator": null,
+      "values": [],
+      "set_id": null,
+      "operands": [
+        {
+          "op": "filter",
+          "field": "tag",
+          "operator": "contains",
+          "values": ["smoke"],
+          "set_id": null,
+          "operands": [],
+          "include": null,
+          "exclude": null
+        },
+        {
+          "op": "ref",
+          "field": null,
+          "operator": null,
+          "values": [],
+          "set_id": "settlement-special",
+          "operands": [],
+          "include": null,
+          "exclude": null
+        }
+      ],
+      "include": null,
+      "exclude": null
+    },
+    "exclude": {
+      "op": "filter",
+      "field": "status",
+      "operator": "eq",
+      "values": ["deprecated"],
+      "set_id": null,
+      "operands": [],
+      "include": null,
+      "exclude": null
+    }
+  },
+  "created_at": "2026-12-26T09:35:00Z",
+  "updated_at": "2026-12-26T09:40:00Z",
+  "updated_by": "local"
+}

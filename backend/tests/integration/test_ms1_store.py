@@ -52,6 +52,15 @@ MS1_TABLES = {
     "case_version",
     "case_review",
     "model_usage",
+    "assertion_def",
+    "locator",
+    "test_set",
+    "test_set_ref",
+    "test_set_rule",
+    "baseline",
+    "case_execution",
+    "attempt",
+    "human_confirmation",
 }
 
 

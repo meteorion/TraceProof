@@ -15,6 +15,7 @@ concurrency = 1             # 同时推进的任务数
 [runner]
 parallel = 2                # 单个回归任务的 Runner 进程 / 分片上限
 case_timeout_s = 120        # 单用例墙钟超时
+max_retries = 1             # 仅瞬时错误自动重试次数；断言失败不重试
 allow_real_env = false      # 仅 V8 沙箱验收通过后才可置 true
 cases_dir = "examples/cases"  # 手写 / 编译用例目录（先按 cwd，再按仓库根）
 demo_base_url = "http://127.0.0.1:8790"  # Phase 0 唯一允许运行的 demo SUT 地址

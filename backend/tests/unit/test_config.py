@@ -27,7 +27,12 @@ def test_defaults_match_plan_table() -> None:
     cfg = AppConfig()
     assert (cfg.server.host, cfg.server.port) == ("127.0.0.1", 8765)
     assert cfg.worker.concurrency == 1
-    assert (cfg.runner.parallel, cfg.runner.case_timeout_s, cfg.runner.allow_real_env) == (2, 120, False)
+    assert (
+        cfg.runner.parallel,
+        cfg.runner.case_timeout_s,
+        cfg.runner.max_retries,
+        cfg.runner.allow_real_env,
+    ) == (2, 120, 1, False)
     assert (cfg.budget.task_usd, cfg.budget.day_usd) == (1.0, 10.0)
     ev = cfg.evidence
     assert (ev.body_max_kb, ev.full_retention_days, ev.summary_retention_days, ev.record_video) == (

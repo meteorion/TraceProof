@@ -1,0 +1,17 @@
+{
+  "id": "settlement-special",
+  "name": "结算专项",
+  "description": "静态集只存 case_id 引用（I2），不复制用例与版本",
+  "project_id": "demo",
+  "kind": "static",
+  "status": "enabled",
+  "refs": [
+    {"case_id": "TC-0142"},
+    {"case_id": "TC-0144"},
+    {"case_id": "TC-0148"}
+  ],
+  "rule": null,
+  "created_at": "2026-12-26T09:32:00Z",
+  "updated_at": "2026-12-26T09:38:00Z",
+  "updated_by": "local"
+}
