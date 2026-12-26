@@ -57,32 +57,10 @@ def test_ms4_migration_roundtrip_and_case_entity_columns(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "work_package"),
-    [
-        ("POST", "/api/runs", "T4-8"),
-        ("GET", "/api/runs/RUN-261226-001", "T4-8"),
-    ],
-)
-def test_ms4_stub_routes_return_501_envelope(
-    tmp_path: Path, method: str, path: str, work_package: str
-) -> None:
-    store = OrchestrationStore(tmp_path / "stub.db")
-    app = create_app()
-    app.state.store = store
-    try:
-        client = TestClient(app)
-        response = client.request(method, path, json={} if method != "GET" else None)
-        assert response.status_code == 501
-        body = response.json()
-        assert body["error"]["code"] == "ms4_not_implemented"
-        assert body["error"]["details"]["work_package"] == work_package
-    finally:
-        store.close()
-
-
-@pytest.mark.parametrize(
     ("method", "path"),
     [
+        ("POST", "/api/runs"),
+        ("GET", "/api/runs/RUN-261226-001"),
         ("GET", "/api/cases"),
         ("GET", "/api/cases/TC-0142"),
         ("GET", "/api/cases/TC-0142/sets"),

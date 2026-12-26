@@ -31,6 +31,7 @@ from traceproof.core.events import audit_row_to_record
 from traceproof.db.models import (
     ArtifactRow,
     AuditRow,
+    CaseExecutionRow,
     EventRow,
     EvidencePackRow,
     HumanTaskRow,
@@ -780,6 +781,18 @@ class EvidenceReportMixin:
                 )
             )
             event_count = len(list(session.scalars(select(EventRow.id).where(EventRow.task_id == task_id))))
+            case_exec_rows: list[CaseExecutionRow] = []
+            if run_rows:
+                case_exec_rows = list(
+                    session.scalars(
+                        select(CaseExecutionRow)
+                        .where(CaseExecutionRow.run_id.in_([row.id for row in run_rows]))
+                        .order_by(CaseExecutionRow.run_id, CaseExecutionRow.case_id, CaseExecutionRow.id)
+                    )
+                )
+            case_execs_by_run: dict[str, list[CaseExecutionRow]] = {}
+            for ce_row in case_exec_rows:
+                case_execs_by_run.setdefault(ce_row.run_id, []).append(ce_row)
 
             runs_out: list[dict[str, Any]] = []
             current_outcomes: list[str] = []
@@ -787,7 +800,9 @@ class EvidenceReportMixin:
             issues: list[dict[str, Any]] = []
             for run_row in run_rows:
                 run_verdicts = [row for row in verdict_rows if row.run_id == run_row.id]
-                current_row = run_verdicts[-1] if run_verdicts else None
+                verdicts_by_case: dict[str, list[VerdictRow]] = {}
+                for verdict_row in run_verdicts:
+                    verdicts_by_case.setdefault(verdict_row.case_id, []).append(verdict_row)
                 manifest_info: dict[str, Any] | None = None
                 if run_row.manifest_id and run_row.manifest_id in manifest_rows:
                     manifest_row = manifest_rows[run_row.manifest_id]
@@ -800,37 +815,127 @@ class EvidenceReportMixin:
                         "entries": manifest.get("entries", []),
                         "created_at": _iso(manifest_row.created_at),
                     }
-                pack_info: dict[str, Any] | None = None
-                raw_result: dict[str, Any] | None = None
-                evaluations: list[dict[str, Any]] = []
-                confirmations: list[dict[str, Any]] = []
-                if current_row is not None:
-                    current_pack_row = pack_by_id.get(current_row.evidence_pack_id)
-                    if current_pack_row is not None:
-                        pack_info = self._report_pack(current_pack_row)
-                        raw_result = _loads(current_pack_row.raw_result_json, {})
-                    evaluations = _loads(current_row.evaluations_json, [])
-                    for verdict_row in run_verdicts:
-                        confirmations.extend(audits_by_verdict.get(verdict_row.id, []))
-                    current_outcomes.append(current_row.outcome)
-                history: list[dict[str, Any]] = []
-                for verdict_row in run_verdicts:
-                    history.append(
+                case_specs: list[tuple[CaseExecutionRow | None, str, int]] = []
+                ce_rows = case_execs_by_run.get(run_row.id) or []
+                if ce_rows:
+                    case_specs = [(ce_row, ce_row.case_id, ce_row.case_version) for ce_row in ce_rows]
+                elif verdicts_by_case:
+                    case_specs = [
+                        (None, case_id, case_verdicts[0].case_version)
+                        for case_id, case_verdicts in verdicts_by_case.items()
+                    ]
+
+                case_results: list[dict[str, Any]] = []
+                for ce_row, case_id, case_version in case_specs:
+                    case_verdicts = verdicts_by_case.get(case_id, [])
+                    current_row: VerdictRow | None
+                    if ce_row is not None and ce_row.verdict_id:
+                        current_row = next(
+                            (row for row in case_verdicts if row.id == ce_row.verdict_id), None
+                        )
+                        if current_row is None:
+                            current_row = case_verdicts[-1] if case_verdicts else None
+                    else:
+                        current_row = case_verdicts[-1] if case_verdicts else None
+                    pack_info: dict[str, Any] | None = None
+                    raw_result: dict[str, Any] | None = None
+                    evaluations: list[dict[str, Any]] = []
+                    confirmations: list[dict[str, Any]] = []
+                    if current_row is not None:
+                        current_pack_row = pack_by_id.get(current_row.evidence_pack_id)
+                        if current_pack_row is not None:
+                            pack_info = self._report_pack(current_pack_row)
+                            raw_result = _loads(current_pack_row.raw_result_json, {})
+                        evaluations = _loads(current_row.evaluations_json, [])
+                        for verdict_row in case_verdicts:
+                            confirmations.extend(audits_by_verdict.get(verdict_row.id, []))
+                    history: list[dict[str, Any]] = []
+                    for verdict_row in case_verdicts:
+                        history.append(
+                            {
+                                "verdict": _loads(verdict_row.verdict_json, {}),
+                                "evaluations": _loads(verdict_row.evaluations_json, []),
+                                "supersedes_id": verdict_row.supersedes_id,
+                                "is_current": current_row is not None and verdict_row.id == current_row.id,
+                                "is_override": verdict_row.supersedes_id is not None,
+                                "actor": verdict_row.actor,
+                                "engine_version": verdict_row.engine_version,
+                                "created_at": _iso(verdict_row.created_at),
+                            }
+                        )
+                    current_verdict = (
+                        _loads(current_row.verdict_json, {}) if current_row is not None else None
+                    )
+                    if current_row is not None:
+                        current_outcomes.append(current_row.outcome)
+                        ev = _loads(current_row.verdict_json, {})
+                        completeness_values.append(float(ev.get("evidence_completeness", 0.0)))
+                    case_results.append(
                         {
-                            "verdict": _loads(verdict_row.verdict_json, {}),
-                            "evaluations": _loads(verdict_row.evaluations_json, []),
-                            "supersedes_id": verdict_row.supersedes_id,
-                            "is_current": current_row is not None and verdict_row.id == current_row.id,
-                            "is_override": verdict_row.supersedes_id is not None,
-                            "actor": verdict_row.actor,
-                            "engine_version": verdict_row.engine_version,
-                            "created_at": _iso(verdict_row.created_at),
+                            "case_execution_id": ce_row.id if ce_row is not None else None,
+                            "case_id": case_id,
+                            "case_version": case_version,
+                            "status": ce_row.status if ce_row is not None else None,
+                            "flaky": ce_row.flaky if ce_row is not None else None,
+                            "priority": ce_row.priority if ce_row is not None else None,
+                            "cost_usd": ce_row.cost_usd if ce_row is not None else None,
+                            "duration_ms": ce_row.duration_ms if ce_row is not None else None,
+                            "verdict": current_verdict,
+                            "verdict_history": history,
+                            "evaluations": evaluations,
+                            "evidence_pack": pack_info,
+                            "raw_result": raw_result,
+                            "confirmations": confirmations,
                         }
                     )
-                current_verdict = history[-1]["verdict"] if history else None
-                if current_row is not None:
-                    ev = _loads(current_row.verdict_json, {})
-                    completeness_values.append(float(ev.get("evidence_completeness", 0.0)))
+                    if (
+                        current_verdict is not None
+                        and current_verdict.get("outcome") != VerdictOutcome.PASS.value
+                    ):
+                        failed = [item for item in evaluations if item.get("status") != "matched"]
+                        issues.append(
+                            {
+                                "run_id": run_row.id,
+                                "case_execution_id": ce_row.id if ce_row is not None else None,
+                                "verdict_id": current_verdict.get("id"),
+                                "outcome": current_verdict.get("outcome"),
+                                "case_id": current_verdict.get("case_id"),
+                                "case_version": current_verdict.get("case_version"),
+                                "reason_codes": current_verdict.get("reason_codes", []),
+                                "summary": current_verdict.get("summary"),
+                                "evidence_pack_id": current_verdict.get("evidence_pack_id"),
+                                "assertions": failed,
+                            }
+                        )
+
+                if len(case_results) == 1:
+                    only_case = case_results[0]
+                    current_verdict = only_case["verdict"]
+                    history = only_case["verdict_history"]
+                    evaluations = only_case["evaluations"]
+                    pack_info = only_case["evidence_pack"]
+                    raw_result = only_case["raw_result"]
+                    confirmations = only_case["confirmations"]
+                elif len(case_results) > 1:
+                    current_verdict = None
+                    history = [
+                        item for case_result in case_results for item in case_result["verdict_history"]
+                    ]
+                    evaluations = [
+                        item for case_result in case_results for item in case_result["evaluations"]
+                    ]
+                    pack_info = None
+                    raw_result = None
+                    confirmations = [
+                        item for case_result in case_results for item in case_result["confirmations"]
+                    ]
+                else:
+                    current_verdict = None
+                    history = []
+                    evaluations = []
+                    pack_info = None
+                    raw_result = None
+                    confirmations = []
                 run_entry = {
                     "run_id": run_row.id,
                     "status": run_row.status,
@@ -847,26 +952,9 @@ class EvidenceReportMixin:
                     "evidence_pack": pack_info,
                     "raw_result": raw_result,
                     "confirmations": confirmations,
+                    "case_results": case_results,
                 }
                 runs_out.append(run_entry)
-                if (
-                    current_verdict is not None
-                    and current_verdict.get("outcome") != VerdictOutcome.PASS.value
-                ):
-                    failed = [item for item in evaluations if item.get("status") != "matched"]
-                    issues.append(
-                        {
-                            "run_id": run_row.id,
-                            "verdict_id": current_verdict.get("id"),
-                            "outcome": current_verdict.get("outcome"),
-                            "case_id": current_verdict.get("case_id"),
-                            "case_version": current_verdict.get("case_version"),
-                            "reason_codes": current_verdict.get("reason_codes", []),
-                            "summary": current_verdict.get("summary"),
-                            "evidence_pack_id": current_verdict.get("evidence_pack_id"),
-                            "assertions": failed,
-                        }
-                    )
 
             by_outcome = {item.value: 0 for item in VerdictOutcome}
             for outcome in current_outcomes:
@@ -875,15 +963,19 @@ class EvidenceReportMixin:
             for audit_row in audit_rows:
                 if audit_row.action in confirm_actions:
                     confirm_actions[audit_row.action] += 1
+            total_cost_usd = round(sum(float(row.cost_usd or 0.0) for row in run_rows), 6)
+            case_verdicts = [
+                case_result["verdict"]
+                for run_entry in runs_out
+                for case_result in run_entry["case_results"]
+                if case_result["verdict"] is not None
+            ]
             summary = {
                 "total_runs": len(runs_out),
-                "total_verdicts": len([item for item in runs_out if item["verdict"] is not None]),
+                "total_verdicts": len(case_verdicts),
+                "total_cost_usd": total_cost_usd,
                 "by_outcome": by_outcome,
-                "flaky": sum(
-                    1
-                    for item in runs_out
-                    if item["verdict"] and "flaky" in (item["verdict"].get("labels") or [])
-                ),
+                "flaky": sum(1 for verdict in case_verdicts if "flaky" in (verdict.get("labels") or [])),
                 "min_evidence_completeness": min(completeness_values) if completeness_values else None,
                 "issues": len(issues),
                 "confirmations": confirm_actions,
@@ -931,6 +1023,7 @@ class EvidenceReportMixin:
                 },
                 "generated_at": _iso(self.now()),
                 "focus_run_id": run_id,
+                "total_cost_usd": total_cost_usd,
                 "summary": summary,
                 "runs": runs_out,
                 "issues": issues,

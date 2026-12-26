@@ -668,11 +668,41 @@ def verdict_override(
 def run_cmd(
     ctx: typer.Context,
     set_id: str = typer.Option(..., "--set", help="测试集名称或 ID"),
-    env: str = typer.Option(..., "--env", help="运行环境"),
-    start: bool = typer.Option(False, "--start", help="求值集合 → 生成运行清单 → 立即执行"),
+    env: str = typer.Option(..., "--env", help="运行环境（Phase 0 仅 demo）"),
+    start: bool = typer.Option(False, "--start", help="求值集合 → 生成运行清单 → 入队并启动任务"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出"),
 ) -> None:
-    """[骨架] 按测试集求值生成运行清单并执行回归。"""
-    _not_implemented("run", "MS4 / G4-5 接入集合求值、清单与 Runner 后可用")
+    """按测试集求值生成运行清单并创建回归 Run；`--start` 启动该任务下全部待执行 Run。"""
+    from traceproof.api.run_routes import enqueue_run
+
+    cfg = _cli_ctx(ctx).config
+    store = _open_store(ctx, db)
+    try:
+        payload = enqueue_run(store, config=cfg, env=env, set_id=set_id, actor="cli")
+        if start:
+            store.start_task(payload["task_id"], actor="cli", trigger="cli")
+    except OrchestrationError as exc:
+        _abort(str(exc), 1)
+    except ValidationError as exc:
+        _abort("运行参数不符合契约：\n  " + "\n  ".join(validation_error_lines(exc)), 2)
+    except ValueError as exc:
+        _abort(f"运行参数不合法：{exc}", 2)
+    finally:
+        store.close()
+    logger.info(
+        "cli.run_created run_id=%s task_id=%s start=%s",
+        payload["run_id"],
+        payload["task_id"],
+        start,
+    )
+    if as_json:
+        _print_json(payload)
+    else:
+        typer.echo(
+            f"运行 {payload['run_id']} 已入队（status=queued，task={payload['task_id']}，"
+            f"manifest={payload['manifest_id']}）"
+        )
 
 
 @app.command("eval")

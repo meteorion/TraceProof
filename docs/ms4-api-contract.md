@@ -246,10 +246,13 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
 - `case_ids`：按给定用例当前版本生成清单后执行。
 - `task_id`（可选，V7 多 Run 聚合）：不传时新建 1 个回归任务并加入 1 条 Run；传入时校验该任务存在、
   为回归类型且处于 `pending_execution`，在同一任务下追加新清单与 `queued` Run（不新建任务）。
-  未知任务 404；任务非 `pending_execution` 返回 409 `invalid_state`。与 G1-4 一致，`POST /api/runs`
+  未知任务 404；任务类型非 `regression` 返回 422 `validation_error`（`details.task_type`）；
+  任务非 `pending_execution` 返回 409 `invalid_state`。与 G1-4 一致，`POST /api/runs`
   只入队不自动开始，`POST /api/tasks/{task_id}/start`（CLI `--start`）启动该任务下全部待执行 Run。
-- 响应 `202`：`{run_id, manifest_id, task_id?, status: "queued", created_at}`；`env` 不在
-  `allow_real_env=false` 允许范围时返回 `422` / `409`（T4-8 定稿，Phase 0 只允许 demo SUT）。
+- 响应 `202`：`{run_id, manifest_id, task_id, status: "queued", created_at}`（`task_id` 为传入的
+  任务或新创建的回归任务）；`env` 不在 `allow_real_env=false` 允许范围时返回
+  `422 validation_error`（`details={field:"env", value, allowed:["demo"], allow_real_env}`）；
+  `allow_real_env=true` 时接受任意非空 `env`。
 - `GET /api/runs/{run_id}`：
 
 ```json
@@ -279,12 +282,26 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
 `runner.case_timeout_s`；仅瞬时错误自动重试（`runner.max_retries`），断言失败不重试；flaky
 独立重跑并打标签（`verdict` 的 `labels: ["flaky"]`，不得新增 `outcome=flaky` / I5）；
 每个 attempt 产 1 个 `evidence_pack` → `verdict`，写回 `case_execution / attempt / verdict`
-并推进任务状态机。
+并推进任务状态机（当前 planner 下回归任务完成后停在 `waiting_human`，待人确认）。
 
 报告端点保持 MS2 定义：`GET /api/runs/{run_id}/report`、`GET /api/tasks/{task_id}/report?run_id=`
 （报告只引用清单，不复制清单内容 / I3）。`GET /api/tasks/{task_id}/report`（不带 `run_id`）按
 `task_id` 聚合该回归任务下全部 Run 的 Verdict / 报告 / 成本（V7：`runs` 数组逐条列出 Run，任务
-汇总为各 Run 之和；带 `run_id` 时仅返回该 Run）。
+汇总为各 Run 之和；带 `run_id` 时仅返回该 Run）。聚合口径与扩展字段（向后兼容 MS2）：
+
+- 每个 `runs[]` 新增 `case_results[]`（每个 `case_execution` 一项）：`case_execution_id`、
+  `case_id`、`case_version`、`status`、`flaky`、`priority`、`cost_usd`、`duration_ms`、
+  `verdict`、`verdict_history`、`evaluations`、`evidence_pack`、`raw_result`、`confirmations`；
+  当前判定优先取 `case_execution.verdict_id`，缺省取该用例最新追加的 Verdict。
+- 单用例 Run 的顶层 `verdict` / `verdict_history` / `evaluations` / `evidence_pack` /
+  `raw_result` / `confirmations` 保持与 `case_results[0]` 相同（兼容 MS2）；多用例 Run 顶层
+  `verdict` 为 `null`，`verdict_history` / `evaluations` / `confirmations` 按 `case_results`
+  顺序拼接，`evidence_pack` / `raw_result` 为 `null`。
+- `summary.by_outcome`、`summary.total_verdicts`、`summary.flaky` 按每个
+  `case_execution` 的当前 Verdict 计数（同一用例的旧 verdict / override 历史不重复计数）；
+  `issues[]` 每个非 `pass` 当前判定一项，并带 `case_execution_id`。
+- 成本聚合：`summary.total_cost_usd` 与顶层 `total_cost_usd` 均为各 `runs[].cost_usd` 之和；
+  `summary.total_runs` 为 `runs` 条数。
 
 Runner 库（T4-4，内部 Python 接口，非 HTTP）：`traceproof_runner.batch.execute_manifest(...)`
 按清单钉住 `case_id + case_version` 并行执行（默认 `parallel=2`）；返回
