@@ -2,7 +2,7 @@ SHELL := /bin/sh
 
 DEMO_SUT_PORT ?= 8790
 
-.PHONY: help install dev demo-sut check test test-int contracts bench e2e clean
+.PHONY: help install dev demo-sut check test test-int contracts bench eval-golden e2e clean
 
 help:
 	@echo "TraceProof targets:"
@@ -13,6 +13,7 @@ help:
 	@echo "  make test-int  backend integration tests (tests/integration)"
 	@echo "  make contracts re-export contract v0 JSON Schemas to schemas/*.schema.json and verify"
 	@echo "  make bench     seed-defect benchmark (G5-3 / MS5, not implemented yet)"
+	@echo "  make eval-golden golden set evaluation (G4-2 / T3-5, not implemented yet)"
 	@echo "  make e2e       end-to-end acceptance (MS6, not implemented yet)"
 	@echo "  make clean     remove build output and caches (keeps data/)"
 
@@ -46,6 +47,9 @@ contracts:
 
 bench:
 	@echo "bench: not implemented yet (G5-3 / MS5 seed-defect benchmark)"
+
+eval-golden:
+	@echo "eval-golden: not implemented yet (G4-2 / T3-5 golden set evaluation)"
 
 e2e:
 	@echo "e2e: not implemented yet (MS6 end-to-end acceptance)"

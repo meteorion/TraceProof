@@ -10,6 +10,8 @@ dependencies = [
     "pydantic>=2.7",
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
+    "openai==2.54.0",
+    "keyring==25.7.0",
 ]
 
 [project.scripts]

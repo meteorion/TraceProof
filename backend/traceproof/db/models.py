@@ -256,3 +256,244 @@ class VerdictRow(Base):
     supersedes_id: Mapped[str | None] = mapped_column(String(24))
     actor: Mapped[str] = mapped_column(String(80), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# MS3（G3-2 ~ G3-8）：项目 / 来源 / 生成草稿 / 模型记账
+# ---------------------------------------------------------------------------
+
+
+class ProjectRow(Base):
+    __tablename__ = "project"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class ApplicationRow(Base):
+    __tablename__ = "application"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class EnvironmentRow(Base):
+    __tablename__ = "environment"
+    __table_args__ = (UniqueConstraint("application_id", "name", name="uq_environment_app_name"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    application_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("application.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    kind: Mapped[str] = mapped_column(String(24), nullable=False, default="demo")
+    health_status: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
+    health_detail_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    health_checked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CredentialRefRow(Base):
+    __tablename__ = "credential_ref"
+    __table_args__ = (UniqueConstraint("project_id", "name", name="uq_credential_project_name"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False, default="api_key")
+    provider: Mapped[str] = mapped_column(String(24), nullable=False, default="keyring")
+    secret_ref: Mapped[str] = mapped_column(String(240), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class SourceRow(Base):
+    __tablename__ = "source"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    meta_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class SourceAnchorRow(Base):
+    __tablename__ = "source_anchor"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    source_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("source.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    anchor_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    section: Mapped[str | None] = mapped_column(String(200))
+    line_start: Mapped[int | None] = mapped_column(Integer)
+    line_end: Mapped[int | None] = mapped_column(Integer)
+    quote: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CandidateRow(Base):
+    __tablename__ = "candidate"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    task_id: Mapped[str | None] = mapped_column(String(24), index=True)
+    source_id: Mapped[str | None] = mapped_column(String(40), ForeignKey("source.id", ondelete="SET NULL"))
+    origin_anchor_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("source_anchor.id", ondelete="SET NULL")
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    scenario_type: Mapped[str] = mapped_column(String(32), nullable=False, default="normal")
+    authority_level: Mapped[str] = mapped_column(String(4), nullable=False, default="L3")
+    preconditions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    steps_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    data_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    expected_json: Mapped[str | None] = mapped_column(Text)
+    expected_basis: Mapped[str | None] = mapped_column(String(24))
+    citation_json: Mapped[str | None] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False, default="prd")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="proposed")
+    dedupe_key: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    merged_into_id: Mapped[str | None] = mapped_column(String(40))
+    meta_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class ConfirmationPointRow(Base):
+    __tablename__ = "confirmation_point"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    task_id: Mapped[str | None] = mapped_column(String(24), index=True)
+    project_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    candidate_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("candidate.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="candidate_review")
+    prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    options_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    action: Mapped[str | None] = mapped_column(String(24))
+    actor: Mapped[str | None] = mapped_column(String(80))
+    comment: Mapped[str | None] = mapped_column(Text)
+    merged_into_id: Mapped[str | None] = mapped_column(String(40))
+    resolved_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CandidateDecisionRow(Base):
+    __tablename__ = "candidate_decision"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    candidate_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("candidate.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    confirmation_point_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("confirmation_point.id", ondelete="SET NULL")
+    )
+    task_id: Mapped[str | None] = mapped_column(String(24), index=True)
+    action: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+    comment: Mapped[str | None] = mapped_column(Text)
+    merge_target_id: Mapped[str | None] = mapped_column(String(40))
+    edited_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CaseEntityRow(Base):
+    __tablename__ = "case_entity"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    priority: Mapped[str] = mapped_column(String(4), nullable=False, default="P1")
+    scenario_type: Mapped[str] = mapped_column(String(32), nullable=False, default="normal")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    current_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CaseVersionRow(Base):
+    __tablename__ = "case_version"
+    __table_args__ = (UniqueConstraint("case_id", "version", name="uq_case_version"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    case_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("case_entity.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    review_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)
+    spec_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    stale_reason: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class CaseReviewRow(Base):
+    __tablename__ = "case_review"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    case_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("case_entity.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(String(80), nullable=False, default="local")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class ModelUsageRow(Base):
+    __tablename__ = "model_usage"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_id: Mapped[str | None] = mapped_column(String(24), index=True)
+    stage_id: Mapped[str | None] = mapped_column(String(24))
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, default="openai_compatible")
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    model_version: Mapped[str | None] = mapped_column(String(120))
+    schema_name: Mapped[str | None] = mapped_column(String(120))
+    request_id: Mapped[str | None] = mapped_column(String(120))
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ok")
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    prompt_hash: Mapped[str | None] = mapped_column(String(64))
+    prompt_json: Mapped[str | None] = mapped_column(Text)
+    response_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False, index=True)

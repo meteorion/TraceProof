@@ -39,6 +39,19 @@ MS1_TABLES = {
     "audit_log",
     "evidence_pack",
     "verdict",
+    "project",
+    "application",
+    "environment",
+    "credential_ref",
+    "source",
+    "source_anchor",
+    "candidate",
+    "confirmation_point",
+    "candidate_decision",
+    "case_entity",
+    "case_version",
+    "case_review",
+    "model_usage",
 }
 
 
@@ -68,7 +81,7 @@ def test_migration_roundtrip_and_wal(tmp_path: Path) -> None:
     db = tmp_path / "mig.db"
     assert current_revision(db) is None
     upgrade_db(db)
-    assert current_revision(db) == "0002_ms2_report"
+    assert current_revision(db) == "0003_ms3_generation"
     engine = create_sqlite_engine(db)
     try:
         with engine.connect() as conn:
@@ -90,7 +103,7 @@ def test_migration_roundtrip_and_wal(tmp_path: Path) -> None:
         engine.dispose()
 
     upgrade_db(db)
-    assert current_revision(db) == "0002_ms2_report"
+    assert current_revision(db) == "0003_ms3_generation"
     engine = create_sqlite_engine(db)
     try:
         with engine.connect() as conn:
@@ -104,7 +117,7 @@ def test_upgrade_creates_missing_parent_directory(tmp_path: Path) -> None:
     assert not db.parent.exists()
     upgrade_db(db)
     assert db.is_file()
-    assert current_revision(db) == "0002_ms2_report"
+    assert current_revision(db) == "0003_ms3_generation"
 
 
 def test_stage_run_attempt_is_unique(tmp_path: Path) -> None:

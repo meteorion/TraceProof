@@ -1,0 +1,69 @@
+[
+  {
+    "title": "会员使用 CUT30 券后按 9 折结算",
+    "scenario_type": "normal",
+    "authority_level": "L1",
+    "preconditions": ["买家已登录", "购物车中有可结算商品"],
+    "steps": [
+      {"action": "打开结算页", "target": "/checkout", "input": {}},
+      {"action": "选择 CUT30 券", "target": "CUT30", "input": {}},
+      {"action": "提交订单", "target": "提交订单", "input": {}}
+    ],
+    "data": {"coupon": "CUT30"},
+    "suggested_expected": "¥169.20",
+    "expected_basis": "l1_source",
+    "citation": {
+      "source_type": "prd",
+      "source_id": "SRC-SAMPLE",
+      "section": "R2 会员折扣结算",
+      "line_start": 7,
+      "line_end": 8,
+      "quote": "使用 CUT30 券后，实付金额为 ¥169.20。"
+    },
+    "source_type": "prd"
+  },
+  {
+    "title": "提交订单后订单页应付金额与结算页一致",
+    "scenario_type": "normal",
+    "authority_level": "L1",
+    "preconditions": ["已完成结算金额校验"],
+    "steps": [
+      {"action": "提交订单", "target": "提交订单", "input": {}},
+      {"action": "查看订单页应付金额", "target": "订单页", "input": {}}
+    ],
+    "data": {},
+    "suggested_expected": "与结算页实付金额一致（¥169.20）",
+    "expected_basis": "l1_source",
+    "citation": {
+      "source_type": "prd",
+      "source_id": "SRC-SAMPLE",
+      "section": "R3 订单确认",
+      "line_start": 11,
+      "line_end": 11,
+      "quote": "提交订单后展示订单号，订单页应付金额与结算页一致。"
+    },
+    "source_type": "prd"
+  },
+  {
+    "title": "买家登录后进入工作台",
+    "scenario_type": "normal",
+    "authority_level": "L1",
+    "preconditions": [],
+    "steps": [
+      {"action": "使用体验账号登录", "target": "/login", "input": {}},
+      {"action": "查看工作台", "target": "/workbench", "input": {}}
+    ],
+    "data": {},
+    "suggested_expected": "进入工作台",
+    "expected_basis": "l1_source",
+    "citation": {
+      "source_type": "prd",
+      "source_id": "SRC-SAMPLE",
+      "section": "R1 登录",
+      "line_start": 4,
+      "line_end": 4,
+      "quote": "买家使用体验账号登录后进入工作台。"
+    },
+    "source_type": "prd"
+  }
+]

@@ -20,7 +20,7 @@ import os
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -92,9 +92,26 @@ class DryRunConfig(_Section):
 
 
 class ModelConfig(_Section):
+    """进程内 ModelGateway 配置（OpenAI 兼容提供方；密钥只存环境变量/keychain）。"""
+
+    provider: Literal["openai_compatible"] = "openai_compatible"
     base_url: str = ""
     model: str = ""
     api_key_env: str = Field(default="TRACEPROOF_MODEL_API_KEY", min_length=1)
+    timeout_s: float = Field(default=60.0, gt=0, le=600)
+    max_retries: int = Field(default=2, ge=0, le=2)
+    max_output_tokens: int = Field(default=4096, ge=64, le=128000)
+    input_price_per_mtok_usd: float = Field(default=0.15, ge=0)
+    output_price_per_mtok_usd: float = Field(default=0.60, ge=0)
+    retain_prompts: bool = False
+
+
+class SecretsConfig(_Section):
+    """密钥保险箱配置（OS keychain；API 只写不读回）。"""
+
+    provider: Literal["keyring"] = "keyring"
+    service_name: str = Field(default="traceproof", min_length=1, max_length=120)
+    model_key_name: str = Field(default="model.default.api_key", min_length=1, max_length=120)
 
 
 class StorageConfig(_Section):
@@ -111,6 +128,7 @@ class AppConfig(_Section):
     evidence: EvidenceConfig = Field(default_factory=EvidenceConfig)
     dry_run: DryRunConfig = Field(default_factory=DryRunConfig)
     model: ModelConfig = Field(default_factory=ModelConfig)
+    secrets: SecretsConfig = Field(default_factory=SecretsConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
 
 

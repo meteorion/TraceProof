@@ -1,0 +1,52 @@
+{
+  "case_id": "TC-SAMPLE-01",
+  "version": 1,
+  "status": "draft",
+  "title": "示例：会员使用 CUT30 券后按 9 折结算",
+  "priority": "P1",
+  "scenario_type": "normal",
+  "authority": "L1",
+  "origin": {
+    "source_type": "prd",
+    "source_id": "SRC-SAMPLE",
+    "citation": {
+      "source_type": "prd",
+      "source_id": "SRC-SAMPLE",
+      "section": "R2 会员折扣结算",
+      "line_start": 7,
+      "line_end": 8,
+      "quote": "使用 CUT30 券后，实付金额为 ¥169.20。"
+    }
+  },
+  "tags": ["settlement", "coupon"],
+  "journey": "J1 结算主路径",
+  "preconditions": ["买家已登录", "购物车中有可结算商品"],
+  "data": {"account": "buyer@demo.local", "coupon": "CUT30"},
+  "steps": [
+    {"key": "s1", "action": "打开登录页", "target": "/login", "input": {}},
+    {"key": "s2", "action": "打开结算页", "target": "/checkout", "input": {}},
+    {"key": "s3", "action": "选择 CUT30 券", "target": "CUT30", "input": {}}
+  ],
+  "assertions": [
+    {
+      "key": "a1",
+      "kind": "ui_text",
+      "target": "结算页.实付金额",
+      "step_key": "s3",
+      "comparator": "eq",
+      "expected": "¥169.20",
+      "basis": "l1_source",
+      "citation": {
+        "source_type": "prd",
+        "source_id": "SRC-SAMPLE",
+        "section": "R2 会员折扣结算",
+        "line_start": 7,
+        "line_end": 8,
+        "quote": "使用 CUT30 券后，实付金额为 ¥169.20。"
+      }
+    }
+  ],
+  "notes": "T3-P0 样本草稿：用于 spec 校验与前端 mock。",
+  "created_at": "2026-12-26T00:00:00Z",
+  "created_by": "fixture"
+}

@@ -284,6 +284,18 @@ def task_create(
     """创建任务：默认不自动执行（generate 停在 waiting_human；regression / eval 为 pending_execution）。"""
     goal_value = goal
     source_value = source
+    if task_type is TaskType.generate:
+        if entry is not None and entry not in ("prd", "dictation"):
+            _abort("generate 任务仅支持 --entry prd / dictation", 2)
+        if file is not None:
+            try:
+                text = file.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                _abort(f"读取 --file 失败：{exc}", 2)
+            if not text.strip():
+                _abort("--file 输入文件为空，无法作为 generate 来源", 2)
+        elif not goal and not source:
+            _abort("generate 任务需要 --file、--source 或 --goal 之一作为输入", 2)
     if file is not None:
         source_value = source_value or f"file:{file.as_posix()}"
         goal_value = goal_value or f"{task_type.value}：{file.name}"

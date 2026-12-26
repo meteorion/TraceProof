@@ -34,9 +34,21 @@ record_video = false        # 默认不录 video
 attempts = 2                # 编译产物最多试跑 1–2 次
 
 [model]
+provider = "openai_compatible"  # 进程内 ModelGateway 提供方（仅 OpenAI 兼容）
 base_url = ""               # OpenAI 兼容端点，如 https://api.example.com/v1 或 http://127.0.0.1:11434/v1
 model = ""                  # 模型名，如 gpt-4.1-mini
 api_key_env = "TRACEPROOF_MODEL_API_KEY"  # 存放 API Key 的环境变量名（G3-2 起改存 OS keychain）
+timeout_s = 60.0            # 单次模型调用超时（秒）
+max_retries = 2             # 结构化输出校验失败后最多修复重试次数（0–2）
+max_output_tokens = 4096    # 单次响应 token 上限
+input_price_per_mtok_usd = 0.15   # 输入 token 计价（美元 / 百万 token），用于记账与预算
+output_price_per_mtok_usd = 0.60  # 输出 token 计价（美元 / 百万 token），用于记账与预算
+retain_prompts = false      # 是否留存原始 prompt（默认不留存，仅记哈希）
+
+[secrets]
+provider = "keyring"        # OS keychain 提供方（G3-2：keyring）
+service_name = "traceproof" # keyring service 名
+model_key_name = "model.default.api_key"  # 模型密钥在 keyring 中的 username
 
 [storage]
 db_path = "data/traceproof.db"  # SQLite 状态库（相对路径按当前工作目录解析；可用 TRACEPROOF_STORAGE__DB_PATH 覆盖）

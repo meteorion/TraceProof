@@ -23,8 +23,13 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from traceproof import __version__
+from traceproof.api.compile_routes import router as compile_router
+from traceproof.api.decompose_routes import router as decompose_router
 from traceproof.api.errors import install_error_handlers
+from traceproof.api.internal_routes import router as internal_router
+from traceproof.api.project_routes import router as project_router
 from traceproof.api.report_routes import router as report_router
+from traceproof.api.spec_routes import router as spec_router
 from traceproof.api.task_routes import router as task_router
 from traceproof.config import load_config, resolve_db_path
 from traceproof.logging import get_logger
@@ -141,6 +146,11 @@ def create_app() -> FastAPI:
 
     app.include_router(task_router)
     app.include_router(report_router)
+    app.include_router(project_router)
+    app.include_router(decompose_router)
+    app.include_router(spec_router)
+    app.include_router(compile_router)
+    app.include_router(internal_router)
 
     if spike_enabled():
         from traceproof.api.spike_routes import router as spike_router
