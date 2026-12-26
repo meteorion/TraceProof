@@ -45,6 +45,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".", "../examples/demo-sut"]
 addopts = "-ra"
 filterwarnings = [
     "ignore:Using `httpx` with `starlette.testclient` is deprecated",

@@ -1,6 +1,6 @@
 # TraceProof
 
-自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。当前进度：**Phase 0 / G0-1 骨架 + G0-2 CLI / 配置 / 日志 / `doctor` + G0-3 Web 壳（7 页路由）+ G0-4 契约 v0（Pydantic v2 + JSON Schema 导出）**。
+自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。当前进度：**Phase 0 / G0-1 骨架 + G0-2 CLI / 配置 / 日志 / `doctor` + G0-3 Web 壳（7 页路由）+ G0-4 契约 v0（Pydantic v2 + JSON Schema 导出）+ G0-5 demo SUT + 示例 PRD**。
 
 - 计划与验收：[docs/project-execution-plan.md](./docs/project-execution-plan.md)（v2.0）
 - 执行看板：[docs/project-workbench.html](./docs/project-workbench.html)
@@ -19,8 +19,9 @@
 ```bash
 make install   # uv sync（backend）+ pnpm install（web）
 make dev       # 控制进程 127.0.0.1:8765 + Web dev server 127.0.0.1:5173（/api 代理到 8765）
+make demo-sut  # demo SUT 结算应用 127.0.0.1:8790（8 个缺陷开关，G0-5）
 make check     # 后端 ruff + 单元 / 契约测试 + 契约 Schema 校验；前端 tsc --noEmit + vite build
-make test-int  # 后端集成测试（应用装配 / 健康检查 / CLI start / doctor）
+make test-int  # 后端集成测试（应用装配 / 健康检查 / CLI start / doctor / demo SUT 全流程）
 make contracts # 重新导出契约 v0 JSON Schema 到 schemas/ 并校验（G0-4）
 ```
 
@@ -125,6 +126,51 @@ uv run --directory backend traceproof contracts validate ../examples/contracts/c
 - 样例文件约定（`examples/contracts/<type>.json`，变体加后缀：`case-spec-empty-assertion-draft`、`evidence-pack-incomplete`、`verdict-cannot-verify`、`event-chained`、`test-set-static`）；新增样例时在 `tests/contract/test_samples.py` 的 `SAMPLE_TYPES` 登记前缀即可。
 - `jsonschema` 只作为 dev 依赖（`uv` dev group），运行期不引入。
 
+## demo SUT 与示例 PRD（G0-5）
+
+Phase 0 的被测物随仓库携带：`examples/demo-sut/` 是一个零第三方依赖的结算应用（购物车 → 优惠券 → 余额支付），
+`examples/prd/settlement.md` 是 PRD-142（AC-1 ~ AC-4，含章节 / 行号锚点，契约样例里的引用可逐行回查）。
+
+```bash
+make demo-sut          # 等价：uv run --directory backend python ../examples/demo-sut/server.py --port 8790
+# 打开 http://127.0.0.1:8790 → 登录（buyer@demo.local / guest@demo.local / empty@demo.local）
+```
+
+**演示账号**（进程内状态，`POST /__demo/reset` 重置）：
+
+| 账号 | 身份 | 余额 | 说明 |
+|---|---|---|---|
+| `buyer@demo.local` | 会员 | ¥500.00 | 默认购物车 SKU-001 × 2 = ¥218.00，持 CUT30（有效）与 EXPIRED10（已过期） |
+| `guest@demo.local` | 非会员 | ¥500.00 | 验证会员折扣不生效 / 不可见 |
+| `empty@demo.local` | 会员 | ¥1.00 | 自然触发支付失败（余额不足） |
+
+**8 个缺陷注入开关**（默认全关；`--defects a,b` / `DEMO_SUT_DEFECTS` 启动时开启，或运行时 `PUT /__demo/defects {"enabled": [...]}`）：
+
+| id | 模拟缺陷 | 对应需求 | 正常 → 注入缺陷 |
+|---|---|---|---|
+| `coupon_stack` | 券 + 会员折扣同用时忽略优惠券 | AC-3 | ¥169.20 → **¥196.20** |
+| `threshold_gt` | 券门槛误用严格大于 | AC-1 | 小计 ¥200.00 可用 → 提示「未达到使用门槛」 |
+| `expired_coupon` | 过期券仍可抵扣 | AC-2 | EXPIRED10 提示已过期 → 可抵扣（会员实付 ¥187.20） |
+| `nonmember_discount` | 非会员也享 9 折 | AC-2 | 非会员 ¥188.00 → ¥169.20（并显示会员折扣勾选） |
+| `pay_fail_state` | 支付失败仍记已支付并耗券 | AC-4 | 订单留待支付 / 券可用 → 订单已支付 / 券已用（余额未扣） |
+| `double_submit` | 重复提交不去重 | §3.4 | 同一 `Idempotency-Key` 只建 1 单 → 建 2 单 |
+| `amount_format` | 金额不保留两位小数 | §3.3 | ¥169.20 → ¥169.2 |
+| `invalid_hint` | 无效优惠码无提示文案 | §3.3 | 提示「优惠码无效」→ 提示为空 |
+
+**demo 控制面**（仅本地演示，真实 Runner 不依赖）：
+`GET/PUT /__demo/defects`、`GET/POST /__demo/faults`（`{"pay_fail": true}` 模拟支付渠道失败）、`POST /__demo/reset`（可带 `{"defects": [...]}`）、`GET /__demo/state`（账号 / 券 / 订单调试快照）。
+
+**页面与关键 `data-testid`**（供后续 Playwright 编译产物定位器使用）：
+`/login`（`login-email` / `quick-buyer`）、`/cart`（`cart-subtotal` / `qty-plus-SKU-001` / `go-checkout`）、
+`/checkout`（`coupon-code` / `apply-coupon` / `member-discount` / `payable-amount` / `submit-order`）、
+`/orders/{id}`（`order-status` / `order-payable` / `pay-button` / `pay-success` / `pay-error`）。
+
+**PRD-142 锚点**：`examples/prd/settlement.md` 第 41 行 `**AC-3 优惠叠加计算（J1 结算主路径）**`，第 42–44 行三句原文与
+`examples/contracts/case-spec.json` 的 `Citation.line_start/line_end/quote` 逐字对应，`tests/contract/test_prd_anchors.py` 会校验；
+改 PRD 时需同步契约样例的行号与引文。
+
+测试：`tests/unit/test_demo_pricing.py`（纯函数：8 开关 + 边界 + 四舍五入）、`tests/integration/test_demo_sut.py`（真实子进程 HTTP 全流程，含 8 个开关正反例、幂等、隔离、控制面）。
+
 ## 配置（`config.toml` + 环境变量）
 
 根目录 [`config.toml`](./config.toml) 存放全部默认值（对齐执行计划 §3.5）；查找顺序：
@@ -142,7 +188,9 @@ uv run --directory backend traceproof contracts validate ../examples/contracts/c
 TraceProof/
 ├─ docs/                 计划 / 基线 / 架构 / 原型 / 工作面板
 ├─ examples/
-│  └─ contracts/          契约 v0 样例 JSON（13 个类型 + 5 个变体 = 18 个文件，双重校验）
+│  ├─ contracts/          契约 v0 样例 JSON（13 个类型 + 5 个变体 = 18 个文件，双重校验）
+│  ├─ demo-sut/           demo SUT（结算应用，8 个缺陷注入开关，零第三方依赖）
+│  └─ prd/settlement.md   PRD-142 示例 PRD（AC-1 ~ AC-4，第 42–44 行为契约引用锚点）
 ├─ schemas/               契约 v0 JSON Schema（Draft 2020-12，`make contracts` 生成）
 ├─ config.toml           默认配置（可被环境变量覆盖）
 ├─ backend/              Python 3.12 · uv + pyproject + uv.lock
@@ -161,7 +209,7 @@ TraceProof/
 │  │  ├─ assets/         用例版本 / 断言库 / 定位器 / 测试集 / 清单 / 基线（MS4）
 │  │  ├─ gateway/        进程内 ModelGateway（MS3）
 │  │  └─ db/             SQLAlchemy 模型 / Alembic 迁移（MS1）
-│  └─ tests/             unit（配置 / 日志 / doctor / CLI / Schema）/ contract（样例 + 不变量）/ integration / golden
+│  └─ tests/             unit（配置 / 日志 / doctor / CLI / Schema / demo 计价）/ contract（样例 + 不变量 + PRD 锚点）/ integration（CLI + demo SUT）/ golden
 ├─ web/                  Vite + React + TS 静态 SPA（G0-3：7 页壳）
 │  ├─ src/router/        hash 路由与 7 页元数据（ROUTES / parseHash / useRoute）
 │  ├─ src/api/           client.ts（fetch + ApiError）/ sse.ts（EventSource hook）/ types.ts
@@ -171,7 +219,7 @@ TraceProof/
 │  └─ src/styles/        tokens.css（原型 CSS 变量）/ shell.css / components.css
 ├─ docker/               control.Dockerfile / runner.Dockerfile（G0-1 骨架，G0-6 S1–S3 补全）
 ├─ scripts/dev.py        make dev 的跨平台启动器
-├─ Makefile              install / dev / check / test / test-int / bench / e2e
+├─ Makefile              install / dev / demo-sut / check / test / test-int / contracts / bench / e2e
 └─ .gitignore            忽略 data/、.venv、node_modules、web/dist 等
 ```
 
@@ -189,6 +237,6 @@ TraceProof/
 
 ## 当前状态
 
-- 已交付：G0-0 项目工作面板；G0-1 骨架 + `make dev` / `make check` + 锁文件；G0-2 Typer CLI `start` / `doctor` + 骨架命令、`config.toml` 与环境变量覆盖、JSON 日志带 `trace_id`、`doctor` 7 项；G0-3 Web 7 页壳（hash 路由、侧栏 / 顶栏布局、API client、SSE hook、错误 toast、浅 / 暗主题与紧凑密度、FastAPI 托管构建产物）；G0-4 契约 v0（13 个类型、18 个样例、13 份 JSON Schema、四道空断言守卫与 `contracts` CLI，`tests/contract` 覆盖）。
-- 下一步：G0-5 demo SUT（8 个缺陷开关 + 示例 PRD）；G0-6 技术 spike S1–S4；6 个业务页的真实交互 / 数据按执行计划在 MS1–MS6 接入。
+- 已交付：G0-0 项目工作面板；G0-1 骨架 + `make dev` / `make check` + 锁文件；G0-2 Typer CLI `start` / `doctor` + 骨架命令、`config.toml` 与环境变量覆盖、JSON 日志带 `trace_id`、`doctor` 7 项；G0-3 Web 7 页壳（hash 路由、侧栏 / 顶栏布局、API client、SSE hook、错误 toast、浅 / 暗主题与紧凑密度、FastAPI 托管构建产物）；G0-4 契约 v0（13 个类型、18 个样例、13 份 JSON Schema、四道空断言守卫与 `contracts` CLI，`tests/contract` 覆盖）；G0-5 demo SUT（零依赖结算应用 + 8 个缺陷开关 + 控制面）+ PRD-142 示例 PRD（第 42–44 行锚点与契约引用逐字对齐）。
+- 下一步：G0-6 技术 spike S1–S4（Runner 镜像内 Playwright Python + browser-use、薄 Runner 分片与超时、单进程托管 SPA + 内嵌 worker、SQLite WAL 租约恢复）；6 个业务页的真实交互 / 数据按执行计划在 MS1–MS6 接入。
 - `make bench` / `make e2e` 目前为占位输出（分别属 G5-3 / MS6）。

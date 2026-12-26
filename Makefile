@@ -1,11 +1,14 @@
 SHELL := /bin/sh
 
-.PHONY: help install dev check test test-int contracts bench e2e clean
+DEMO_SUT_PORT ?= 8790
+
+.PHONY: help install dev demo-sut check test test-int contracts bench e2e clean
 
 help:
 	@echo "TraceProof targets:"
 	@echo "  make install   uv sync (backend) + pnpm install (web)"
 	@echo "  make dev       control process (127.0.0.1:8765) + web dev server (127.0.0.1:5173)"
+	@echo "  make demo-sut  demo SUT settlement app with 8 defect switches (127.0.0.1:$${DEMO_SUT_PORT:-8790})"
 	@echo "  make check     backend ruff + unit/contract tests + schema freshness; web tsc --noEmit + vite build"
 	@echo "  make test-int  backend integration tests (tests/integration)"
 	@echo "  make contracts re-export contract v0 JSON Schemas to schemas/*.schema.json and verify"
@@ -19,6 +22,9 @@ install:
 
 dev:
 	uv run --directory backend python ../scripts/dev.py
+
+demo-sut:
+	uv run --directory backend python ../examples/demo-sut/server.py --port $(DEMO_SUT_PORT)
 
 check:
 	uv run --directory backend ruff check .
