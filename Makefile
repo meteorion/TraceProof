@@ -38,7 +38,7 @@ test:
 	uv run --directory backend pytest -q tests/unit tests/contract
 
 test-int:
-	uv run --directory backend pytest -q tests/integration
+	uv run --directory backend --group runner pytest -q tests/integration
 
 contracts:
 	uv run --directory backend traceproof contracts export

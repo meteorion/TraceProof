@@ -1,16 +1,35 @@
 # syntax=docker/dockerfile:1
-# Runner 镜像（G0-1 骨架；真实依赖在 G0-6 S1 / G3-5 / G5-2 精确锁定后补齐）
-# 目标形态（ADR-23）：Python 3.12 + Chromium + Playwright Python + browser-use（精确 patch），
-# 无控制面依赖、非 root、只读根 + tmpfs 工作区、无宿主挂载、无 docker socket、出网走白名单代理。
+# Runner 镜像（G0-6 S1 锁定；ADR-23 单镜像双入口）
+#
+# 依赖版本唯一定义在 backend/pyproject.toml 的 `runner` 组 + backend/uv.lock（--frozen）：
+#   playwright==1.56.0（驱动 + Chromium build 1194）· browser-use==0.11.1
+# 同一镜像双入口：
+#   1) Playwright 编译 / 执行：python -m traceproof.spikes.s2_thin_runner --manifest ... --shard 0/1 --out ...
+#   2) browser-use 有界探索：  python -m traceproof.spikes.s1_env --base-url ... --out ...
+# 约束：只装 runner 组（不含控制面依赖）；模型密钥运行时注入、不进镜像；非 root。
+#
+# 本地验证（需 Docker 引擎；G0-6 施工机 Docker Desktop 无法启动，镜像构建待在可用环境补验）：
+#   docker build -f docker/runner.Dockerfile -t traceproof-runner:0.0.1 .
+#   docker run --rm traceproof-runner:0.0.1 python -m traceproof.spikes.s1_env --help
 
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PYTHONPATH=/app/backend
 COPY --from=ghcr.io/astral-sh/uv:0.11.31 /uv /uvx /bin/
 
 RUN useradd --create-home --uid 10002 runner
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock ./
-# TODO(G0-6 S1): 追加精确版本 browser-use / playwright，安装 Chromium 并固化镜像 digest
-CMD ["python", "-c", "print('traceproof runner image skeleton (G0-1); runner entry lands in G2-1')"]
+# 只装 runner 组（playwright + browser-use 及传递依赖），不装 fastapi / typer 等控制面依赖
+RUN uv sync --frozen --no-install-project --only-group runner \
+ && /app/backend/.venv/bin/playwright install --with-deps chromium \
+ && chmod -R a+rX /ms-playwright
+COPY backend/traceproof ./traceproof
+ENV PATH="/app/backend/.venv/bin:${PATH}"
+
+USER runner
+CMD ["python", "-c", "import importlib.metadata as m, pathlib; print('traceproof runner:', 'playwright', m.version('playwright'), '| browser-use', m.version('browser-use'), '|', [p.name for p in pathlib.Path('/ms-playwright').glob('chromium*')])"]

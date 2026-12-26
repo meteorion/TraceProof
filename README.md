@@ -1,9 +1,10 @@
 # TraceProof
 
-自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。当前进度：**Phase 0 / G0-1 骨架 + G0-2 CLI / 配置 / 日志 / `doctor` + G0-3 Web 壳（7 页路由）+ G0-4 契约 v0（Pydantic v2 + JSON Schema 导出）+ G0-5 demo SUT + 示例 PRD**。
+自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。当前进度：**Phase 0 / MS0 收口 — G0-1 骨架 + G0-2 CLI / 配置 / 日志 / `doctor` + G0-3 Web 壳（7 页路由）+ G0-4 契约 v0（Pydantic v2 + JSON Schema 导出）+ G0-5 demo SUT + 示例 PRD + G0-6 技术 spike S1–S4（结论见 [spike 报告](./docs/spike-g0-6-report.md)）**。
 
 - 计划与验收：[docs/project-execution-plan.md](./docs/project-execution-plan.md)（v2.0）
 - 执行看板：[docs/project-workbench.html](./docs/project-workbench.html)
+- Spike 结论：[docs/spike-g0-6-report.md](./docs/spike-g0-6-report.md)（S1–S4）
 - 功能基线：[docs/ui-test-platform-feature-map.md](./docs/ui-test-platform-feature-map.md)（v0.6）
 - 架构基线：[docs/architecture-optimization-v0.3.md](./docs/architecture-optimization-v0.3.md)
 
@@ -21,7 +22,7 @@ make install   # uv sync（backend）+ pnpm install（web）
 make dev       # 控制进程 127.0.0.1:8765 + Web dev server 127.0.0.1:5173（/api 代理到 8765）
 make demo-sut  # demo SUT 结算应用 127.0.0.1:8790（8 个缺陷开关，G0-5）
 make check     # 后端 ruff + 单元 / 契约测试 + 契约 Schema 校验；前端 tsc --noEmit + vite build
-make test-int  # 后端集成测试（应用装配 / 健康检查 / CLI start / doctor / demo SUT 全流程）
+make test-int  # 集成测试（含 runner 组：S1–S4 spike、demo SUT 全流程、CLI start / doctor；需装好 Chromium）
 make contracts # 重新导出契约 v0 JSON Schema 到 schemas/ 并校验（G0-4）
 ```
 
@@ -82,11 +83,11 @@ uv run --directory backend traceproof doctor [--json]         # 7 项环境自�
 | `uv` | 存在且可执行 | 安装 uv 并重开终端 |
 | `sqlite` | ≥ 3.35 且 WAL 可用（临时文件实测） | 升级 Python / uv |
 | `build_chain` | node / pnpm 可用、`web/dist` 已构建（缺 dist 为 WARN） | `corepack enable`；`pnpm --dir web build` |
-| `playwright` | Playwright Python 包 + Chromium 浏览器 | 在 G0-6 S1 锁定精确版本后 `uv add playwright` 并 `playwright install chromium` |
+| `playwright` | Playwright Python 包 + Chromium 浏览器 | `uv run --directory backend playwright install chromium`（版本已锁 1.56.0，G0-6 S1） |
 | `docker` | Docker Engine 可达 | 启动 Docker Desktop；未装 Docker 时只允许 demo SUT，`runner.allow_real_env` 保持 false |
 | `model` | `[model]` 已配置、非本地需 API Key、`GET {base_url}/models` 可达 | 配置 `config.toml` 的 `[model]` 与 `TRACEPROOF_MODEL_API_KEY`；密钥不进配置文件 |
 
-> 在尚未完成 G0-6 S1、未启动 Docker Desktop、未配置模型时，`doctor` 会如实报 FAIL 并给出修复步骤（退出码 1）；G0 门禁要求三项都补齐后全绿。
+> Playwright 版本已在 G0-6 S1 锁定（`1.56.0`）并通过 `doctor`；Docker 引擎未启动、`[model]` 未配置时 `doctor` 会如实报 FAIL 并给出修复步骤（退出码 1）。G0 门禁的环境前提（I-6）要求 Docker / 模型就绪后全绿。
 
 ## 契约 v0（G0-4）
 
@@ -171,6 +172,31 @@ make demo-sut          # 等价：uv run --directory backend python ../examples/
 
 测试：`tests/unit/test_demo_pricing.py`（纯函数：8 开关 + 边界 + 四舍五入）、`tests/integration/test_demo_sut.py`（真实子进程 HTTP 全流程，含 8 个开关正反例、幂等、隔离、控制面）。
 
+## 技术 spike（G0-6 S1–S4）
+
+结论与实测数据见 [`docs/spike-g0-6-report.md`](./docs/spike-g0-6-report.md)。原型代码集中在 `backend/traceproof/spikes/`（标注为 G0-6，MS1 / MS2 用正式模块替换或吸收）。
+
+| Spike | 结论 | 原型 / 入口 |
+|---|---|---|
+| S1 单 Runner 镜像依赖（Py3.12 + Playwright + Chromium + browser-use） | 本地等价通过；`docker build` 待 Docker 引擎可用补验 | `docker/runner.Dockerfile`（runner 组：`playwright==1.56.0`、`browser-use==0.11.1`、`pydantic-settings`）；`python -m traceproof.spikes.s1_env --base-url … --out …` |
+| S2 薄 Runner：分片 / 单用例超时 / 结果 JSON + 证据目录 | 通过（3 条用例 2 进程，2 pass + 1 timeout） | `examples/spikes/s2_manifest.json`；`python -m traceproof.spikes.s2_thin_runner --manifest … --shard 0/2 --out … --base-url …` |
+| S3 单进程托管 SPA + 内嵌 worker | 通过 | `TRACEPROOF_SPIKE_WORKER=1 TRACEPROOF_SPIKE_DB=… traceproof start`；`POST/GET /api/spike/tasks`（仅该 env 开启时挂载） |
+| S4 SQLite WAL + 租约恢复 + 阶段幂等提交 | 通过（原型级；MS1 需补租约心跳） | `python -m traceproof.spikes.s4_lease --db … --owner … --enqueue s1 s2 s3 --once` |
+
+```bash
+# 集成测试（S1–S4 + demo SUT + CLI）；需要 runner 组与 Chromium
+make test-int
+# 首次准备 runner 依赖与浏览器
+uv sync --directory backend --group runner
+uv run --directory backend --group runner playwright install chromium
+# 手工跑 S2 分片（先 make demo-sut）
+uv run --directory backend python -m traceproof.spikes.s2_thin_runner \
+  --manifest ../examples/spikes/s2_manifest.json --shard 0/2 --out /tmp/tp-s2 --base-url http://127.0.0.1:8790
+```
+
+- 本机（Windows + 代理）注意：`playwright install chromium` 若下载器报代理 400，可手动下载 build 1194 解压到 `%LOCALAPPDATA%\ms-playwright\`；`browser_env.py` 会按 `default → channel=chromium → channel=msedge` 兜底启动。
+- S3 的 env 开关与 `/api/spike/*` 是临时脚手架，MS1 落地正式 worker / `/api/tasks` 后删除。
+
 ## 配置（`config.toml` + 环境变量）
 
 根目录 [`config.toml`](./config.toml) 存放全部默认值（对齐执行计划 §3.5）；查找顺序：
@@ -190,7 +216,8 @@ TraceProof/
 ├─ examples/
 │  ├─ contracts/          契约 v0 样例 JSON（13 个类型 + 5 个变体 = 18 个文件，双重校验）
 │  ├─ demo-sut/           demo SUT（结算应用，8 个缺陷注入开关，零第三方依赖）
-│  └─ prd/settlement.md   PRD-142 示例 PRD（AC-1 ~ AC-4，第 42–44 行为契约引用锚点）
+│  ├─ prd/settlement.md   PRD-142 示例 PRD（AC-1 ~ AC-4，第 42–44 行为契约引用锚点）
+│  └─ spikes/s2_manifest.json  S2 薄 Runner 的 3 条演示用例（pass / pass / timeout）
 ├─ schemas/               契约 v0 JSON Schema（Draft 2020-12，`make contracts` 生成）
 ├─ config.toml           默认配置（可被环境变量覆盖）
 ├─ backend/              Python 3.12 · uv + pyproject + uv.lock
@@ -208,8 +235,9 @@ TraceProof/
 │  │  ├─ generation/     PRD 锚点 / AI 拆解 / 确认点 / 编译器（MS3）
 │  │  ├─ assets/         用例版本 / 断言库 / 定位器 / 测试集 / 清单 / 基线（MS4）
 │  │  ├─ gateway/        进程内 ModelGateway（MS3）
+│  │  ├─ spikes/         G0-6 原型：browser_env / s1_env / s2_thin_runner / s4_lease（S3 复用 SpikeWorker）
 │  │  └─ db/             SQLAlchemy 模型 / Alembic 迁移（MS1）
-│  └─ tests/             unit（配置 / 日志 / doctor / CLI / Schema / demo 计价）/ contract（样例 + 不变量 + PRD 锚点）/ integration（CLI + demo SUT）/ golden
+│  └─ tests/             unit / contract / integration（CLI、demo SUT、G0-6 spike S1–S4）/ golden
 ├─ web/                  Vite + React + TS 静态 SPA（G0-3：7 页壳）
 │  ├─ src/router/        hash 路由与 7 页元数据（ROUTES / parseHash / useRoute）
 │  ├─ src/api/           client.ts（fetch + ApiError）/ sse.ts（EventSource hook）/ types.ts
@@ -217,7 +245,7 @@ TraceProof/
 │  ├─ src/components/    Sidebar / Topbar / Toast / PagePlaceholder / SseProbe / Icon
 │  ├─ src/pages/         OverviewPage（真实健康检查 + 页面地图）+ 6 个业务页占位 + blueprints.ts
 │  └─ src/styles/        tokens.css（原型 CSS 变量）/ shell.css / components.css
-├─ docker/               control.Dockerfile / runner.Dockerfile（G0-1 骨架，G0-6 S1–S3 补全）
+├─ docker/               control.Dockerfile / runner.Dockerfile（runner 已在 G0-6 S1 锁定依赖与 Chromium）
 ├─ scripts/dev.py        make dev 的跨平台启动器
 ├─ Makefile              install / dev / demo-sut / check / test / test-int / contracts / bench / e2e
 └─ .gitignore            忽略 data/、.venv、node_modules、web/dist 等
@@ -237,6 +265,8 @@ TraceProof/
 
 ## 当前状态
 
-- 已交付：G0-0 项目工作面板；G0-1 骨架 + `make dev` / `make check` + 锁文件；G0-2 Typer CLI `start` / `doctor` + 骨架命令、`config.toml` 与环境变量覆盖、JSON 日志带 `trace_id`、`doctor` 7 项；G0-3 Web 7 页壳（hash 路由、侧栏 / 顶栏布局、API client、SSE hook、错误 toast、浅 / 暗主题与紧凑密度、FastAPI 托管构建产物）；G0-4 契约 v0（13 个类型、18 个样例、13 份 JSON Schema、四道空断言守卫与 `contracts` CLI，`tests/contract` 覆盖）；G0-5 demo SUT（零依赖结算应用 + 8 个缺陷开关 + 控制面）+ PRD-142 示例 PRD（第 42–44 行锚点与契约引用逐字对齐）。
-- 下一步：G0-6 技术 spike S1–S4（Runner 镜像内 Playwright Python + browser-use、薄 Runner 分片与超时、单进程托管 SPA + 内嵌 worker、SQLite WAL 租约恢复）；6 个业务页的真实交互 / 数据按执行计划在 MS1–MS6 接入。
+- 已交付：G0-0 项目工作面板；G0-1 骨架 + `make dev` / `make check` + 锁文件；G0-2 Typer CLI `start` / `doctor` + 骨架命令、`config.toml` 与环境变量覆盖、JSON 日志带 `trace_id`、`doctor` 7 项；G0-3 Web 7 页壳（hash 路由、侧栏 / 顶栏布局、API client、SSE hook、错误 toast、浅 / 暗主题与紧凑密度、FastAPI 托管构建产物）；G0-4 契约 v0（13 个类型、18 个样例、13 份 JSON Schema、四道空断言守卫与 `contracts` CLI，`tests/contract` 覆盖）；G0-5 demo SUT（零依赖结算应用 + 8 个缺陷开关 + 控制面）+ PRD-142 示例 PRD（第 42–44 行锚点与契约引用逐字对齐）；G0-6 技术 spike S1–S4（见 [spike 报告](./docs/spike-g0-6-report.md)；S1 Docker 镜像构建待有引擎环境补验）。
+- 测试：unit + contract 172 passed；integration 26 passed（`make test-int`）。
+- 下一步：MS1 编排内核（G1-1 SQLite 迁移 / G1-2 状态机 + 事件审计链 / G1-3 内嵌 worker + 租约恢复 / G1-4 task API / CLI / G1-5 并发与取消）；6 个业务页的真实交互 / 数据按执行计划在 MS1–MS6 接入。
+- 环境待补：Docker Desktop 引擎（启动失败，`doctor` docker 项 FAIL）、`[model]` 配置（`doctor` model 项 FAIL）；`playwright` 项在安装 Chromium 后已 PASS。
 - `make bench` / `make e2e` 目前为占位输出（分别属 G5-3 / MS6）。

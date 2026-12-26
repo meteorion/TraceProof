@@ -1,0 +1,61 @@
+{
+  "run_id": "RUN-261226-901",
+  "base_url": "http://127.0.0.1:8790",
+  "defaults": {
+    "timeout_s": 60,
+    "step_timeout_ms": 10000
+  },
+  "cases": [
+    {
+      "case_id": "TC-SPIKE-001",
+      "title": "会员登录 → 结算 → CUT30 + 会员 9 折 → 实付 ¥169.20",
+      "timeout_s": 25,
+      "steps": [
+        { "key": "s1", "goto": "/login" },
+        { "key": "s2", "click": "[data-testid='quick-buyer']" },
+        { "key": "s3", "wait_selector": "[data-testid='cart-subtotal']" },
+        { "key": "s4", "click": "[data-testid='go-checkout']" },
+        { "key": "s5", "wait_selector": "[data-testid='payable-amount']" },
+        { "key": "s6", "click": "[data-testid='coupon-chip-CUT30']" },
+        { "key": "s7", "check": "[data-testid='member-discount']" },
+        { "key": "s8", "wait_text": { "selector": "[data-testid='payable-amount']", "contains": "¥169.20" } }
+      ],
+      "asserts": [
+        { "key": "a1", "selector": "[data-testid='payable-amount']", "equals": "¥169.20" },
+        { "key": "a2", "selector": "[data-testid='coupon-off']", "contains": "30.00" }
+      ]
+    },
+    {
+      "case_id": "TC-SPIKE-002",
+      "title": "非会员登录 → 结算页显示无会员折扣提示，实付 ¥218.00",
+      "timeout_s": 25,
+      "steps": [
+        { "key": "s1", "goto": "/login" },
+        { "key": "s2", "click": "[data-testid='quick-guest']" },
+        { "key": "s3", "wait_selector": "[data-testid='cart-subtotal']" },
+        { "key": "s4", "click": "[data-testid='go-checkout']" },
+        { "key": "s5", "wait_selector": "[data-testid='nonmember-note']" }
+      ],
+      "asserts": [
+        { "key": "a1", "selector": "[data-testid='nonmember-note']", "contains": "非会员不享会员折扣" },
+        { "key": "a2", "selector": "[data-testid='payable-amount']", "equals": "¥218.00" }
+      ]
+    },
+    {
+      "case_id": "TC-SPIKE-003",
+      "title": "慢用例：等待永不出现的元素（验证单用例墙钟超时）",
+      "timeout_s": 1.5,
+      "steps": [
+        { "key": "s1", "goto": "/login" },
+        {
+          "key": "s2",
+          "wait_selector": "[data-testid='spike-never-appears']",
+          "timeout_ms": 30000
+        }
+      ],
+      "asserts": [
+        { "key": "a1", "selector": "[data-testid='spike-never-appears']", "contains": "never" }
+      ]
+    }
+  ]
+}
