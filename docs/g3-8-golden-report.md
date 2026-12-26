@@ -151,12 +151,38 @@ pass 明细：passed=True cases=16 deny=3
 - **F3 未映射候选**：FakeModelGateway 在正确拆解输出外多吐 1 条无引用、无锚点、标题/步骤与黄金 AC 无重合的候选 → 生成结果与报告都含 `unmatched_candidates=1` 及明细（`draft_index=17`、`title="zzzzzz qqqqqq"`）；`cases` 仍只含 17 条可映射候选；报告 `mapped_candidates=17`、`total_candidates=18`，全候选 `citation_accuracy` 与 `candidate_adoption_rate` 均为 `17/18≈0.9444`，`passed=False` 且 `failures` 含 `citation_accuracy:`；可映射诊断值仍为 `1.0`，`adoption_rate` 仍为预期候选口径 `14/14=1.0`。
 - **F4 独立任务作用域与 usage**：同一个 FakeModelGateway 连续运行两次标定，两次 `call.task_id` 互不相同、均以 `golden:` 开头且不超过 `TASK_SCOPE_MAX_LEN=24`，`budget=None` 保持默认；显式 `task_scope="golden:explicit-01"` 与 `task_budget_usd=0.25` 原样透传到网关，超长 scope 抛 `ValueError`。用临时目录 `UsageStore` 让网关每次调用记录 `$0.125`：两次报告各自 `usage.recorded_calls=1`、`usage.cost_usd=0.125` 且 `task_scope` 不同，不跨次累计；无 `UsageStore` 的 Fake 网关为 `calls=1`、`recorded_calls=0`、`cost_usd=0.0`。真实 `OpenAICompatibleGateway(AppConfig(), store=store)` 仅做挂载识别断言（不联网）。
 
-## 5. 真实标定（Wave 3.3）入口与待办
+## 5. 真实标定结果（Wave 3.3，2026-12-26）
 
-真实标定入口已实现于 `backend/traceproof/generation/golden_run.py`（G3-8 / T3-10）：`run_golden_generation` 走真实 `OpenAICompatibleGateway` 调 `DecomposeOutput`，真实网关会经配置的 `UsageStore` 把每次调用写入 SQLite 的 `model_usage` 表（`backend/traceproof/gateway/usage.py`，**真实标定会落 usage SQLite**）；随后把拆解候选经 review 守卫转成 `GenerationResult`（结果格式见 `docs/ms3-api-contract.md` §2.1），再调 `evaluate_and_write` 评估并写报告。CLI 与 `make golden-calibrate` 已接好，**未配置模型时退出码 2 且不产出任何假数值**；当前仓库无真实模型 key，本节仍无真实指标。
+真实标定入口已实现于 `backend/traceproof/generation/golden_run.py`（G3-8 / T3-10）：`run_golden_generation` 走真实 `OpenAICompatibleGateway` 调 `DecomposeOutput`，真实网关会经配置的 `UsageStore` 把每次调用写入 SQLite 的 `model_usage` 表（`backend/traceproof/gateway/usage.py`）；随后把拆解候选经 review 守卫转成 `GenerationResult`（结果格式见 `docs/ms3-api-contract.md` §2.1），再调 `evaluate_and_write` 评估并写报告。CLI 与 `make golden-calibrate` 已接好，未配置模型时退出码 2 且不产出假数值。
 
-1. 前置：在 `backend/config/config.toml`（或环境变量）配置 `[model]` 的 `base_url`、`model` 和 `TRACEPROOF_MODEL_API_KEY`，`traceproof doctor` 的 model 项通过。
-2. 运行真实管线并评估（默认写 `data/golden-generation.json` 与 `data/golden-report.json`）：
+### 5.1 运行环境与命令
+
+- 端点：`https://tokens.store/v1`（灵拓 Tokens Store，OpenAI 兼容），模型 `deepseek-v4.1-flash`，密钥经环境变量 `AI_DASHSCOPE_API_KEY` 解析（不写入仓库）。
+- `traceproof doctor`：7 通过 / 0 警告 / 0 失败（model 项可达）。
+- 运行时间：2026-12-26 21:53:32–21:54:26（+08:00），单次 CLI 实际耗时约 54 秒。
+- 命令：`uv run --directory backend python -m traceproof.generation.golden_run --golden ../examples/golden/golden_set.json --result-out ../data/golden-generation.json --report-out ../data/golden-report.json`
+- 生成结果与报告：`data/golden-generation.json`、`data/golden-report.json`（均已被 `.gitignore` 的 `data/` 排除，不随仓库提交；报告可通过上述命令复现）。
+- `run_id=RUN-GOLDEN-261226-135339-5d66a4`，`generated_at=2026-12-26T13:54:26Z`，退出码 0（`passed=True`）。
+
+### 5.2 实测指标
+
+| 指标 | 实测值 | 门槛 | 判定 |
+| --- | --- | --- | --- |
+| `citation_accuracy`（全候选口径，推荐门禁） | `16/16 = 1.0`；`mapped_citation_accuracy=1.0`；`unmatched_candidates=0`、`total_candidates=16` | ≥0.95 | 通过 |
+| `adoption_rate`（预期候选口径，信息性） | `5/14 = 0.3571`（`expected_adopted=5`、`expected_matched=5`、`expected_total=14`） | 目标 0.60，`gated=False` | 记录（未达目标，不阻塞门禁） |
+| `candidate_adoption_rate`（全候选口径，信息性） | `16/16 = 1.0` | 目标 0.60，`gated=False` | 通过（信息性） |
+| `empty_assertion_interception_rate` | `3/3 = 1.0`（GC-005 / GC-011 / GC-016 均在 review 守卫拦截） | ==1.0 | 通过 |
+| `unsupported_expected_leaks` | `0`（3 条无依据样本均无 expected 泄漏） | ==0 | 通过 |
+| 总判定 | `passed=True`、`failures=[]`、`missing_ac_ids=[]`、`ignored_ac_ids=[]` | — | 通过 |
+
+- 记账：`usage.task_scope=golden:d9b72ad4:aa6c291e`、`usage.calls=1`、`usage.recorded_calls=2`、`usage.cost_usd=0.005091`（`model_usage` 实测落库）。
+- 逐 AC 差异（信息性）：AC-M1-01 缺 2 条预期候选匹配，AC-M1-02 / AC-M1-03 / AC-M2-05 / AC-M3-01 / AC-M3-02 / AC-M3-03 / AC-M3-04 各缺 1 条，合计 9/14 预期候选未匹配；其余 AC-M1-04、AC-M2-01～AC-M2-04 命中。16 条 AC 均生成了可映射候选（每条 1 个候选），全候选引用准确率 100%。
+- 已知限制（沿用）：`adoption_rate` 是标题 / 步骤 2-gram Dice ≥0.8 的启发式匹配，未匹配不等于候选错误；本次未触发门禁修复轮（门禁指标全过），后续如提升预期候选覆盖率可对拆解 prompt 做 1 轮修复后复测。
+
+### 5.3 历史待办（已由上述实测替代）
+
+1. 前置：在 `config.toml`（或环境变量）配置 `[model]` 的 `base_url`、`model` 和密钥环境变量名，`traceproof doctor` 的 model 项通过（已完成，见 5.1）。
+2. 运行真实管线并评估（默认写 `data/golden-generation.json` 与 `data/golden-report.json`，已完成）：
 
    ```powershell
    make golden-calibrate
@@ -172,7 +198,7 @@ pass 明细：passed=True cases=16 deny=3
     - 每次 `run_golden_generation` / `run_calibration` 默认使用独立任务作用域 `golden:{sha256(source_id) 前 8 位}:{sha256(run_id) 前 8 位}`，共 24 字符（对齐 `ModelUsageRow.task_id` 的 `String(24)`）；`run_id` 缺省自动生成为 `RUN-GOLDEN-<UTC 时间戳>-<6 位随机>`；Python 入口 `run_golden_generation` / `run_calibration` 另接受可选 `task_scope` 参数（长度上限 24，调用方应保证跨次唯一），CLI 仅新增 `--task-budget`。
     - 真实网关的预算检查仍由 `UsageStore` 与 `OpenAICompatibleGateway` 执行；`budget=None` 时使用配置默认 `$1/任务、$10/日`，但每次标定是独立任务作用域，不再跨次累计任务预算；日预算仍按 UTC 日跨作用域累计。`--task-budget` 可为本次标定显式覆盖任务预算，不传时保持原默认语义；`≤0` 由 CLI 拒绝。
     - `GoldenRunReport.usage`（`GoldenRunUsage`：`task_scope`、`calls`、`recorded_calls`、`cost_usd`）从 `UsageStore` 按本次 `task_scope` 查询 `model_usage` 汇总；没有 `UsageStore` 的 Fake/离线网关记 `calls=1`、`recorded_calls=0`、`cost_usd=0.0`。CLI 摘要同步打印 `task_scope`、`unmatched_candidates`、`total_candidates` 及 `usage_calls=... usage_recorded_calls=... usage_cost_usd=...`。
-3. 回填本报告「真实标定」小节：`citation_accuracy`（全候选口径，附 `unmatched_candidates` 与 `mapped_citation_accuracy`）、`adoption_rate`、`candidate_adoption_rate`、`empty_assertion_interception_rate`、`unsupported_expected_leaks` 的真实值 + 逐 AC 明细（尤其是无依据样本 GC-005/GC-011/GC-016 的 guard 记录）以及 `usage` 记账。
+3. 回填本报告「真实标定」小节：`citation_accuracy`（全候选口径，附 `unmatched_candidates` 与 `mapped_citation_accuracy`）、`adoption_rate`、`candidate_adoption_rate`、`empty_assertion_interception_rate`、`unsupported_expected_leaks` 的真实值 + 逐 AC 明细（尤其是无依据样本 GC-005/GC-011/GC-016 的 guard 记录）以及 `usage` 记账（已完成，见 5.2）。
 4. 已确认的字段映射：`golden_run._case_generation` 把 `review` 阶段守卫记录为 `GuardOutcome(stage=GuardStage.REVIEW, blocked=..., code=...)`；候选 `status` 为 `adopted` 表示候选已按 `ac_refs`/锚点/标题归属到该 AC 并进入其候选列表，是否进入 spec 由守卫阻断与否体现。真实模型下黄金集 16 条 AC 的覆盖、守卫拦截与排序仍需用真实输出复核；若真实输出未命中任一黄金 AC，会通过 `missing_ac_ids` 体现。
 5. 黄金集无依据样本在真实输出下若模型未给出候选或给出空步骤，`golden_run` 仍按所属 AC 生成 review 守卫记录（缺候选时 `blocked=False` 不构成本 AC 的拦截，指标按评估器口径计为泄漏/未拦截）。
 6. 完全无法归属任何黄金 AC 的模型候选会进入 `unmatched_candidates`（F3），计入全候选口径分母；`make eval-golden` 复评结果 JSON 时不会保留这部分扩展字段，需以 `make golden-calibrate` 的报告为准。
@@ -183,9 +209,9 @@ pass 明细：passed=True cases=16 deny=3
 
 已知限制：
 
-1. **无真实数值**：本文第 4 节全部为合成 fixture；真实标定未运行（第 5 节为待办）。
+1. **真实标定已跑通（单次样本）**：本文第 4 节为合成 fixture 回归，第 5 节为 2026-12-26 真实端点 `https://tokens.store/v1` / `deepseek-v4.1-flash` 的单次实测结果；模型输出存在非确定性，后续换模型或改 prompt 需重新标定并对比。
 2. **采纳率是启发式**：标题/步骤 2-gram Dice 阈值 0.8 对中文措辞差异敏感；仅作信息性指标，不设门禁。
 3. **引用命中含宽松回退**：章节匹配 + （quote 子串 **或** 行号重叠）即算命中，比「必须回引原句」宽松；如需严格模式需加开关（当前无开关）。
 4. **黄金集场景单一**：16 条全为 `normal`，未覆盖 boundary/exception/permission 等场景类型；模块覆盖 3 个已满足门槛，但结论不宜外推到全场景。
 5. **依赖真实管线形状**：评估器本身不依赖 DB/网络，但真实标定依赖管线导出的 JSON 字段与契约一致（生成侧模型已容忍多余字段，缺字段仍会失败）。
-6. **口径并存与未真机验证**：`golden_eval` 4 指标是可映射候选口径，`golden_run` 报告推荐的 `citation_accuracy`（门禁）与 `candidate_adoption_rate` 是全候选口径，`adoption_rate` 仍是预期候选口径；F3/F4 行为目前只由合成 fixture 与临时 SQLite 测试验证，未用真实模型/真实网关联网运行。
+6. **口径并存**：`golden_eval` 4 指标是可映射候选口径，`golden_run` 报告推荐的 `citation_accuracy`（门禁）与 `candidate_adoption_rate` 是全候选口径，`adoption_rate` 仍是预期候选口径；F3/F4 行为已由合成 fixture、临时 SQLite 测试及本次真实模型/真实网关联网标定共同覆盖；`adoption_rate`（预期候选匹配）如实记录为 0.3571，未达信息性目标 0.60。
