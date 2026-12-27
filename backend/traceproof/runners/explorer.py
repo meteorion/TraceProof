@@ -658,7 +658,7 @@ class BrowserUseExplorerAdapter:
         url = redact_sensitive_text(step.url) if step.url else None
         notes = redact_sensitive_text(step.notes)
         status: StepStatus = step.status
-        if not guard.check(url).allowed:
+        if url and not guard.check(url).allowed:
             status = "skipped"
             marker = "domain_not_allowed"
             notes = f"{notes} | {marker}".strip(" |") if marker not in notes else notes

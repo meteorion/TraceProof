@@ -29,6 +29,8 @@ from traceproof.api.compile_routes import router as compile_router
 from traceproof.api.decompose_routes import router as decompose_router
 from traceproof.api.errors import install_error_handlers
 from traceproof.api.eval_routes import router as eval_router
+from traceproof.api.explore_demo_routes import ExploreDemoManager
+from traceproof.api.explore_demo_routes import router as explore_demo_router
 from traceproof.api.internal_routes import router as internal_router
 from traceproof.api.manifest_routes import router as manifest_router
 from traceproof.api.project_routes import router as project_router
@@ -101,6 +103,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     cfg = load_config()
     store = OrchestrationStore(resolve_db_path(cfg))
     evidence = build_evidence_store(cfg)
+    explore_demo = ExploreDemoManager(cfg)
     worker = OrchestratorWorker(
         store,
         executor=build_stage_executor(cfg, store, evidence=evidence),
@@ -108,8 +111,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         lease_ttl=worker_lease_ttl_s(),
         poll_interval=_WORKER_POLL_INTERVAL_S,
     )
+    app.state.config = cfg
     app.state.store = store
     app.state.evidence_store = evidence
+    app.state.explore_demo = explore_demo
     app.state.worker = worker
     await worker.start()
     logger.info("api.worker_started owner=%s concurrency=%s", worker.owner, worker.concurrency)
@@ -127,11 +132,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         if spike_worker is not None:
             await spike_worker.stop()
             app.state.spike_store = None
+        await explore_demo.shutdown()
         await worker.stop()
         store.close()
         app.state.store = None
         app.state.evidence_store = None
+        app.state.explore_demo = None
         app.state.worker = None
+        app.state.config = None
         logger.info("api.worker_stopped")
 
 
@@ -153,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(task_router)
     app.include_router(report_router)
     app.include_router(eval_router)
+    app.include_router(explore_demo_router)
     app.include_router(case_router)
     app.include_router(assertion_router)
     app.include_router(set_router)

@@ -111,7 +111,7 @@ class CaseAssertion:
         return self.expected is not None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "key": self.key,
             "kind": self.kind,
             "target": self.target,
@@ -121,6 +121,9 @@ class CaseAssertion:
             "extract": self.extract,
             "probe": self.probe,
         }
+        if self.timeout_ms is not None:
+            data["timeout_ms"] = self.timeout_ms
+        return data
 
 
 @dataclass(frozen=True)
@@ -153,6 +156,25 @@ class CaseDefinition:
     data: dict[str, Any] = field(default_factory=dict)
     capture: CaptureOptions = field(default_factory=CaptureOptions)
     notes: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """序列化为 ``load_case_data`` 可无损回读的用例定义。"""
+        data: dict[str, Any] = {
+            "case_id": self.case_id,
+            "case_version": self.case_version,
+            "title": self.title,
+            "steps": [step.to_dict() for step in self.steps],
+            "assertions": [assertion.to_dict() for assertion in self.assertions],
+            "data": dict(self.data),
+            "capture": self.capture.to_dict(),
+        }
+        if self.env is not None:
+            data["env"] = self.env
+        if self.timeout_s is not None:
+            data["timeout_s"] = self.timeout_s
+        if self.notes is not None:
+            data["notes"] = self.notes
+        return data
 
 
 def parse_shard(spec: str) -> tuple[int, int]:

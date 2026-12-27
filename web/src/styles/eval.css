@@ -1,0 +1,429 @@
+/* 评测与设置（EvalPage）样式：全部规则限定在 .eval-page 下，
+   视觉对齐 docs/prototype/index.html §7（“评测与设置”，约 1944–2047 行）；
+   仅复用 tokens.css / shell.css / components.css 的 token 与基础类，不引入外部资源。 */
+
+/* ---------- 作用域内补齐基础类（shell 未提供的部分） ---------- */
+.eval-page .mono {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.eval-page .note {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+.eval-page .badge.b-plain {
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.eval-page .badge.b-blocked {
+  color: var(--blocked);
+  background: var(--blocked-bg);
+  border-color: var(--blocked-line);
+}
+.eval-page .eval-break {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 演示 / 降级提示条 ---------- */
+.eval-page .eval-demo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  background: var(--cv-bg);
+  border: 1px solid var(--cv-line);
+  border-left: 3px solid var(--cv);
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.eval-page .eval-demo > .badge {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.eval-page .eval-demo-body {
+  flex: 1;
+  min-width: 0;
+}
+.eval-page .eval-demo-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+.eval-page .eval-demo-text {
+  margin: 2px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.eval-page .eval-demo > .btn {
+  flex: 0 0 auto;
+}
+
+/* ---------- 卡片头附加信息 ---------- */
+.eval-page .card-h {
+  flex-wrap: wrap;
+}
+.eval-page .eval-card-more {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.eval-page .eval-count {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------- 基准结果 ---------- */
+.eval-page .eval-bench-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 11px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.eval-page .eval-bench-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.eval-page .eval-run-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.eval-page .eval-run-strip .mono {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.eval-page .eval-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.eval-page .kpi.eval-metric {
+  padding: 11px 13px 10px;
+  background: var(--panel-2);
+}
+.eval-page .eval-metric .kpi-label {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.eval-page .eval-metric .kpi-value {
+  font-size: 22px;
+}
+.eval-page .eval-metric-code {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.eval-page .eval-metric-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.eval-page .eval-metric-goal {
+  color: var(--muted);
+}
+.eval-page .eval-bench-note {
+  margin-top: 10px;
+}
+
+/* ---------- 加载 / 空 / 错误态 ---------- */
+.eval-page .eval-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.eval-page .eval-state.is-loading {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.eval-page .eval-state.is-empty {
+  padding: 8px 0 4px;
+}
+.eval-page .eval-state-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.eval-page .eval-state.is-error .eval-state-title {
+  color: var(--fail);
+}
+.eval-page .eval-state-text {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.eval-page .eval-spinner {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: eval-spin 0.8s linear infinite;
+}
+@keyframes eval-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 表格（最近评测 / metric_items） ---------- */
+.eval-page .eval-tbl-wrap {
+  overflow-x: auto;
+}
+.eval-page .eval-tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.eval-page .eval-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+}
+.eval-page .eval-tbl td {
+  padding: 9px 10px;
+  vertical-align: top;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--line);
+}
+.eval-page .eval-tbl th:first-child,
+.eval-page .eval-tbl td:first-child {
+  padding-left: 16px;
+}
+.eval-page .eval-tbl th:last-child,
+.eval-page .eval-tbl td:last-child {
+  padding-right: 16px;
+}
+.eval-page .eval-tbl tbody tr:last-child td {
+  border-bottom: 0;
+}
+.eval-page .eval-id {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.eval-page .eval-cell-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.eval-page .eval-time {
+  white-space: nowrap;
+}
+.eval-page .eval-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.eval-page .eval-summary {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.eval-page .eval-runs-tbl {
+  min-width: 660px;
+}
+.eval-page .eval-metric-tbl {
+  min-width: 560px;
+}
+/* 最近评测可点击行（沿用 exec 页 tr.click 的键盘可达模式） */
+.eval-page .eval-tbl tbody tr.click {
+  cursor: pointer;
+}
+.eval-page .eval-tbl tbody tr.click td {
+  transition: background-color 0.12s ease;
+}
+.eval-page .eval-tbl tbody tr.click:hover td {
+  background: var(--hover);
+}
+.eval-page .eval-tbl tbody tr.click.sel td {
+  background: var(--sel);
+}
+.eval-page .eval-tbl tbody tr.click.sel td:first-child {
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+.eval-page .eval-tbl tbody tr.click:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* ---------- 模型与版本 ---------- */
+.eval-page .eval-model-rows {
+  display: flex;
+  flex-direction: column;
+}
+.eval-page .eval-model-rows .meta-row {
+  align-items: flex-start;
+  gap: 12px;
+}
+.eval-page .eval-model-rows .meta-row > span:first-child {
+  flex: 0 0 auto;
+  padding-top: 1px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.eval-page .eval-model-rows .meta-row > span:last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.eval-page .eval-model-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.eval-page .eval-model-note {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+}
+
+/* ---------- 评测详情 ---------- */
+.eval-page .eval-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  margin: 0 0 14px;
+}
+.eval-page .eval-kv > div {
+  min-width: 0;
+}
+.eval-page .eval-kv dt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.eval-page .eval-kv dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.eval-page .eval-detail-section + .eval-detail-section {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px dashed var(--line);
+}
+.eval-page .eval-detail-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0 0 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.eval-page .eval-detail-title .mono {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.eval-page .eval-table-note {
+  margin-bottom: 7px;
+}
+.eval-page .eval-detail-json {
+  display: inline-block;
+  padding: 2px 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.eval-page .eval-inline-badge {
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  vertical-align: middle;
+}
+.eval-page .eval-code {
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eval-page .eval-code-error {
+  background: var(--fail-bg);
+  border-color: var(--fail-line);
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1080px) {
+  .eval-page .eval-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .eval-page .eval-kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .eval-page .eval-demo {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 620px) {
+  .eval-page .eval-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eval-page .eval-spinner {
+    animation: none;
+  }
+  .eval-page .eval-tbl tbody tr.click td {
+    transition: none;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "status": "recorded",
+  "image": "traceproof-runner",
+  "tag": "local",
+  "repo_digest": "traceproof-runner@sha256:c09f09a5ab2fddb4ec317f7672359952da54f9e58b328f85bf629673f47a018a",
+  "image_id": "sha256:c09f09a5ab2fddb4ec317f7672359952da54f9e58b328f85bf629673f47a018a",
+  "recorded_at": "2026-12-27T04:14:25Z",
+  "source": "docker build -f docker/runner.Dockerfile -t traceproof-runner:local . (T5-6 rebuild including traceproof_runner sandbox job entrypoint)",
+  "collect_commands": [
+    "docker image inspect traceproof-runner:local --format '{{.Id}}'",
+    "docker image inspect traceproof-runner:local --format '{{json .RepoDigests}}'"
+  ],
+  "notes": "Fill status=recorded with real values after the runner image is built. Local docker build images usually have no RepoDigests; keep repo_digest null and record image_id instead. Never invent a digest."
+}

@@ -167,6 +167,27 @@ function fmtTime(value: string | null | undefined): string {
   return date.toLocaleString()
 }
 
+function formatDurationBetween(start: string | null | undefined, end: string | null | undefined): string | null {
+  if (!start || !end) return null
+  const startMs = new Date(start).getTime()
+  const endMs = new Date(end).getTime()
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null
+  const seconds = Math.round((endMs - startMs) / 1000)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  if (minutes < 60) return rest ? `${minutes}m${rest}s` : `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  return `${hours}h${minutes % 60}m`
+}
+
+function runModeLabel(mode: string | null | undefined): string | null {
+  if (!mode) return null
+  if (mode === 'full') return '全量回归'
+  if (mode === 'smoke') return '冒烟回归'
+  return mode
+}
+
 function recordBadgeClass(action: string): string {
   switch (action) {
     case 'verdict.confirm':
@@ -981,6 +1002,17 @@ export function ReportPage() {
     typeof summary?.flaky === 'number' && Number.isFinite(summary.flaky) ? summary.flaky : null
   const taskOptionMissing =
     taskId && !tasks.some((entry) => entry.id === taskId) ? taskId : null
+  const runHeadline = selectedRun
+    ? [
+        selectedRun.run_id,
+        runModeLabel(selectedRun.manifest?.mode),
+        selectedRun.env ?? null,
+        selectedRun.created_at ? fmtTime(selectedRun.created_at) : null,
+        formatDurationBetween(selectedRun.created_at, selectedRun.ended_at),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
 
   return (
     <div className="report-page">
@@ -988,9 +1020,10 @@ export function ReportPage() {
         <div>
           <h1 className="page-title">报告与证据</h1>
           <p className="page-sub">
-            {task
-              ? `${task.id} · ${task.type} · ${task.status}${task.goal ? ` · ${truncate(task.goal, 80)}` : ''}`
-              : taskId}
+            {runHeadline ??
+              (task
+                ? `${task.id} · ${task.type} · ${task.status}${task.goal ? ` · ${truncate(task.goal, 80)}` : ''}`
+                : taskId)}
           </p>
         </div>
         <div className="report-actions">

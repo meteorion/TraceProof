@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from collections import Counter
@@ -60,6 +61,14 @@ from traceproof.orchestrator.executor import (
     StageResult,
 )
 from traceproof.orchestrator.store import OrchestrationStore, _json, _next_id
+from traceproof.runners.sandbox import (
+    SandboxError,
+    SandboxPolicyError,
+    SandboxRequest,
+    SandboxResult,
+    SandboxRunner,
+    SandboxSpec,
+)
 from traceproof_runner.batch import (
     CaseExecutionResult,
     RunExecutionResult,
@@ -73,6 +82,15 @@ from traceproof_runner.case import (
     load_case_file,
 )
 from traceproof_runner.runner import RunnerOptions, run_cases
+from traceproof_runner.sandbox_job import (
+    DEFAULT_CONTAINER_OUT_DIR,
+    SANDBOX_JOB_PROTOCOL,
+    SandboxJobError,
+    build_cases_job_payload,
+    build_manifest_job_payload,
+    materialize_job_output,
+    parse_job_output,
+)
 
 logger = get_logger("regression")
 
@@ -106,6 +124,9 @@ _VERDICT_KEYS: tuple[str, ...] = ("pass", "fail", "error", "blocked", "cannot_ve
 
 _ACTOR = "regression-executor"
 
+#: 沙箱容器内 runner 入口（stdin 收 job JSON、stdout 回 job JSON，不经宿主挂载）。
+SANDBOX_JOB_COMMAND: tuple[str, ...] = ("python", "-m", "traceproof_runner.sandbox_job")
+
 
 @dataclass(frozen=True)
 class _RunRef:
@@ -138,6 +159,7 @@ class RegressionExecutor:
         parallel: int = 2,
         max_retries: int = 1,
         flaky_rerun: bool = True,
+        sandbox_runner: SandboxRunner | None = None,
     ) -> None:
         self.store = store
         self.evidence = evidence
@@ -148,6 +170,80 @@ class RegressionExecutor:
         self.parallel = max(1, min(8, int(parallel)))
         self.max_retries = max(0, int(max_retries))
         self.flaky_rerun = bool(flaky_rerun)
+        self.sandbox_runner = sandbox_runner
+
+    @property
+    def sandbox_enabled(self) -> bool:
+        return self.sandbox_runner is not None
+
+    # ------------------------------------------------------------ 沙箱 job
+
+    @staticmethod
+    def _sandbox_audit(result: SandboxResult) -> dict[str, Any]:
+        return {
+            "enabled": True,
+            "job_protocol": SANDBOX_JOB_PROTOCOL,
+            "image": result.image,
+            "image_digest": result.digest,
+            "container_id": result.container_id,
+            "container_name": result.container_name,
+            "sandbox_id": result.sandbox_id,
+            "proxy_container_id": result.proxy_container_id,
+            "target_url": result.target_url,
+            "allowed_hosts": list(result.allowed_hosts),
+            "exit_code": result.exit_code,
+            "timed_out": result.timed_out,
+            "duration_s": result.duration_s,
+            "cleanup_warnings": list(result.cleanup_warnings),
+        }
+
+    def _run_sandbox_job(
+        self,
+        payload: Mapping[str, Any],
+        *,
+        out_dir: str,
+        task_id: str,
+    ) -> tuple[Any, SandboxResult]:
+        """经每任务 Docker 沙箱执行 runner job，并把证据文件落到 out_dir。"""
+        runner = self.sandbox_runner
+        if runner is None:
+            raise SandboxError("未配置沙箱执行器")
+        target_url = runner.spec.authorize_target(self.base_url)
+        if target_url is None:
+            raise SandboxPolicyError("沙箱执行目标 URL 不能为空")
+        job_payload = {
+            **dict(payload),
+            "base_url": target_url,
+            "out_dir": DEFAULT_CONTAINER_OUT_DIR,
+        }
+        request = SandboxRequest(
+            command=SANDBOX_JOB_COMMAND,
+            task_id=task_id,
+            target_url=self.base_url,
+            stdin=json.dumps(job_payload, ensure_ascii=False),
+        )
+        result = runner.run(request)
+        if result.timed_out:
+            raise SandboxError(
+                f"沙箱任务超时（{result.duration_s}s）: image_digest={result.digest} "
+                f"container_id={result.container_id} sandbox_id={result.sandbox_id} "
+                f"stderr={(result.stderr or '').strip()[-500:]!r}"
+            )
+        if result.exit_code != 0:
+            raise SandboxError(
+                f"沙箱任务退出码 {result.exit_code}: image_digest={result.digest} "
+                f"container_id={result.container_id} sandbox_id={result.sandbox_id} "
+                f"stderr={(result.stderr or '').strip()[-800:]!r}"
+            )
+        try:
+            job_output = parse_job_output(result.stdout)
+            materialized = materialize_job_output(job_output, Path(out_dir))
+        except SandboxJobError as exc:
+            raise SandboxError(
+                f"沙箱 runner 输出非法：{exc}; image_digest={result.digest} "
+                f"container_id={result.container_id} sandbox_id={result.sandbox_id}"
+            ) from exc
+        return materialized, result
 
     # ------------------------------------------------------------ 阶段入口
 
@@ -293,6 +389,7 @@ class RegressionExecutor:
 
     async def _execute_runs(self, ctx: StageContext, runs: Sequence[_RunRef]) -> StageResult:
         executed: list[dict[str, Any]] = []
+        sandbox_audits: list[dict[str, Any]] = []
         aggregate = _empty_summary()
         total_cost = 0.0
         for run in runs:
@@ -311,22 +408,68 @@ class RegressionExecutor:
                 default_timeout_s=self.case_timeout_s,
                 capture_overrides=dict(self.capture_overrides),
             )
+            sandbox_audit: dict[str, Any] | None = None
             with tempfile.TemporaryDirectory(prefix="traceproof-run-") as tmp:
                 try:
-                    result = await execute_manifest(
-                        manifest.entries,
-                        cases,
-                        base_url=self.base_url,
-                        out_dir=tmp,
-                        env=run.env,
-                        options=options,
-                        parallel=self.parallel,
-                        case_timeout_s=self.case_timeout_s,
-                        max_retries=self.max_retries,
-                        flaky_rerun=self.flaky_rerun,
-                        run_id=run.run_id,
-                        manifest_id=manifest.id,
-                        missing_case_policy="record",
+                    if self.sandbox_runner is not None:
+                        payload = build_manifest_job_payload(
+                            entries=manifest.entries,
+                            cases=cases,
+                            base_url=self.base_url,
+                            env=run.env,
+                            options=options,
+                            parallel=self.parallel,
+                            case_timeout_s=self.case_timeout_s,
+                            max_retries=self.max_retries,
+                            flaky_rerun=self.flaky_rerun,
+                            run_id=run.run_id,
+                            manifest_id=manifest.id,
+                            missing_case_policy="record",
+                        )
+                        materialized, sandbox_result = self._run_sandbox_job(
+                            payload,
+                            out_dir=tmp,
+                            task_id=f"{ctx.task_id}:{run.run_id}",
+                        )
+                        if materialized.run_result is None:
+                            raise SandboxError("沙箱 manifest job 未返回 run_result")
+                        result = materialized.run_result
+                        sandbox_audit = {
+                            **self._sandbox_audit(sandbox_result),
+                            "run_id": run.run_id,
+                        }
+                        sandbox_audits.append(sandbox_audit)
+                    else:
+                        result = await execute_manifest(
+                            manifest.entries,
+                            cases,
+                            base_url=self.base_url,
+                            out_dir=tmp,
+                            env=run.env,
+                            options=options,
+                            parallel=self.parallel,
+                            case_timeout_s=self.case_timeout_s,
+                            max_retries=self.max_retries,
+                            flaky_rerun=self.flaky_rerun,
+                            run_id=run.run_id,
+                            manifest_id=manifest.id,
+                            missing_case_policy="record",
+                        )
+                except SandboxPolicyError as exc:
+                    return StageResult(
+                        error=ErrorInfo(
+                            code="sandbox_policy_rejected",
+                            message=f"Run {run.run_id} 沙箱策略拒绝：{exc}",
+                            retryable=False,
+                        )
+                    )
+                except SandboxError as exc:
+                    return StageResult(
+                        error=ErrorInfo(
+                            code="sandbox_error",
+                            message=f"Run {run.run_id} 沙箱执行失败：{exc}",
+                            retryable=True,
+                        )
                     )
                 except Exception as exc:  # noqa: BLE001 - 执行器错误交由阶段机重试
                     return StageResult(
@@ -343,16 +486,18 @@ class RegressionExecutor:
                     run_id=run.run_id,
                     manifest=manifest,
                     result=result,
+                    sandbox=sandbox_audit,
                 )
-            executed.append(
-                {
-                    "run_id": run.run_id,
-                    "manifest_id": manifest.id,
-                    "status": result.status,
-                    "summary": summary,
-                    "cost_usd": float(result.cost_usd),
-                }
-            )
+            entry: dict[str, Any] = {
+                "run_id": run.run_id,
+                "manifest_id": manifest.id,
+                "status": result.status,
+                "summary": summary,
+                "cost_usd": float(result.cost_usd),
+            }
+            if sandbox_audit is not None:
+                entry["sandbox"] = sandbox_audit
+            executed.append(entry)
             for key in _SUMMARY_KEYS:
                 aggregate[key] += int(summary.get(key, 0))
             total_cost += float(result.cost_usd)
@@ -372,6 +517,7 @@ class RegressionExecutor:
                 "total_cost_usd": round(total_cost, 6),
                 "base_url": self.base_url,
                 "attempt": ctx.attempt,
+                "sandbox": sandbox_audits,
             }
         )
 
@@ -407,16 +553,38 @@ class RegressionExecutor:
             default_timeout_s=self.case_timeout_s,
             capture_overrides=dict(self.capture_overrides),
         )
+        sandbox_audits: list[dict[str, Any]] = []
         try:
             with tempfile.TemporaryDirectory(prefix="traceproof-run-") as tmp:
-                results = await run_cases(
-                    cases,
-                    base_url=self.base_url,
-                    out_dir=tmp,
-                    env=ctx.env,
-                    options=options,
-                    attempt=ctx.attempt,
-                )
+                if self.sandbox_runner is not None:
+                    payload = build_cases_job_payload(
+                        cases=cases,
+                        base_url=self.base_url,
+                        env=ctx.env,
+                        options=options,
+                        attempt=ctx.attempt,
+                    )
+                    materialized, sandbox_result = self._run_sandbox_job(
+                        payload,
+                        out_dir=tmp,
+                        task_id=ctx.task_id,
+                    )
+                    results = list(materialized.raw_results or ())
+                    sandbox_audits.append(
+                        {
+                            **self._sandbox_audit(sandbox_result),
+                            "manifest_id": manifest.id,
+                        }
+                    )
+                else:
+                    results = await run_cases(
+                        cases,
+                        base_url=self.base_url,
+                        out_dir=tmp,
+                        env=ctx.env,
+                        options=options,
+                        attempt=ctx.attempt,
+                    )
                 if ctx.cancelled():
                     return StageResult(cancelled=True)
                 runs: list[RunSpec] = []
@@ -448,6 +616,22 @@ class RegressionExecutor:
                             ),
                         )
                     )
+        except SandboxPolicyError as exc:
+            return StageResult(
+                error=ErrorInfo(
+                    code="sandbox_policy_rejected",
+                    message=f"沙箱策略拒绝：{exc}",
+                    retryable=False,
+                )
+            )
+        except SandboxError as exc:
+            return StageResult(
+                error=ErrorInfo(
+                    code="sandbox_error",
+                    message=f"沙箱执行失败：{exc}",
+                    retryable=True,
+                )
+            )
         except EvidenceBuildError as exc:
             return StageResult(
                 error=ErrorInfo(code="evidence_build_failed", message=str(exc), retryable=False)
@@ -467,6 +651,7 @@ class RegressionExecutor:
                 "raw_statuses": dict(statuses),
                 "base_url": self.base_url,
                 "attempt": ctx.attempt,
+                "sandbox": sandbox_audits,
             },
             runs=tuple(runs),
         )
@@ -499,6 +684,7 @@ class RegressionExecutor:
         run_id: str,
         manifest: RunManifest,
         result: RunExecutionResult,
+        sandbox: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """写回一个 Run 的 `case_execution / attempt / evidence_pack / verdict` 与 Run 摘要。
 
@@ -666,6 +852,14 @@ class RegressionExecutor:
             if run_row.started_at is None:
                 run_row.started_at = run_row.created_at
             run_row.ended_at = self.store.now()
+            completed_payload: dict[str, Any] = {
+                "manifest_id": manifest.id,
+                "status": run_row.status,
+                "summary": summary,
+                "cost_usd": float(result.cost_usd),
+            }
+            if sandbox is not None:
+                completed_payload["sandbox"] = dict(sandbox)
             self.store._append_event(
                 session,
                 event_type=EventType.RUN_COMPLETED,
@@ -673,12 +867,7 @@ class RegressionExecutor:
                 now=run_row.ended_at,
                 task_id=task_id,
                 run_id=run_id,
-                payload={
-                    "manifest_id": manifest.id,
-                    "status": run_row.status,
-                    "summary": summary,
-                    "cost_usd": float(result.cost_usd),
-                },
+                payload=completed_payload,
             )
         return summary
 
@@ -925,14 +1114,26 @@ def fake_stage_delay_s() -> float:
 
 
 class AutoExecutor:
-    """按任务类型路由：regression 走真实回归执行器，其余（generate / eval）暂走假执行器。"""
+    """路由：regression → 真实回归执行器；explore 阶段 → browser-use 探索执行器；其余暂走假执行器。"""
 
-    def __init__(self, *, fake: StageExecutor, regression: StageExecutor) -> None:
+    def __init__(
+        self,
+        *,
+        fake: StageExecutor,
+        regression: StageExecutor,
+        explore: StageExecutor | None = None,
+    ) -> None:
         self.fake = fake
         self.regression = regression
+        self.explore = explore
 
     async def execute(self, ctx: StageContext) -> StageResult:
-        target = self.regression if ctx.task_type == "regression" else self.fake
+        if ctx.task_type == "regression":
+            target = self.regression
+        elif ctx.executor == "explore" and self.explore is not None:
+            target = self.explore
+        else:
+            target = self.fake
         return await target.execute(ctx)
 
 
@@ -963,6 +1164,10 @@ def build_stage_executor(
     fake = FakeExecutor(stage_delay_s=fake_stage_delay_s())
     if chosen == "fake":
         return fake
+    sandbox_runner: SandboxRunner | None = None
+    if config.sandbox.enabled or config.runner.allow_real_env:
+        # 真实环境总开关为 true 时强制走每任务 Docker 沙箱；sandbox.enabled 可单独开启。
+        sandbox_runner = SandboxRunner(SandboxSpec.from_config(config))
     regression = RegressionExecutor(
         store=store,
         evidence=evidence or build_evidence_store(config),
@@ -971,10 +1176,14 @@ def build_stage_executor(
         case_timeout_s=float(config.runner.case_timeout_s),
         parallel=int(config.runner.parallel),
         max_retries=int(config.runner.max_retries),
+        sandbox_runner=sandbox_runner,
     )
     if chosen == "real":
         return regression
-    return AutoExecutor(fake=fake, regression=regression)
+    from traceproof.orchestrator.explore_executor import ExploreExecutor
+
+    explore = ExploreExecutor(store=store, config=config)
+    return AutoExecutor(fake=fake, regression=regression, explore=explore)
 
 
 __all__ = [

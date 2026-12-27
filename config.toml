@@ -21,6 +21,7 @@ cases_dir = "examples/cases"  # 手写 / 编译用例目录（先按 cwd，再�
 demo_base_url = "http://127.0.0.1:8790"  # Phase 0 唯一允许运行的 demo SUT 地址
 
 [sandbox]
+enabled = false                     # true 时生产 RegressionExecutor 经每任务 Docker 沙箱执行；allow_real_env=true 强制沙箱
 image = "traceproof-runner:local"  # 每任务 runner 容器镜像名（G5-1；T5-1 实现）
 read_only_root = true              # 容器根文件系统只读（--read-only）
 tmpfs = "/tmp:rw,noexec,nosuid,size=64m"  # 容器 tmpfs 工作区挂载
@@ -48,7 +49,7 @@ attempts = 2                # 编译产物最多试跑 1–2 次
 [model]
 provider = "openai_compatible"  # 进程内 ModelGateway 提供方（仅 OpenAI 兼容）
 base_url = "https://tokens.store/v1"  # OpenAI 兼容端点（灵拓 Tokens Store）
-model = "deepseek-v4.1-flash"  # 模型名
+model = "deepseek-v4.1-flash-1214"  # 模型名
 api_key_env = "AI_DASHSCOPE_API_KEY"  # 存放 API Key 的环境变量名
 timeout_s = 60.0            # 单次模型调用超时（秒）
 max_retries = 2             # 结构化输出校验失败后最多修复重试次数（0–2）

@@ -10,6 +10,7 @@ import { useAppearance } from './hooks/useAppearance'
 import { useHealth } from './hooks/useHealth'
 import { EvalPage } from './pages/EvalPage'
 import { ExecPage } from './pages/ExecPage'
+import { ExploreDemoPage } from './pages/ExploreDemoPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { ReportPage } from './pages/ReportPage'
@@ -47,6 +48,8 @@ function PageForRoute({ route, health, refresh }: { route: RouteId; health: Retu
       return <ExecPage />
     case 'report':
       return <ReportPage />
+    case 'explore':
+      return <ExploreDemoPage />
     case 'sources':
       return <SourcesPage />
     case 'eval':

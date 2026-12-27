@@ -104,6 +104,30 @@ class AttemptResult:
             "raw_result": self.raw_result,
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> AttemptResult:
+        if not isinstance(data, Mapping):
+            raise ValueError("AttemptResult 必须是对象")
+        raw_result = data.get("raw_result", {})
+        if raw_result is None:
+            raw_result = {}
+        if not isinstance(raw_result, Mapping):
+            raise ValueError("AttemptResult.raw_result 必须是对象")
+        return cls(
+            attempt_no=_require_int(data, "attempt_no"),
+            trigger=_require_str(data, "trigger"),
+            status=_require_str(data, "status"),
+            outcome=_require_str(data, "outcome"),
+            transient_error=bool(data.get("transient_error", False)),
+            error_code=_optional_str(data.get("error_code")),
+            duration_ms=_require_int(data, "duration_ms"),
+            started_at=_require_str(data, "started_at"),
+            ended_at=_require_str(data, "ended_at"),
+            evidence_pack_id=_optional_str(data.get("evidence_pack_id")),
+            evidence_dir=_optional_str(data.get("evidence_dir")),
+            raw_result=dict(raw_result),
+        )
+
 
 @dataclass
 class CaseExecutionResult:
@@ -145,6 +169,32 @@ class CaseExecutionResult:
             "attempts": [attempt.to_dict() for attempt in self.attempts],
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> CaseExecutionResult:
+        if not isinstance(data, Mapping):
+            raise ValueError("CaseExecutionResult 必须是对象")
+        raw_attempts = data.get("attempts", [])
+        if not isinstance(raw_attempts, list):
+            raise ValueError("CaseExecutionResult.attempts 必须是数组")
+        labels_raw = data.get("labels", [])
+        if not isinstance(labels_raw, (list, tuple)):
+            raise ValueError("CaseExecutionResult.labels 必须是数组")
+        return cls(
+            case_id=_require_str(data, "case_id"),
+            case_version=_require_int(data, "case_version"),
+            status=_require_str(data, "status"),
+            attempts=[AttemptResult.from_dict(item) for item in raw_attempts],
+            flaky=bool(data.get("flaky", False)),
+            verdict_id=_optional_str(data.get("verdict_id")),
+            evidence_pack_id=_optional_str(data.get("evidence_pack_id")),
+            duration_ms=int(data.get("duration_ms", 0)),
+            cost_usd=float(data.get("cost_usd", 0.0)),
+            labels=tuple(str(label) for label in labels_raw),
+            final_attempt_no=_optional_int(data.get("final_attempt_no")),
+            error_code=_optional_str(data.get("error_code")),
+            priority=_optional_str(data.get("priority")),
+        )
+
 
 @dataclass
 class RunExecutionResult:
@@ -185,6 +235,65 @@ class RunExecutionResult:
             "summary": dict(self.summary),
             "case_executions": [execution.to_dict() for execution in self.case_executions],
         }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> RunExecutionResult:
+        if not isinstance(data, Mapping):
+            raise ValueError("RunExecutionResult 必须是对象")
+        raw_executions = data.get("case_executions", [])
+        if not isinstance(raw_executions, list):
+            raise ValueError("RunExecutionResult.case_executions 必须是数组")
+        raw_summary = data.get("summary", {})
+        if not isinstance(raw_summary, Mapping):
+            raise ValueError("RunExecutionResult.summary 必须是对象")
+        summary: dict[str, int] = {}
+        for key, value in raw_summary.items():
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"RunExecutionResult.summary.{key} 必须是整数")
+            summary[str(key)] = value
+        return cls(
+            status=_require_str(data, "status"),
+            env=_require_str(data, "env"),
+            parallel=_require_int(data, "parallel"),
+            case_timeout_s=float(data.get("case_timeout_s", 0.0)),
+            max_retries=_require_int(data, "max_retries"),
+            duration_ms=_require_int(data, "duration_ms"),
+            case_executions=[CaseExecutionResult.from_dict(item) for item in raw_executions],
+            summary=summary,
+            cost_usd=float(data.get("cost_usd", 0.0)),
+            manifest_id=_optional_str(data.get("manifest_id")),
+            run_id=_optional_str(data.get("run_id")),
+        )
+
+
+def _require_str(data: Mapping[str, Any], key: str) -> str:
+    value = data.get(key)
+    if not isinstance(value, str):
+        raise ValueError(f"字段 {key} 必须是字符串")
+    return value
+
+
+def _optional_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("字段必须是字符串或 null")
+    return value
+
+
+def _require_int(data: Mapping[str, Any], key: str) -> int:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"字段 {key} 必须是整数")
+    return value
+
+
+def _optional_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("字段必须是整数或 null")
+    return value
 
 
 _SUMMARY_KEYS: dict[str, str] = {

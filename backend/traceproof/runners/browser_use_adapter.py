@@ -246,6 +246,18 @@ class BrowserUseDriver:
         for shot_index, data in enumerate(_iter_items(self._safe_call(history, "screenshots")), start=1):
             if isinstance(data, str) and data and len(data) <= _SCREENSHOT_MAX_CHARS:
                 outcome.screenshots.append(ExploreScreenshot(name=f"step-{shot_index}.png", data_base64=data))
+        if not outcome.screenshots:
+            # 某些 browser-use 版本只落盘截图路径；保留路径交给运行器读取。
+            for shot_index, raw_path in enumerate(
+                _iter_items(self._safe_call(history, "screenshot_paths")), start=1
+            ):
+                text = (
+                    raw_path
+                    if isinstance(raw_path, str)
+                    else _stringify(_item_get(raw_path, "path", "file_path"))
+                )
+                if text and len(text) <= 1000:
+                    outcome.screenshots.append(ExploreScreenshot(name=f"step-{shot_index}.png", path=text))
 
         done = self._safe_call(history, "is_done")
         outcome.done = bool(done) if isinstance(done, bool) else False

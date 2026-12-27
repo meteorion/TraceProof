@@ -89,6 +89,25 @@ export function Topbar({
           {dense ? '舒适' : '紧凑'}
         </button>
       </div>
+
+      <button
+        type="button"
+        className="btn top-action"
+        onClick={() => {
+          window.location.hash = '#/workbench'
+        }}
+      >
+        ＋ 新建生成任务
+      </button>
+      <button
+        type="button"
+        className="btn primary top-action"
+        onClick={() => {
+          window.location.hash = '#/exec'
+        }}
+      >
+        ▶ 运行回归
+      </button>
     </header>
   )
 }

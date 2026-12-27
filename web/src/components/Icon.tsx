@@ -8,6 +8,7 @@ export type IconName =
   | 'report'
   | 'sources'
   | 'eval'
+  | 'explore'
   | 'check'
   | 'arrow'
 
@@ -47,6 +48,12 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   eval: <path d="M3 13V7M8 13V3M13 13V9" />,
+  explore: (
+    <>
+      <rect x="2" y="3" width="12" height="8.5" rx="1.3" />
+      <path d="M5 14h6M8 11.5V14M5.2 7.8l1.9-1.7 1.6 1.2 2.3-2.2" />
+    </>
+  ),
   check: <path d="M3.5 8.4l2.8 2.8 6.2-6.6" />,
   arrow: <path d="M3 8h9M9 5l3 3-3 3" />,
 }

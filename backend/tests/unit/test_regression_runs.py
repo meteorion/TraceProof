@@ -11,7 +11,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
@@ -31,8 +31,9 @@ from traceproof.db.models import (
 )
 from traceproof.evidence import EvidenceStore
 from traceproof.orchestrator.errors import InvalidInputError
-from traceproof.orchestrator.regression import RegressionExecutor
+from traceproof.orchestrator.regression import RegressionExecutor, build_stage_executor
 from traceproof.orchestrator.store import OrchestrationStore
+from traceproof.runners.sandbox import SandboxPolicyError, SandboxRunner, SandboxSpec
 from traceproof_runner.batch import AttemptResult, CaseExecutionResult, RunExecutionResult
 
 T = datetime(2026, 12, 26, 12, 0, 0, tzinfo=UTC)
@@ -78,6 +79,66 @@ def test_validate_env_phase0_allows_demo_only(monkeypatch: pytest.MonkeyPatch) -
     config = load_config()
     assert config.runner.allow_real_env is True
     _validate_env(config, "production")
+
+
+# ------------------------------------------------------------------ 沙箱路由
+
+
+def test_build_stage_executor_enables_sandbox_for_real_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRACEPROOF_SANDBOX__ENABLED", raising=False)
+    monkeypatch.setenv("TRACEPROOF_RUNNER__ALLOW_REAL_ENV", "1")
+    config = load_config()
+    assert config.sandbox.enabled is False
+    assert config.runner.allow_real_env is True
+
+    executor = build_stage_executor(
+        config,
+        cast(Any, None),
+        evidence=cast(Any, object()),
+        mode="real",
+    )
+
+    assert isinstance(executor, RegressionExecutor)
+    assert executor.sandbox_enabled is True
+    assert executor.sandbox_runner is not None
+    assert executor.sandbox_runner.spec.allow_real_env is True
+
+
+def test_build_stage_executor_keeps_host_runner_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRACEPROOF_SANDBOX__ENABLED", raising=False)
+    monkeypatch.delenv("TRACEPROOF_RUNNER__ALLOW_REAL_ENV", raising=False)
+    config = load_config()
+    assert config.sandbox.enabled is False
+    assert config.runner.allow_real_env is False
+
+    executor = build_stage_executor(
+        config,
+        cast(Any, None),
+        evidence=cast(Any, object()),
+        mode="real",
+    )
+
+    assert isinstance(executor, RegressionExecutor)
+    assert executor.sandbox_enabled is False
+
+
+def test_sandbox_rejects_non_demo_target_when_real_env_disabled(tmp_path: Path) -> None:
+    spec = SandboxSpec(
+        allow_real_env=False,
+        demo_base_url="http://127.0.0.1:8790",
+        egress_allowlist=("demo-sut", "127.0.0.1"),
+    )
+    executor = RegressionExecutor(
+        store=cast(Any, None),
+        evidence=cast(Any, None),
+        cases_dir=tmp_path,
+        base_url="http://127.0.0.1:9999",
+        sandbox_runner=SandboxRunner(spec),
+    )
+
+    with pytest.raises(SandboxPolicyError, match="只允许 demo SUT"):
+        executor._run_sandbox_job({}, out_dir=str(tmp_path / "out"), task_id="TASK-REJECT")
+    assert not (tmp_path / "out").exists()
 
 
 # ------------------------------------------------------------------ flaky 写回

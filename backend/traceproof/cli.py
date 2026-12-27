@@ -32,6 +32,7 @@ from traceproof.config import (
     resolve_evidence_root,
 )
 from traceproof.core.contracts.base import content_hash, validation_error_lines
+from traceproof.core.contracts.eval import EvalRunCreate
 from traceproof.core.contracts.orchestration import TaskBudget
 from traceproof.core.contracts.schema_export import (
     SCHEMA_MODELS,
@@ -415,6 +416,7 @@ def _evidence_store(ctx: typer.Context, root: Path | None = None) -> EvidenceSto
         body_max_bytes=cfg.evidence.body_max_kb * 1024,
         full_retention_days=cfg.evidence.full_retention_days,
         summary_retention_days=cfg.evidence.summary_retention_days,
+        hash_retention_days=cfg.evidence.hash_retention_days,
     )
 
 
@@ -486,11 +488,15 @@ def _run_evidence_cleanup(
     finally:
         store.close()
     logger.info(
-        "cli.evidence_gc dry_run=%s expired=%s deleted=%s freed=%s",
+        "cli.evidence_gc dry_run=%s expired=%s deleted=%s freed=%s full_retention_days=%s "
+        "summary_retention_days=%s hash_retention_days=%s",
         dry_run,
         result["expired_blobs"],
         result["deleted_blobs"],
         result["freed_bytes"],
+        result["full_retention_days"],
+        result["summary_retention_days"],
+        result["hash_retention_days"],
     )
     if as_json:
         _print_json(result)
@@ -501,8 +507,28 @@ def _run_evidence_cleanup(
             f"过期 blob {result['expired_blobs']} 个 / {result['expired_bytes']} 字节，"
             f"删除 {result['deleted_blobs']} 个 / 释放 {result['freed_bytes']} 字节"
         )
+        hash_note = (
+            "长期保留（hash_retention_days=0，不清理）"
+            if result["hash_retention_days"] == 0
+            else f"长期保留（hash_retention_days={result['hash_retention_days']} 不执行删除）"
+        )
+        typer.echo(
+            f"保留策略：full={result['full_retention_days']} 天，"
+            f"summary={result['summary_retention_days']} 天，hash={hash_note}"
+        )
+        tiers = result["tiers"]
+        full_tier = tiers["full"]
+        summary_tier = tiers["summary"]
+        hash_tier = tiers["hash"]
+        typer.echo(
+            f"分层：full 删除 {full_tier['deleted_blobs']} / 过期 {full_tier['expired_blobs']}；"
+            f"summary 删除 {summary_tier['deleted_blobs']} / 过期 {summary_tier['expired_blobs']}；"
+            f"hash/manifest 保留 {hash_tier['kept_manifests']} 个（永不删除）"
+        )
+        for warning in result["warnings"]:
+            typer.echo(f"  ! {warning}", err=True)
         for item in result["candidates"]:
-            typer.echo(f"  - {item['sha256'][:16]}… ({item['size_bytes']} 字节)")
+            typer.echo(f"  - [{item['tier']}] {item['sha256'][:16]}… ({item['size_bytes']} 字节)")
 
 
 @evidence_app.command("gc")
@@ -733,9 +759,58 @@ def eval_cmd(
     ctx: typer.Context,
     benchmark: str = typer.Option(..., "--benchmark", help="基准名称，如 seed-demo"),
     start: bool = typer.Option(False, "--start", help="立即执行评测"),
+    repeat: int = typer.Option(1, "--repeat", min=1, max=5, help="同条件重复次数（1..5）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出评测详情"),
 ) -> None:
-    """[骨架] 运行种子缺陷基准评测。"""
-    _not_implemented("eval", "MS5 / G5-3 接入种子缺陷基准后可用")
+    """创建 / 启动种子缺陷基准评测（T5-5）。"""
+    from traceproof.evaluation import create_eval_run
+    from traceproof.orchestrator.regression import build_evidence_store
+
+    cfg = _cli_ctx(ctx).config
+    try:
+        payload = EvalRunCreate(benchmark=benchmark, repeat=repeat)
+    except ValidationError as exc:
+        _abort("评测参数不符合契约：\n  " + "\n  ".join(validation_error_lines(exc)), 2)
+    store = _open_store(ctx, db)
+    try:
+        evidence = build_evidence_store(cfg)
+        detail = create_eval_run(store, cfg, evidence, payload, execute=start)
+    except OrchestrationError as exc:
+        _abort(str(exc), 1)
+    finally:
+        store.close()
+
+    logger.info(
+        "cli.eval_run eval_id=%s benchmark=%s start=%s status=%s",
+        detail.id,
+        detail.benchmark,
+        start,
+        detail.status,
+    )
+    if as_json:
+        _print_json(detail.model_dump(mode="json"))
+    elif not start:
+        typer.echo(f"评测 {detail.id} 已创建（status={detail.status}，benchmark={detail.benchmark}）")
+    else:
+        typer.echo(
+            f"评测 {detail.id}  status={detail.status}  benchmark={detail.benchmark}  "
+            f"repeat={detail.config.get('repeat', 1)}"
+        )
+        for name, value in detail.metrics.items():
+            typer.echo(f"  {name}: {value}")
+        if detail.error:
+            typer.echo(f"  错误：{detail.error.get('message')}", err=True)
+    if start and detail.status != "completed":
+        _abort(f"评测 {detail.id} 未完成：status={detail.status}", 1)
+    gate = detail.config.get("gate")
+    if start and isinstance(gate, dict) and gate.get("passed") is False:
+        failed_metrics = gate.get("failed_metrics")
+        names = ", ".join(str(item) for item in failed_metrics) if isinstance(failed_metrics, list) else ""
+        _abort(
+            f"评测 {detail.id} 未通过门禁（benchmark_gate_failed）：{names or '见指标'}",
+            1,
+        )
 
 
 @audit_app.command("verify")

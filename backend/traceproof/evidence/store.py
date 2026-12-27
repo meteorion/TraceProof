@@ -27,20 +27,26 @@ from traceproof.core.contracts.evidence import EvidenceItem, EvidencePack
 from traceproof.evidence.capture import (
     CONTENT_TYPE_BY_KIND,
     FILE_BY_KIND,
-    FULL_RETENTION_KINDS,
     KIND_LABELS,
     OPTIONAL_KINDS,
     REQUIRED_KINDS,
-    SUMMARY_RETENTION_KINDS,
     compute_completeness,
     sanitize_console_entries,
     sanitize_network_entries,
 )
+from traceproof.evidence.retention import (
+    DEFAULT_FULL_RETENTION_DAYS,
+    DEFAULT_HASH_RETENTION_DAYS,
+    DEFAULT_SUMMARY_RETENTION_DAYS,
+    FULL_TIER,
+    HASH_TIER,
+    SUMMARY_TIER,
+    RetentionPolicy,
+    build_retention_plan,
+)
 from traceproof_runner.redact import redact_text
 
 DEFAULT_BODY_MAX_BYTES = 256 * 1024
-DEFAULT_FULL_RETENTION_DAYS = 30
-DEFAULT_SUMMARY_RETENTION_DAYS = 180
 _SHA256_LEN = 64
 
 
@@ -81,14 +87,19 @@ class EvidenceStore:
         body_max_bytes: int = DEFAULT_BODY_MAX_BYTES,
         full_retention_days: int = DEFAULT_FULL_RETENTION_DAYS,
         summary_retention_days: int = DEFAULT_SUMMARY_RETENTION_DAYS,
+        hash_retention_days: int = DEFAULT_HASH_RETENTION_DAYS,
     ) -> None:
         self.root = Path(root).expanduser().resolve()
         self.meta_root = self.root / "meta"
         self.body_max_bytes = max(1, int(body_max_bytes))
-        self.full_retention_days = max(1, int(full_retention_days))
-        self.summary_retention_days = max(1, int(summary_retention_days))
-        if self.summary_retention_days < self.full_retention_days:
-            raise ValueError("summary_retention_days 不能小于 full_retention_days")
+        self.retention_policy = RetentionPolicy(
+            full_retention_days=full_retention_days,
+            summary_retention_days=summary_retention_days,
+            hash_retention_days=hash_retention_days,
+        )
+        self.full_retention_days = self.retention_policy.full_retention_days
+        self.summary_retention_days = self.retention_policy.summary_retention_days
+        self.hash_retention_days = self.retention_policy.hash_retention_days
         self.root.mkdir(parents=True, exist_ok=True)
         self.meta_root.mkdir(parents=True, exist_ok=True)
 
@@ -369,69 +380,85 @@ class EvidenceStore:
     # ------------------------------------------------------------ 分层保留 / 清理
 
     def retention_days_for(self, kind: EvidenceKind) -> int:
-        if kind in FULL_RETENTION_KINDS:
-            return self.full_retention_days
-        if kind in SUMMARY_RETENTION_KINDS:
-            return self.summary_retention_days
-        return self.summary_retention_days
+        return self.retention_policy.retention_days_for(kind)
 
     def apply_retention(
         self, packs: list[EvidencePack], *, now: datetime | None = None, dry_run: bool = False
     ) -> dict[str, Any]:
         """按分层保留清理过期证据 blob；manifest 永不删除；仍被有效证据包引用的 blob 不删。"""
-        current = now or _utcnow()
-        if current.tzinfo is None:
-            raise ValueError("now 必须带时区")
-        current = current.astimezone(UTC)
-        keep: set[str] = set()
-        candidates: dict[str, int] = {}
-        manifest_hashes: set[str] = set()
-        for pack in packs:
-            manifest_hashes.add(content_hash(pack))
-        keep.update(manifest_hashes)
-        for pack in packs:
-            age_days = (current - pack.captured_at).total_seconds() / 86400.0
-            for item in pack.items:
-                retention = self.retention_days_for(item.kind)
-                if age_days < retention:
-                    keep.add(item.sha256)
-                else:
-                    candidates.setdefault(item.sha256, item.size_bytes)
-        deletable = {sha: size for sha, size in candidates.items() if sha not in keep}
+        policy = self.retention_policy
+        plan = build_retention_plan(policy, packs, now=now)
+        tiers: dict[str, dict[str, Any]] = {
+            FULL_TIER: {
+                "retention_days": policy.full_retention_days,
+                "expired_blobs": 0,
+                "expired_bytes": 0,
+                "deleted_blobs": 0,
+                "freed_bytes": 0,
+            },
+            SUMMARY_TIER: {
+                "retention_days": policy.summary_retention_days,
+                "expired_blobs": 0,
+                "expired_bytes": 0,
+                "deleted_blobs": 0,
+                "freed_bytes": 0,
+            },
+            HASH_TIER: {
+                "retention_days": policy.hash_retention_days,
+                "retention": policy.hash_retention_mode,
+                "deletes_manifests": False,
+                "deleted_blobs": 0,
+                "kept_manifests": len(plan.manifest_hashes),
+            },
+        }
         deleted = 0
         freed = 0
         candidate_rows: list[dict[str, Any]] = []
-        for sha, _size in sorted(deletable.items()):
+        for sha in sorted(plan.deletable):
             path = self.root / sha
             if not path.is_file():
                 continue
-            blob_size = path.stat().st_size
-            candidate_rows.append({"sha256": sha, "size_bytes": blob_size})
-            if not dry_run:
-                try:
-                    path.unlink()
-                    deleted += 1
-                    freed += blob_size
-                except OSError:
-                    continue
+            try:
+                blob_size = path.stat().st_size
+            except OSError:
+                continue
+            tier = plan.candidate_tiers.get(sha, SUMMARY_TIER)
+            candidate_rows.append({"sha256": sha, "size_bytes": blob_size, "tier": tier})
+            stats = tiers[tier]
+            stats["expired_blobs"] += 1
+            stats["expired_bytes"] += blob_size
+            if dry_run:
+                continue
+            try:
+                path.unlink()
+            except OSError:
+                continue
+            deleted += 1
+            freed += blob_size
+            stats["deleted_blobs"] += 1
+            stats["freed_bytes"] += blob_size
         return {
             "root": str(self.root),
             "dry_run": bool(dry_run),
             "packs_scanned": len(packs),
-            "full_retention_days": self.full_retention_days,
-            "summary_retention_days": self.summary_retention_days,
+            **policy.report_fields(),
+            "expired_items": plan.expired_items,
+            "unexpired_items": plan.unexpired_items,
             "expired_blobs": len(candidate_rows),
             "expired_bytes": sum(item["size_bytes"] for item in candidate_rows),
             "deleted_blobs": deleted,
             "freed_bytes": freed,
-            "kept_blobs": len(keep),
+            "kept_blobs": len(plan.keep),
+            "kept_manifests": len(plan.manifest_hashes),
             "candidates": candidate_rows,
+            "tiers": tiers,
         }
 
 
 __all__ = [
     "DEFAULT_BODY_MAX_BYTES",
     "DEFAULT_FULL_RETENTION_DAYS",
+    "DEFAULT_HASH_RETENTION_DAYS",
     "DEFAULT_SUMMARY_RETENTION_DAYS",
     "BuiltEvidence",
     "EvidenceBuildError",

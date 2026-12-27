@@ -279,6 +279,18 @@ def test_out_of_allowlist_step_is_skipped_and_filtered_from_evidence() -> None:
     assert [step.action for step in candidates[0].steps] == ["goto"]
 
 
+def test_step_without_url_keeps_its_status() -> None:
+    plan = _demo_plan()
+
+    def script(plan: ExplorePlan, outcome: DriverOutcome, guard: DomainGuard) -> None:
+        outcome.steps.append(ExploreStep(index=0, action="extract", url=None, status="ok"))
+        outcome.done = True
+
+    result = asyncio.run(BrowserUseExplorerAdapter(driver=ScriptedDriver(script)).explore(plan))
+    assert result.status == "ok"
+    assert [step.status for step in result.steps] == ["ok"]
+
+
 def test_driver_exception_becomes_failed_result_with_partial_evidence() -> None:
     def script(plan: ExplorePlan, outcome: DriverOutcome, guard: DomainGuard) -> None:
         _add_step(outcome, plan.target_url, action="goto")

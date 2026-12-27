@@ -2004,11 +2004,30 @@ export function WorkbenchPage() {
         <div>
           <h1 className="page-title">生成工作台</h1>
           <p className="page-sub">
-            PRD / 口述 → 候选卡与确认点 → 候选池 → CaseSpec 草稿 → 评审 → diff → 编译 → dry-run → 入库 /
-            回滚（MS3 · G3-7 / T3-9）
+            {taskQ.data
+              ? [
+                  `任务 ${taskQ.data.id}`,
+                  taskQ.data.source ? `来源 ${taskQ.data.source}` : null,
+                  taskQ.data.type,
+                  taskQ.data.status,
+                  taskQ.data.journey ? `旅程「${taskQ.data.journey}」` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : '从 PRD / 口述创建生成任务，进入候选拆解、评审、编译与 dry-run'}
           </p>
         </div>
         <div className="head-actions wb-head-actions">
+          <button
+            type="button"
+            className="btn sm primary"
+            onClick={() => {
+              setTaskIdInput('')
+              document.getElementById('wb-entry-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+          >
+            ＋ 新建生成任务
+          </button>
           <label className="wb-switch" title="mock 模式使用页面内置内存数据，不请求后端">
             <input
               type="checkbox"

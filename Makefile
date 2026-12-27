@@ -3,7 +3,7 @@ SHELL := /bin/sh
 DEMO_SUT_PORT ?= 8790
 BENCHMARK ?= seed-demo
 
-.PHONY: help install dev demo-sut check test test-int contracts bench eval-golden golden-calibrate e2e clean
+.PHONY: help install dev demo-sut check test test-int test-v8 contracts bench eval-golden golden-calibrate e2e clean
 
 GOLDEN_SET ?= ../examples/golden/golden_set.json
 GOLDEN_RESULT ?= ../data/golden-generation.json
@@ -16,6 +16,7 @@ help:
 	@echo "  make demo-sut  demo SUT settlement app with 8 defect switches (127.0.0.1:$${DEMO_SUT_PORT:-8790})"
 	@echo "  make check     backend ruff + unit/contract tests + schema freshness; web tsc --noEmit + vite build"
 	@echo "  make test-int  backend integration tests (tests/integration)"
+	@echo "  make test-v8   V8 真实 Docker 沙箱测试（integration + unit，要求 0 skipped）"
 	@echo "  make contracts re-export contract v0 JSON Schemas to schemas/*.schema.json and verify"
 	@echo "  make bench     seed-defect benchmark (G5-3 / MS5; traceproof eval --benchmark $(BENCHMARK) --start)"
 	@echo "  make eval-golden evaluate golden set (G4-2 / T3-5; GOLDEN_RESULT=<generation result json>)"
@@ -46,6 +47,15 @@ test:
 
 test-int:
 	uv run --directory backend --group runner pytest -q tests/integration
+
+test-v8:
+	@out=$$(uv run --directory backend pytest -q tests/unit/test_sandbox.py tests/integration/test_sandbox.py -rs 2>&1); rc=$$?; \
+	printf '%s\n' "$$out"; \
+	if printf '%s\n' "$$out" | grep -Eq '[0-9]+ skipped'; then \
+		echo "test-v8: 检测到 skipped 测试；V8 要求 0 skipped（Docker 不可用必须失败，不得跳过）" >&2; \
+		exit 1; \
+	fi; \
+	exit $$rc
 
 contracts:
 	uv run --directory backend traceproof contracts export

@@ -68,29 +68,41 @@ def test_seed_catalog_matches_demo_sut_defect_switches() -> None:
     assert len(catalog_switches) == 8
 
 
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("POST", "/api/evals"),
-        ("GET", "/api/evals"),
-        ("GET", "/api/evals/model-info"),
-        ("GET", "/api/evals/EVAL-261227-001"),
-    ],
-)
-def test_ms5_eval_routes_are_registered_stubs(api_client: TestClient, method: str, path: str) -> None:
-    response = api_client.request(method, path, json={"benchmark": "seed-demo"} if method == "POST" else None)
-    assert response.status_code == 501, response.text
-    error = response.json()["error"]
-    assert error["code"] == "ms5_not_implemented"
-    assert error["details"]["work_package"] == "T5-5"
+def test_ms5_eval_routes_are_wired(api_client: TestClient) -> None:
+    listed = api_client.get("/api/evals")
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == {"items": []}
+
+    info = api_client.get("/api/evals/model-info")
+    assert info.status_code == 200, info.text
+    assert info.json()["image"]
+
+    missing = api_client.get("/api/evals/EVAL-261227-001")
+    assert missing.status_code == 404, missing.text
+    assert missing.json()["error"]["code"] == "not_found"
+
+    bad = api_client.post("/api/evals", json={"benchmark": "not-a-benchmark"})
+    assert bad.status_code == 422, bad.text
+    assert bad.json()["error"]["code"] == "validation_error"
 
 
-def test_ms5_cli_stubs_and_makefile_bench() -> None:
+def test_ms5_cli_stubs_and_makefile_bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRACEPROOF_STORAGE__DB_PATH", str(tmp_path / "prep.db"))
+    monkeypatch.setenv("TRACEPROOF_EVIDENCE__ROOT", str(tmp_path / "evidence"))
     runner = CliRunner()
     env = {"COLUMNS": "200", "NO_COLOR": "1"}
-    result = runner.invoke(cli.app, ["eval", "--benchmark", "seed-demo", "--start"], env=env)
-    assert result.exit_code == 2
-    assert "MS5" in result.output and "G5-3" in result.output
+
+    help_result = runner.invoke(cli.app, ["eval", "--help"], env=env)
+    assert help_result.exit_code == 0
+    assert "--start" in help_result.output and "--repeat" in help_result.output
+
+    pending = runner.invoke(cli.app, ["eval", "--benchmark", "seed-demo"], env=env)
+    assert pending.exit_code == 0, pending.output
+    assert "status=pending" in pending.output
+
+    invalid = runner.invoke(cli.app, ["eval", "--benchmark", "nope", "--start"], env=env)
+    assert invalid.exit_code == 2
+    assert "评测参数不符合契约" in invalid.output
 
     cleanup = runner.invoke(cli.app, ["evidence", "cleanup", "--help"], env=env)
     assert cleanup.exit_code == 0

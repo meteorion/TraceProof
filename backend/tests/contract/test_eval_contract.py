@@ -1,10 +1,9 @@
-"""MS5 契约测试骨架：评测 DTO / fixture 校验 / 路由 501 桩与统一错误信封。"""
+"""MS5 契约测试：评测 DTO / fixture 校验 / 路由接线与统一错误信封。"""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -78,22 +77,22 @@ def test_eval_request_and_summary_contract_models() -> None:
     assert EvalRunList(items=(summary,)).items[0].id == summary.id
 
 
-def test_eval_routes_registered_as_501_stubs(api_client: TestClient) -> None:
-    cases: list[tuple[str, str, dict[str, Any]]] = [
-        ("POST", "/api/evals", {"json": {"benchmark": "seed-demo"}}),
-        ("GET", "/api/evals", {}),
-        ("GET", "/api/evals/model-info", {}),
-        ("GET", "/api/evals/EVAL-261227-001", {}),
-    ]
-    for method, path, kwargs in cases:
-        response = api_client.request(method, path, **kwargs)
-        assert response.status_code == 501, (method, path, response.text)
-        body = response.json()
-        assert body["error"]["code"] == "ms5_not_implemented"
-        assert body["error"]["details"] == {
-            "work_package": "T5-5",
-            "feature": body["error"]["details"]["feature"],
-        }
+def test_eval_routes_are_wired_to_eval_service(api_client: TestClient) -> None:
+    listed = api_client.get("/api/evals")
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == {"items": []}
+
+    info = api_client.get("/api/evals/model-info")
+    assert info.status_code == 200, info.text
+    parsed = EvalModelInfo.model_validate(info.json())
+    assert parsed.allow_real_env is False
+    assert parsed.model
+
+    missing = api_client.get("/api/evals/EVAL-261227-001")
+    assert missing.status_code == 404, missing.text
+    body = missing.json()
+    assert body["error"]["code"] == "not_found"
+    assert body["error"]["details"]["key"] == "EVAL-261227-001"
 
 
 def test_eval_create_rejects_unknown_benchmark(api_client: TestClient) -> None:

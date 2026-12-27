@@ -4,7 +4,15 @@ import { useSyncExternalStore } from 'react'
 
 import type { IconName } from '../components/Icon'
 
-export type RouteId = 'overview' | 'workbench' | 'library' | 'exec' | 'report' | 'sources' | 'eval'
+export type RouteId =
+  | 'overview'
+  | 'workbench'
+  | 'library'
+  | 'exec'
+  | 'explore'
+  | 'report'
+  | 'sources'
+  | 'eval'
 export type RouteGroup = '工作台' | '运行' | '配置'
 
 export interface RouteMeta {
@@ -52,6 +60,14 @@ export const ROUTES: RouteMeta[] = [
     icon: 'exec',
     summary: '运行队列、并行与重试、SSE 实时进度、运行清单与成本',
     milestone: 'G4-6',
+  },
+  {
+    id: 'explore',
+    label: 'UI 自动化',
+    group: '运行',
+    icon: 'explore',
+    summary: 'browser-use 真实模型驱动 demo SUT，实时观看操作、步骤与截图回放',
+    milestone: 'T3-3',
   },
   {
     id: 'report',

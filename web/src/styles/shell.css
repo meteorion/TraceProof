@@ -303,6 +303,11 @@
   border-color: var(--line-2);
 }
 
+.topbar .top-action {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .top-env .dot {
   color: var(--dot-blocked);
 }

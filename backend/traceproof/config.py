@@ -64,6 +64,12 @@ class RunnerConfig(_Section):
 class SandboxConfig(_Section):
     """每任务 runner 容器沙箱参数（G5-1 / T5-1）；真实环境总开关仍是 `runner.allow_real_env=False`。"""
 
+    enabled: bool = Field(
+        default=False,
+        description=(
+            "生产执行是否经每任务 Docker 沙箱（默认 false 保持宿主进程执行；allow_real_env=true 时强制沙箱）"
+        ),
+    )
     image: str = Field(default="traceproof-runner:local", min_length=1)
     read_only_root: bool = True
     tmpfs: str = Field(default="/tmp:rw,noexec,nosuid,size=64m", min_length=1)

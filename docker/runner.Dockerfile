@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Runner 镜像（G0-6 S1 锁定；ADR-23 单镜像双入口）
 #
 # 依赖版本唯一定义在 backend/pyproject.toml 的 `runner` 组 + backend/uv.lock（--frozen）：
@@ -8,9 +7,9 @@
 #   2) browser-use 有界探索：  python -m traceproof.spikes.s1_env --base-url ... --out ...
 # 约束：只装 runner 组（不含控制面依赖）；模型密钥运行时注入、不进镜像；非 root。
 #
-# 本地验证（需 Docker 引擎；G0-6 施工机 Docker Desktop 无法启动，镜像构建待在可用环境补验）：
-#   docker build -f docker/runner.Dockerfile -t traceproof-runner:0.0.1 .
-#   docker run --rm traceproof-runner:0.0.1 python -m traceproof.spikes.s1_env --help
+# 本地验证（需 Docker 引擎；镜像已在本机构建为 traceproof-runner:local，真实 digest 已回填 docker/runner.digest）：
+#   docker build -f docker/runner.Dockerfile -t traceproof-runner:local .
+#   docker run --rm --entrypoint python traceproof-runner:local -c "import importlib.metadata as m; print(m.version('browser-use'), m.version('playwright'))"
 
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
@@ -29,6 +28,7 @@ RUN uv sync --frozen --no-install-project --only-group runner \
  && /app/backend/.venv/bin/playwright install --with-deps chromium \
  && chmod -R a+rX /ms-playwright
 COPY backend/traceproof ./traceproof
+COPY backend/traceproof_runner ./traceproof_runner
 ENV PATH="/app/backend/.venv/bin:${PATH}"
 
 USER runner

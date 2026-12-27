@@ -58,19 +58,23 @@ def test_subcommand_help_exposes_contract_options(args: list[str], label: tuple[
         assert needle in result.stdout
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["eval", "--benchmark", "seed-demo", "--start"],
-    ],
-)
-def test_skeleton_commands_exit_2_with_message(tmp_path: Path, args: list[str]) -> None:
-    result = runner.invoke(cli.app, ["--config", str(_empty_config(tmp_path)), *args])
-    assert result.exit_code == 2
-    combined = _combined(result)
-    assert "尚未实现" in combined
-    logs = _json_logs(combined)
-    assert any(str(entry.get("event", "")).startswith("cli.not_implemented") for entry in logs)
+def test_implemented_eval_command_creates_pending_run(tmp_path: Path) -> None:
+    """`eval` 已由 MS5 T5-5 落地，不再是骨架命令：不带 `--start` 时创建 pending 运行。"""
+
+    result = runner.invoke(
+        cli.app,
+        [
+            "--config",
+            str(_empty_config(tmp_path)),
+            "eval",
+            "--benchmark",
+            "seed-demo",
+            "--db",
+            str(tmp_path / "eval.db"),
+        ],
+    )
+    assert result.exit_code == 0, _combined(result)
+    assert "status=pending" in _combined(result)
 
 
 def test_implemented_run_command_reports_missing_set(tmp_path: Path) -> None:
