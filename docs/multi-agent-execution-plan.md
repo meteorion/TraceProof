@@ -6,7 +6,7 @@
 
 ## 0. 结论摘要
 
-- **当前基线**：MS0、MS1、MS2、MS3 均已提交并通过门禁。MS4 前置 `c4ca321`、Wave 4.1 `3dbb436`、Wave 4.2 `3ea5588`、Wave 4.3 `d1d5d66`、门禁与原型 v0.7–v0.9 UI 对齐提交 `76da85f` 已提交。**MS4 门禁 G4 全部勾选**：V5/V6/V7、集合求值（并/差/嵌套/空集/确定性）、引用反查与受影响集合、运行清单留存率 100%。全量校验：`ruff check`/`format --check` 通过、contracts export 13 个通过、unit+contract+golden **1057 passed**、integration **126 passed**、web `typecheck`/`build` 通过；MS4 相关定向 **134 passed**。下一步进入 MS5（T5-P0 公共前置）。
+- **当前基线**：MS0、MS1、MS2、MS3 均已提交并通过门禁。MS4 前置 `c4ca321`、Wave 4.1 `3dbb436`、Wave 4.2 `3ea5588`、Wave 4.3 `d1d5d66`、门禁与原型 v0.7–v0.9 UI 对齐提交 `76da85f` 已提交。**MS4 门禁 G4 全部勾选**：V5/V6/V7、集合求值（并/差/嵌套/空集/确定性）、引用反查与受影响集合、运行清单留存率 100%。**MS5 T5-P0 公共前置已提交**（`2767976`）：迁移 `0006_ms5_prep`、`eval_routes` 四路由 501 桩、`core/contracts/eval.py`、`docs/ms5-api-contract.md`、`examples/benchmark/` fixture、`[sandbox]` 与证据哈希保留配置、CLI `eval`/`evidence cleanup`、`make bench` 接线。全量校验：`ruff check`/`format --check` 通过（198 files）、contracts export 13 个通过、unit+contract+golden **1063 passed**、integration **133 passed**、web `typecheck`/`build` 通过；下一步进入 MS5 Wave 5.1（T5-1 ~ T5-4 并行）。
 - **剩余工作量**：MS5 6 + MS6 5.5 = **11.5 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
@@ -361,6 +361,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 ### MS5 护栏与评测 — Wave 5.0 公共前置（串行）
 
 #### T5-P0 MS5 公共前置
+- **状态**：已完成（提交 `2767976`，2026-12-27；校验记录见 §11）。
 - **owner/档位**：Integrator / high
 - **依赖**：MS4 门禁通过
 - **工作内容**：
@@ -667,3 +668,4 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-26 | MS4 Wave 4.2 | 提交 `3ea5588`（13 files, +4640/-48）：T4-6 集合规则求值（`assets/sets.py` + `set_routes` 4 端点）、T4-7 运行清单与基线（`assets/manifests.py`、`assets/baselines.py` + 3 端点）；`ruff check`/`format --check` 通过；MS4 相关 **153 passed** | T4-8 并行等待 R4-6/R4-7 接口 |
 | 2026-12-27 | MS4 Wave 4.3 | 提交 `d1d5d66`（8 files, +2196/-113）：T4-8 `POST /api/runs`、`GET /api/runs/{id}`、`orchestrator/regression.py` 多 Run 编排与写回、CLI `run`；补齐 `ms2_store.build_report` 多用例聚合（`case_results[]` 当前判定/证据/成本、`by_outcome`/`total_verdicts` 按用例执行计、`total_cost_usd`）并更新 `docs/ms4-api-contract.md`；新增 `test_ms4_runs_api.py`（5 场景，含单 Run 多用例聚合）与 `test_regression_runs.py`；`ruff check`/`format --check` 通过（187 files）；MS4 相关 + MS2 回归 **305 passed**；`test_ms4_runs_api.py` **5 passed** | 报表/聚合未触碰 `web/`（用户正在调整 UI）；`docs/prototype/index.html` 与 `docs/prototype-pm-review-v0.7.md` 保留未提交 |
 | 2026-12-27 | MS4 T4-9 门禁 + 原型 v0.7–v0.9 对齐 | 提交 `76da85f`（33 files, +6052/-199）：按用户更新的原型与 `docs/prototype-pm-review-v0.7.md` 对齐 UI（项目上下文/切换器/新建项目、工作台/用例库/执行中心/报告页、评测占位与文案、五态 error/断言级证据/JUnit 说明）；后端新增 `traceproof/reporting.py` 与报告指标扩展（`effective_pass_rate`、断言级 `required_evidence`/`evidence_satisfied`）、JUnit XML 端点与导出，更新 `docs/ms4-api-contract.md` v1.2；修复门禁缺陷：`sets.resolve_set` 复用 session 消除 `set_id+task_id` 嵌套 `BEGIN IMMEDIATE` 自锁、归档集合运行返回 `409 invalid_state`、`Run.summary.verdicts` 五态累计进入任务 `run_summary`；`docs/project-execution-plan.md` G4 门禁全部勾选。校验：`ruff check`/`format --check`（193 files）、contracts export 13 个、unit+contract+golden **1057 passed**、integration **126 passed**、MS4 定向 **134 passed**、web `typecheck`/`build` 通过 | 原型 `docs/prototype/index.html` 与 PM 说明已随提交入库；MS5 尚未开始；真实浏览器点按仍未做 |
+| 2026-12-27 | MS5 T5-P0 公共前置 | 提交 `2767976`（18 files, +882/-12）：迁移 `0006_ms5_prep`（计划写 `0005_ms5`，因 head 已是 `0005_ms4_prep` 按序顺延；新表 `seed_defect`/`eval_run`/`eval_metric` + models）；`api/eval_routes.py` 登记 `POST /api/evals`、`GET /api/evals`、`GET /api/evals/model-info`、`GET /api/evals/{eval_id}` 四端点统一返回 `501 ms5_not_implemented`（`details.work_package=T5-5`）；`core/contracts/eval.py` DTO（不进 v0 schema 导出，保持 13 项）；`docs/ms5-api-contract.md` v1.0 + `examples/benchmark/`（8 缺陷 catalog 对应 demo SUT 开关、`sample-result.json`）；`[sandbox]` 配置段（镜像/只读根/tmpfs/CPU/内存/超时/出网白名单，真实环境开关仍为 `runner.allow_real_env=false`）与 `evidence.hash_retention_days=0`（长期保留）；CLI `eval` 桩 + `evidence cleanup` 别名；`make bench` 改为调用 `traceproof eval --benchmark $(BENCHMARK) --start`。校验：`ruff check`/`format --check` 通过（198 files）、contracts export 13 个通过、unit+contract+golden **1063 passed**、integration **133 passed**（修复 `test_ms1_store` 表集合与 `test_ms4_prep` 硬编码旧 head）、web `typecheck`/`build` 通过 | 真实基准评测实现留待 T5-5；Docker 沙箱实现留待 T5-1；评测路由当前为 501 桩；契约文档与 fixture 已冻结 |
