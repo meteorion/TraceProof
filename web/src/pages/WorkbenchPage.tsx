@@ -2084,6 +2084,87 @@ export function WorkbenchPage() {
         </div>
       )}
 
+      {/* ------------------------------------------------------------ 入口与阶段范围 */}
+      <section className="card wb-entry-scope" aria-labelledby="wb-entry-title">
+        <div className="card-h">
+          <div>
+            <h2 className="card-title" id="wb-entry-title">
+              生成入口与阶段范围
+            </h2>
+            <p className="card-sub">
+              五类来源入口的阶段标注；P0 入口可经下方来源拆解使用，P1 入口仅保留范围声明。
+            </p>
+          </div>
+          <div className="more">
+            <span className="tagx">范围声明</span>
+          </div>
+        </div>
+        <div className="card-b">
+          <p className="wb-entry-lead">
+            范围说明：P0 先交付 PRD / 口述 → 草稿；PR / 文档 / CI 失败标为 P1 · 规划中，仅保留入口声明，暂不提供操作。所有入口先
+            AI 拆解 + 确认点，再按去向分岔：PRD / 口述 → 生成工作台；PR / CI → 待执行诊断；用例文档 → 对账确认。创建任务不会自动执行。
+          </p>
+          <div className="wb-entry-grid" role="list" aria-label="五类生成入口与阶段">
+            <article className="wb-entry-card" role="listitem">
+              <div className="wb-entry-top">
+                <h3 className="wb-entry-name">PRD / 验收标准</h3>
+                <span className="badge b-info">P0</span>
+              </div>
+              <p className="wb-entry-desc">
+                按 AC 拆解，每条候选带原句引用；原文没有的单列「无原文依据」。
+              </p>
+              <span className="wb-entry-out">默认产出：草稿 1–3 条 / AC</span>
+            </article>
+            <article className="wb-entry-card" role="listitem">
+              <div className="wb-entry-top">
+                <h3 className="wb-entry-name">口述 / 贴一段文字</h3>
+                <span className="badge b-info">P0</span>
+              </div>
+              <p className="wb-entry-desc">
+                说几件事拆几条；缺的要素变成选项让你点，不用手写测试点。
+              </p>
+              <span className="wb-entry-out">默认产出：草稿按拆出条数</span>
+            </article>
+            <article className="wb-entry-card" role="listitem">
+              <div className="wb-entry-top">
+                <h3 className="wb-entry-name">PR 问题 / 评审意见</h3>
+                <span className="badge b-cv">P1 · 规划中</span>
+              </div>
+              <p className="wb-entry-desc">
+                拆质疑点 → 匹配已有用例 → 建议动作（复测 / 入池 / 忽略）。
+              </p>
+              <span className="wb-entry-out">默认产出：0 条草稿</span>
+            </article>
+            <article className="wb-entry-card" role="listitem">
+              <div className="wb-entry-top">
+                <h3 className="wb-entry-name">用例文档</h3>
+                <span className="badge b-cv">P1 · 规划中</span>
+              </div>
+              <p className="wb-entry-desc">
+                猜列映射 → 语义去重 → 每行给状态与去向；旧预期只对照不采纳。
+              </p>
+              <span className="wb-entry-out">默认产出：0 条草稿（勾选才转）</span>
+            </article>
+            <article className="wb-entry-card" role="listitem">
+              <div className="wb-entry-top">
+                <h3 className="wb-entry-name">CI 流水线失败</h3>
+                <span className="badge b-cv">P1 · 规划中</span>
+              </div>
+              <p className="wb-entry-desc">
+                匹配已有用例 → 复现 → 归因四选一 → 断言提案 diff。
+              </p>
+              <span className="wb-entry-out">默认产出：0 条新用例</span>
+            </article>
+          </div>
+          <div className="callout wb-entry-scope-note" role="note">
+            <span className="k">范围约定</span>
+            <span className="grow">
+              本期只交付 P0（PRD / 口述 → 草稿）；PR / 文档 / CI 标为 P1 · 规划中，入口保留仅作范围示意，不代表当前排期承诺。
+            </span>
+          </div>
+        </div>
+      </section>
+
       {/* ------------------------------------------------------------ 1 拆解 */}
       <section className="card" aria-labelledby="wb-sec-decompose">
         <div className="card-h">
@@ -2182,6 +2263,13 @@ export function WorkbenchPage() {
           <QueryError info={candidatesQ.error} onRetry={candidatesQ.reload} />
           {pointsQ.loading && !pointsQ.data && <div className="muted">加载确认点…</div>}
 
+          <div className="callout wb-constraint-callout" role="note">
+            <span className="k">批量采用约束</span>
+            <span className="grow">
+              批量采用前必须满足：每条都有可追溯引用与 expected 来源；涉及金额 / 权限 / 幂等的高风险断言逐条确认；已被人工编辑过的卡片不得被
+              AI 覆盖；同一断言命中多张卡时以人工选择为准。不满足者留待逐卡确认，不提供“一键全信”。
+            </span>
+          </div>
           <div className="wb-batch">
             <div className="wb-batch-main">
               <b>整批采用</b>

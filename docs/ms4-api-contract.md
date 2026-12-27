@@ -1,6 +1,6 @@
 # MS4 API 契约（Slice C 管得住）
 
-> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）。适用于
+> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）；Wave 4.3 报告指标扩展与 JUnit 导出 / 门禁修复（v1.2，2026-12-27）。适用于
 > G4-1 ~ G4-6 / V5 ~ V7。
 > 路由与契约字段以本文件 + `backend/traceproof/core/contracts/` 模型为准；若实现与本文冲突，
 > 先修正本文再合并代码。
@@ -302,6 +302,81 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
   `issues[]` 每个非 `pass` 当前判定一项，并带 `case_execution_id`。
 - 成本聚合：`summary.total_cost_usd` 与顶层 `total_cost_usd` 均为各 `runs[].cost_usd` 之和；
   `summary.total_runs` 为 `runs` 条数。
+
+#### 报告指标扩展与 JUnit 导出（MS4 原型 v0.7）
+
+以下内容仅追加字段与端点，不删除、不改名、不改写既有报告字段语义；实现由纯函数模块
+`traceproof/reporting.py` 提供。
+
+**断言级证据映射与满足规则**：
+
+| 断言 `kind`（`AssertionKind`） | 所需证据（按顺序） |
+| --- | --- |
+| `ui_text` / `ui_state` | `screenshot`（标签 `截图`）、`dom_snapshot`（标签 `DOM`） |
+| `network` / `api_json` | `network`（标签 `Network 抓包`） |
+| `db` | `db_snapshot`（标签 `DB 快照`） |
+| `log` | `log`（标签 `日志`） |
+| `visual` | `screenshot`（标签 `截图`） |
+| 其他 / 未知 `kind` | 无所需证据（要求 0） |
+
+单条所需证据 `kind` 的满足判定：当前判定对应的 `evidence_pack` 必须存在；证据包
+`missing_required` 中不得包含该 `kind` 或标签（包含任一即不满足）；证据包 `items` 中至少存在
+一条 `kind` 相同且 `truncated=false` 的条目即满足（不要求该条目的 `required` 为真）；证据包缺失时
+全部不满足。未知断言 `kind` 的 `required_evidence=[]`、`evidence_required=0`、
+`evidence_satisfied=0`。
+
+**报告扩展字段**：
+
+- `case_results[].evaluations[]` 以及 run 顶层 `evaluations[]`（单用例 Run 即该用例当前判定评估，
+  多用例 Run 按 `case_results` 顺序拼接的当前判定评估）每条追加：
+  `required_evidence: [{"kind": str, "label": str, "satisfied": bool}]`、
+  `evidence_required: int`、`evidence_satisfied: int`。`verdict_history[].evaluations[]` 保持原样，
+  不追加这些字段；同一用例的历史 verdict / override 不重复计入指标。
+- 每个 `runs[]` 的 `summary` 保留 Run 原有字段（如 `total` 等）并追加：
+  `effective_pass_rate: float | null` 与
+  `assertion_evidence: {"required": int, "satisfied": int, "rate": float | null}`。
+  `effective_pass_rate = pass / (pass + fail + error + cannot_verify + blocked)`；
+  `assertion_evidence.required/satisfied` 为该 Run 当前判定中带 `evaluations` 的用例所需证据总数 /
+  满足数，`rate = satisfied / required`。分母为 0 时对应值为 `null`。
+- 任务顶层 `summary` 追加 `effective_pass_rate` 与 `assertion_evidence`：按该任务当前全部
+  `case_results` 的当前判定计算（计数口径同既有 `summary.by_outcome`，不重复计历史判定；只有
+  evaluations 的判定计入断言证据指标）。
+- `structured_summary` 保持既有结构（`stages` / `artifacts` / `events`）不变，不新增
+  `by_outcome` / `effective_pass_rate`；通过率在 `summary` 中提供。
+
+**JUnit 端点**：
+
+- `GET /api/tasks/{task_id}/report/junit`（可选 `?run_id=`）：导出该任务（或指定 Run）的 JUnit XML；
+  响应 `Content-Type: application/xml; charset=utf-8`，
+  `Content-Disposition: attachment; filename="traceproof-{task_id}.xml"`（`task_id` 中
+  `[A-Za-z0-9._-]` 以外字符替换为 `_`）。
+- `GET /api/runs/{run_id}/report/junit`：导出指定 Run 的 JUnit XML；
+  `Content-Disposition: attachment; filename="traceproof-{run_id}.xml"`（文件名清洗同上）。
+- task / run 不存在或 `run_id` 不存在时走统一错误信封 404（`code="not_found"`）。
+
+**JUnit XML 结构**：`build_junit_xml(report, run_id=None)` 从报告聚合结果生成。
+
+- 根元素 `<testsuites name="TraceProof" tests failures errors skipped time>` 汇总所选 Run；
+  `run_id` 过滤时只输出匹配的 Run，每个 Run 一个
+  `<testsuite name="{run_id} · {env}" tests failures errors skipped time>`（`env` 缺失时为
+  `unknown`），无匹配时 `tests=0`。
+- 每个 `case_results[]` 生成一个
+  `<testcase classname="traceproof.{env}" name="{case_id}" time="{duration_s}">`；`time` 由
+  `duration_ms / 1000` 生成（缺省为 `0`）。
+- 五态映射：`pass` → 空 testcase（仅 flaky 时含属性）；`fail` →
+  `<failure type="AssertionFailed" message="...">原因文本</failure>`；`error` →
+  `<error type="ExecutionError" message="...">原因文本</error>`；`cannot_verify` →
+  `<skipped message="cannot_verify · {reason}"/>`；`blocked` →
+  `<skipped message="blocked · {reason}"/>`。无当前判定的用例（如未执行）写入
+  `<skipped message="no_verdict · 尚未产生判定"/>`。`reason` 优先取 verdict 的 `summary`，
+  依次回退到 `reason_codes` 拼接、outcome 的中文兜底，不输出空 message。
+- 每个 testsuite 的 `<properties>` 至少包含：`traceproof.run`、`traceproof.pass`、
+  `traceproof.fail`、`traceproof.error`、`traceproof.cannot_verify`、`traceproof.blocked`、
+  `traceproof.flaky_tag`（flaky 用例数）、`traceproof.effective_pass_rate`、
+  `traceproof.assertion_evidence_rate`；比率为原始比例，分母为 0 时写 `null`。
+- flaky 用例（`case_result.flaky` 为真或当前 verdict `labels` 含 `flaky`）在 testcase 内写入
+  `<properties><property name="traceproof.flaky" value="true"/></properties>`。
+- 所有文本与属性均做 XML 转义，并剔除 XML 1.0 非法控制字符。
 
 Runner 库（T4-4，内部 Python 接口，非 HTTP）：`traceproof_runner.batch.execute_manifest(...)`
 按清单钉住 `case_id + case_version` 并行执行（默认 `parallel=2`）；返回

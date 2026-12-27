@@ -52,6 +52,22 @@ export interface Evaluation {
   status: 'matched' | 'mismatched' | 'unresolved' | string
   reason_code: string | null
   reason: string | null
+  /** 断言级必需证据（v0.7 新增；旧后端缺失时页面回退展示）。 */
+  required_evidence?: RequiredEvidence[]
+  evidence_required?: number
+  evidence_satisfied?: number
+}
+
+export interface RequiredEvidence {
+  kind: string
+  label: string
+  satisfied: boolean
+}
+
+export interface AssertionEvidenceSummary {
+  required: number
+  satisfied: number
+  rate: number | null
 }
 
 export interface EvidenceItem {
@@ -190,6 +206,10 @@ export interface TaskReport {
     issues: number
     confirmations: Record<string, number>
     human_tasks_pending: number
+    /** 有效通过率（pass ÷ 五态判定总数；旧后端缺失时为 undefined）。 */
+    effective_pass_rate?: number | null
+    /** 断言级证据覆盖（v0.7 新增；旧后端缺失时页面显示 —）。 */
+    assertion_evidence?: AssertionEvidenceSummary | null
   }
   runs: RunReport[]
   issues: Issue[]
@@ -224,6 +244,36 @@ export function listTasks(): Promise<TaskListResponse> {
 
 export function getTaskReport(taskId: string, signal?: AbortSignal): Promise<TaskReport> {
   return api.get<TaskReport>(`/api/tasks/${encodeURIComponent(taskId)}/report`, { signal })
+}
+
+function assertJUnitXml(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('JUnit 响应不是有效的 XML 文本')
+  }
+  return value
+}
+
+/** 获取任务的 JUnit XML 文本（可带 run_id 限定单次运行）。 */
+export async function getTaskJUnitReport(
+  taskId: string,
+  runId?: string | null,
+  signal?: AbortSignal,
+): Promise<string> {
+  const body = await request<unknown>(`/api/tasks/${encodeURIComponent(taskId)}/report/junit`, {
+    query: runId ? { run_id: runId } : undefined,
+    headers: { Accept: 'application/xml, text/xml, */*' },
+    signal,
+  })
+  return assertJUnitXml(body)
+}
+
+/** 获取单次运行的 JUnit XML 文本。 */
+export async function getRunJUnitReport(runId: string, signal?: AbortSignal): Promise<string> {
+  const body = await request<unknown>(`/api/runs/${encodeURIComponent(runId)}/report/junit`, {
+    headers: { Accept: 'application/xml, text/xml, */*' },
+    signal,
+  })
+  return assertJUnitXml(body)
 }
 
 export function confirmVerdict(

@@ -15,6 +15,8 @@ import {
   confirmVerdict,
   fetchEvidenceJson,
   fetchEvidenceText,
+  getRunJUnitReport,
+  getTaskJUnitReport,
   getTaskReport,
   listTasks,
   overrideVerdict,
@@ -106,7 +108,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   fail: '断言不匹配，表示预期与实际行为不一致；请核对断言结果与证据。',
   blocked: '执行被阻塞（如前置操作失败或环境不可用），需查看阻断原因与证据。',
   cannot_verify: '证据不足或断言无法验证，需要人工确认或补充证据。',
-  error: '引擎或运行过程出错，未能完成判定；请查看摘要与错误信息。',
+  error: '执行链路异常（如定位器/等待超时、环境连接失败），非产品判定（非产品失败）；请修正执行后重跑。',
 }
 
 const OUTCOME_SYMBOL: Record<string, string> = {
@@ -128,7 +130,7 @@ function outcomeTitle(outcome: string): string {
     case 'cannot_verify':
       return '无法验证 (cannot_verify)'
     case 'error':
-      return '错误 (error)'
+      return '执行异常 (error)'
     default:
       return outcome
   }
@@ -136,6 +138,11 @@ function outcomeTitle(outcome: string): string {
 
 function countOf(summary: Record<string, number>, key: string): number {
   return summary[key] ?? 0
+}
+
+function formatRate(rate: number | null | undefined): string {
+  if (typeof rate !== 'number' || !Number.isFinite(rate)) return '—'
+  return `${(rate * 100).toFixed(1)}%`
 }
 
 function formatBytes(size: number): string {
@@ -411,6 +418,42 @@ function EvidenceViewer({ pack }: { pack: EvidencePack }) {
 
 // ------------------------------------------------------------------ 报告子块
 
+function RequiredEvidenceCell({ evaluation }: { evaluation: Evaluation }) {
+  const items = Array.isArray(evaluation.required_evidence) ? evaluation.required_evidence : []
+  const hasRequiredCount =
+    typeof evaluation.evidence_required === 'number' && Number.isFinite(evaluation.evidence_required)
+  const hasSatisfiedCount =
+    typeof evaluation.evidence_satisfied === 'number' && Number.isFinite(evaluation.evidence_satisfied)
+  if (!items.length && !hasRequiredCount && !hasSatisfiedCount) {
+    return <span className="muted">—</span>
+  }
+  const required = hasRequiredCount ? evaluation.evidence_required! : items.length
+  const satisfied = hasSatisfiedCount
+    ? evaluation.evidence_satisfied!
+    : items.filter((item) => item.satisfied).length
+  const complete = required === 0 || satisfied >= required
+  return (
+    <div className={`req-ev ${complete ? 'is-complete' : 'is-missing'}`}>
+      {items.length > 0 && (
+        <div className="req-ev-list">
+          {items.map((item, index) => (
+            <span
+              key={`${item.kind}-${index}`}
+              className={`req-ev-item ${item.satisfied ? 'ok' : 'missing'}`}
+              title={`${item.kind} · ${item.label || item.kind} · ${item.satisfied ? '已满足' : '缺失'}`}
+            >
+              {item.label || item.kind} {item.satisfied ? '✓' : '✕'}
+            </span>
+          ))}
+        </div>
+      )}
+      <span className="req-ev-count">
+        {satisfied}/{required} 项
+      </span>
+    </div>
+  )
+}
+
 function AssertionsTable({ evaluations }: { evaluations: Evaluation[] }) {
   if (!evaluations.length) {
     return (
@@ -430,7 +473,9 @@ function AssertionsTable({ evaluations }: { evaluations: Evaluation[] }) {
       <div className="card-h">
         <div>
           <h2 className="card-title">断言结果</h2>
-          <p className="card-sub">判定为 pass 必须所有断言 matched 且必需证据齐全</p>
+          <p className="card-sub">
+            判定为 pass 必须所有断言 matched 且断言级必需证据齐全；缺证不能算 pass
+          </p>
         </div>
         <span className="more">{evaluations.length} 条</span>
       </div>
@@ -444,6 +489,7 @@ function AssertionsTable({ evaluations }: { evaluations: Evaluation[] }) {
                 <th>目标</th>
                 <th>预期</th>
                 <th>实际</th>
+                <th>所需证据</th>
                 <th>比较器</th>
                 <th>结果</th>
                 <th>说明</th>
@@ -459,6 +505,9 @@ function AssertionsTable({ evaluations }: { evaluations: Evaluation[] }) {
                   <td className="mono cell-wrap">{evaluation.target ?? evaluation.step_key ?? '—'}</td>
                   <td className="mono cell-wrap">{compactValue(evaluation.expected)}</td>
                   <td className="mono cell-wrap">{compactValue(evaluation.actual)}</td>
+                  <td>
+                    <RequiredEvidenceCell evaluation={evaluation} />
+                  </td>
                   <td className="mono">{evaluation.comparator}</td>
                   <td>
                     <span
@@ -769,6 +818,66 @@ export function ReportPage() {
     setTasksTick((value) => value + 1)
   }
 
+  // JUnit 导出（按当前选中的 run；无 run 时按任务导出）
+  const [junit, setJunit] = useState<{
+    xml: string
+    filename: string
+    runId: string | null
+    taskId: string
+  } | null>(null)
+  const [junitLoading, setJunitLoading] = useState(false)
+
+  useEffect(() => {
+    setJunit(null)
+  }, [taskId])
+
+  const openJUnit = async () => {
+    if (!taskId || junitLoading) return
+    setJunitLoading(true)
+    const runId = selectedRun?.run_id ?? null
+    try {
+      const xml = runId
+        ? await getRunJUnitReport(runId)
+        : await getTaskJUnitReport(taskId)
+      setJunit({
+        xml,
+        filename: `traceproof-${runId ?? taskId}.xml`,
+        runId,
+        taskId,
+      })
+      toast('ok', `已获取 JUnit XML（${runId ?? taskId}）`)
+    } catch (err) {
+      toast('err', `JUnit 获取失败：${errorMessage(err)}`)
+    } finally {
+      setJunitLoading(false)
+    }
+  }
+
+  const downloadJUnit = () => {
+    if (!junit) return
+    const blob = new Blob([junit.xml], { type: 'application/xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = junit.filename
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    toast('ok', `已下载 ${junit.filename}`)
+  }
+
+  const copyJUnit = async () => {
+    if (!junit) return
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('当前环境不支持剪贴板写入')
+      await navigator.clipboard.writeText(junit.xml)
+      toast('ok', '已复制 JUnit XML')
+    } catch (err) {
+      toast('err', `复制失败：${errorMessage(err)}`)
+    }
+  }
+
   // 人工动作
   const [action, setAction] = useState<ActionKind | null>(null)
   const [comment, setComment] = useState('')
@@ -861,6 +970,15 @@ export function ReportPage() {
   }
 
   const summary = report?.summary
+  const byOutcome = summary?.by_outcome ?? {}
+  const passCount = countOf(byOutcome, 'pass')
+  const outcomeTotal = OUTCOMES.reduce(
+    (total, outcome) => total + countOf(byOutcome, outcome),
+    0,
+  )
+  const assertionEvidence = summary?.assertion_evidence ?? null
+  const flakyCount =
+    typeof summary?.flaky === 'number' && Number.isFinite(summary.flaky) ? summary.flaky : null
   const taskOptionMissing =
     taskId && !tasks.some((entry) => entry.id === taskId) ? taskId : null
 
@@ -913,6 +1031,15 @@ export function ReportPage() {
           <button className="btn sm" type="button" onClick={refreshAll} disabled={loading}>
             {loading ? '刷新中…' : '刷新'}
           </button>
+          <button
+            className="btn sm"
+            type="button"
+            onClick={openJUnit}
+            disabled={junitLoading}
+            title="导出当前选定运行的 JUnit XML（走真实 API，不使用假 XML）"
+          >
+            {junitLoading ? 'JUnit 获取中…' : 'JUnit 输出'}
+          </button>
         </div>
       </header>
 
@@ -941,6 +1068,52 @@ export function ReportPage() {
 
       {report && summary && (
         <>
+          {/* v0.7 KPI：有效通过率 / 断言级证据 / flaky 标签 / 待人工确认 */}
+          <div className="grid g4 report-kpis">
+            <div className="kpi">
+              <div className="kpi-label">有效通过率</div>
+              <div className="kpi-value">
+                {formatRate(summary.effective_pass_rate)}
+                <small>
+                  （{passCount} / {outcomeTotal}）
+                </small>
+              </div>
+              <div className="kpi-note">
+                pass ÷ 五态判定之和（pass / fail / error / cannot_verify / blocked）
+              </div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">断言级证据</div>
+              <div className="kpi-value">
+                {formatRate(assertionEvidence?.rate)}
+                {assertionEvidence && (
+                  <small>
+                    （{assertionEvidence.satisfied} / {assertionEvidence.required} 项）
+                  </small>
+                )}
+              </div>
+              <div className="kpi-note">
+                {assertionEvidence
+                  ? `断言所需证据 ${assertionEvidence.required} 项，已满足 ${assertionEvidence.satisfied} 项`
+                  : '后端未返回断言级证据统计（旧数据缺失显示 —）'}
+              </div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">flaky 标签</div>
+              <div className="kpi-value">{flakyCount === null ? '—' : flakyCount}</div>
+              <div className="kpi-note">重试通过仍打 flaky 标签；保留风险视图，不据此算作 pass</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">待人工确认</div>
+              <div className="kpi-value">{summary.human_tasks_pending}</div>
+              <div className="kpi-note">
+                确认 {countOf(summary.confirmations, 'verdict.confirm')} / 否决{' '}
+                {countOf(summary.confirmations, 'verdict.reject')} / 改判{' '}
+                {countOf(summary.confirmations, 'verdict.override')}
+              </div>
+            </div>
+          </div>
+
           {/* 汇总卡 */}
           <div className="card report-summary">
             <div className="card-b">
@@ -950,7 +1123,7 @@ export function ReportPage() {
                     {outcome} {countOf(summary.by_outcome, outcome)}
                   </span>
                 ))}
-                {summary.flaky > 0 && <span className="badge b-flaky">flaky 隔离 {summary.flaky}</span>}
+                {summary.flaky > 0 && <span className="badge b-flaky">flaky 标签 {summary.flaky}</span>}
                 <span className="summary-note">
                   证据完整度{' '}
                   {summary.min_evidence_completeness === null
@@ -1282,6 +1455,53 @@ export function ReportPage() {
             {report.focus_run_id ? ` · 重点运行 ${report.focus_run_id}` : ''}
           </div>
         </>
+      )}
+
+      {junit && (
+        <div
+          className="junit-mask"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setJunit(null)
+          }}
+        >
+          <div
+            className="junit-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="JUnit 输出预览"
+          >
+            <div className="junit-head">
+              <div>
+                <h3>JUnit 输出</h3>
+                <p className="junit-sub">
+                  {junit.runId ? `运行 ${junit.runId}` : `任务 ${junit.taskId}`} · {junit.filename}{' '}
+                  · {junit.xml.length.toLocaleString()} 字符（真实 API 返回的 XML）
+                </p>
+              </div>
+              <button type="button" className="btn sm" onClick={() => setJunit(null)}>
+                关闭
+              </button>
+            </div>
+            <div className="callout junit-warn">
+              <span className="k">警示</span>
+              <span>
+                多数 CI 会把 skipped 当通过，请同时读取 skipped message 与 traceproof.* 属性，不能据此把 skipped 算作 pass。
+                error（执行异常）对应 XML 中的 &lt;error type="ExecutionError"&gt;；请结合
+                traceproof.* 与 traceproof.flaky_tag 解读，不要当作产品失败或通过。
+              </span>
+            </div>
+            <pre className="junit-pre">{junit.xml}</pre>
+            <div className="junit-foot">
+              <button type="button" className="btn sm primary" onClick={downloadJUnit}>
+                下载 {junit.filename}
+              </button>
+              <button type="button" className="btn sm" onClick={copyJUnit}>
+                复制 XML
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

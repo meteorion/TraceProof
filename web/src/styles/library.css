@@ -63,6 +63,19 @@
   border-color: var(--line);
 }
 
+.library-page .badge.b-flaky {
+  color: var(--flaky);
+  background: var(--flaky-bg);
+  border-color: var(--flaky-line);
+}
+
+.library-page .badge.b-error {
+  color: var(--fail);
+  background: var(--fail-bg);
+  border-color: var(--fail-line);
+  border-style: dashed;
+}
+
 /* ---------- 数据源工具条（连接 API/mock 的紧凑控件，不进入原型主栅格） ---------- */
 .library-page .lib-util {
   display: flex;
@@ -683,6 +696,15 @@ html[data-density='dense'] .library-page .set-tree {
 .library-page .callout {
   margin-top: 10px;
   line-height: 1.6;
+}
+
+.library-page .drawer-body > .lib-verdict-hint {
+  margin: 0 0 10px;
+  border-left-color: var(--fail);
+}
+
+.library-page .lib-verdict-hint .k {
+  color: var(--fail);
 }
 
 /* ---------- 抽屉 ---------- */

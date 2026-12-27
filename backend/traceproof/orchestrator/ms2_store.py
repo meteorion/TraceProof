@@ -48,6 +48,11 @@ from traceproof.orchestrator.errors import (
     InvalidStateError,
     NotFoundError,
 )
+from traceproof.reporting import (
+    annotate_evaluations,
+    effective_pass_rate,
+    summarize_assertion_evidence,
+)
 
 HUMAN_OVERRIDE_ENGINE_VERSION = "human_override.v0"
 
@@ -826,6 +831,7 @@ class EvidenceReportMixin:
                     ]
 
                 case_results: list[dict[str, Any]] = []
+                run_outcomes: list[str] = []
                 for ce_row, case_id, case_version in case_specs:
                     case_verdicts = verdicts_by_case.get(case_id, [])
                     current_row: VerdictRow | None
@@ -846,7 +852,9 @@ class EvidenceReportMixin:
                         if current_pack_row is not None:
                             pack_info = self._report_pack(current_pack_row)
                             raw_result = _loads(current_pack_row.raw_result_json, {})
-                        evaluations = _loads(current_row.evaluations_json, [])
+                        evaluations = annotate_evaluations(
+                            _loads(current_row.evaluations_json, []), pack_info
+                        )
                         for verdict_row in case_verdicts:
                             confirmations.extend(audits_by_verdict.get(verdict_row.id, []))
                     history: list[dict[str, Any]] = []
@@ -868,6 +876,7 @@ class EvidenceReportMixin:
                     )
                     if current_row is not None:
                         current_outcomes.append(current_row.outcome)
+                        run_outcomes.append(current_row.outcome)
                         ev = _loads(current_row.verdict_json, {})
                         completeness_values.append(float(ev.get("evidence_completeness", 0.0)))
                     case_results.append(
@@ -936,6 +945,21 @@ class EvidenceReportMixin:
                     pack_info = None
                     raw_result = None
                     confirmations = []
+                run_outcome_counts = {outcome.value: 0 for outcome in VerdictOutcome}
+                for outcome in run_outcomes:
+                    run_outcome_counts[outcome] = run_outcome_counts.get(outcome, 0) + 1
+                run_evaluations = [
+                    evaluation for case_result in case_results for evaluation in case_result["evaluations"]
+                ]
+                run_summary = _loads(run_row.summary_json, {})
+                if not isinstance(run_summary, dict):
+                    run_summary = {}
+                run_summary.update(
+                    {
+                        "effective_pass_rate": effective_pass_rate(run_outcome_counts),
+                        "assertion_evidence": summarize_assertion_evidence(run_evaluations),
+                    }
+                )
                 run_entry = {
                     "run_id": run_row.id,
                     "status": run_row.status,
@@ -943,7 +967,7 @@ class EvidenceReportMixin:
                     "manifest_id": run_row.manifest_id,
                     "manifest": manifest_info,
                     "cost_usd": run_row.cost_usd,
-                    "summary": _loads(run_row.summary_json, {}),
+                    "summary": run_summary,
                     "created_at": _iso(run_row.created_at),
                     "ended_at": _iso(run_row.ended_at),
                     "verdict": current_verdict,
@@ -970,12 +994,20 @@ class EvidenceReportMixin:
                 for case_result in run_entry["case_results"]
                 if case_result["verdict"] is not None
             ]
+            case_evaluations = [
+                evaluation
+                for run_entry in runs_out
+                for case_result in run_entry["case_results"]
+                for evaluation in case_result["evaluations"]
+            ]
             summary = {
                 "total_runs": len(runs_out),
                 "total_verdicts": len(case_verdicts),
                 "total_cost_usd": total_cost_usd,
                 "by_outcome": by_outcome,
                 "flaky": sum(1 for verdict in case_verdicts if "flaky" in (verdict.get("labels") or [])),
+                "effective_pass_rate": effective_pass_rate(by_outcome),
+                "assertion_evidence": summarize_assertion_evidence(case_evaluations),
                 "min_evidence_completeness": min(completeness_values) if completeness_values else None,
                 "issues": len(issues),
                 "confirmations": confirm_actions,

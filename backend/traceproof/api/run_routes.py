@@ -29,7 +29,7 @@ from traceproof.assets.manifests import (
     create_manifest_from_set,
 )
 from traceproof.config import AppConfig, load_config
-from traceproof.core.contracts.enums import TaskStatus, TaskType
+from traceproof.core.contracts.enums import TaskStatus, TaskType, TestSetStatus
 from traceproof.core.contracts.manifest import RunManifest
 from traceproof.db.models import (
     AttemptRow,
@@ -39,6 +39,7 @@ from traceproof.db.models import (
     RunManifestRow,
     RunRow,
     TaskRow,
+    TestSetRow,
 )
 from traceproof.orchestrator.errors import InvalidInputError, InvalidStateError, NotFoundError
 from traceproof.orchestrator.store import OrchestrationStore, _json, _loads, _next_id
@@ -213,6 +214,18 @@ def _validate_task_for_run(store: OrchestrationStore, task_id: str) -> TaskRow:
     return task
 
 
+def _validate_set_for_run(store: OrchestrationStore, set_id: str) -> None:
+    """归档集合不可用于发起运行（契约 §3.5 / 错误表 409 invalid_state）。"""
+    with store._session() as session:
+        row = session.get(TestSetRow, set_id)
+    if row is not None and row.status == TestSetStatus.ARCHIVED.value:
+        raise InvalidStateError(
+            f"集合 {set_id} 已归档，不能用于发起运行",
+            code="invalid_state",
+            details={"set_id": set_id, "status": row.status},
+        )
+
+
 def _derive_project_id(store: OrchestrationStore, manifest: RunManifest) -> str:
     """从清单首个用例推断项目；无可用用例时回退 `demo`。"""
     first_case_id = manifest.entries[0].case_id if manifest.entries else None
@@ -380,6 +393,8 @@ def enqueue_run(
         task_id=task_id,
     )
     _validate_env(config, payload.env)
+    if payload.set_id is not None:
+        _validate_set_for_run(store, payload.set_id)
     if payload.task_id is not None:
         _validate_task_for_run(store, payload.task_id)
     manifest = _create_manifest(store, payload, actor=actor)

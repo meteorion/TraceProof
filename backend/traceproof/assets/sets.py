@@ -786,22 +786,30 @@ class SetsService:
             return after
 
     # ------------------------------------------------------------------ 求值
-    def resolve_set(self, set_id: str) -> SetResolveOut:
-        """``GET /api/sets/{set_id}/resolve``：纯函数求值当前视图（只读，不写库）。"""
+    def resolve_set(self, set_id: str, session: Session | None = None) -> SetResolveOut:
+        """``GET /api/sets/{set_id}/resolve``：纯函数求值当前视图（只读，不写库）。
 
+        可传入调用方已开启的 ``session``，复用同一连接做只读求值，避免在
+        SQLite 写事务内另开连接造成嵌套 ``BEGIN IMMEDIATE`` 自锁。
+        """
         resolved_at = self._now()
-        with self._session() as session:
-            row = session.get(TestSetRow, set_id)
-            if row is None:
-                raise NotFoundError(_SET, set_id)
-            definitions = self._load_definitions(session)
-            cases = self._load_cases(session)
-            warnings: set[str] = set()
-            try:
-                membership = evaluate_membership(set_id, sets=definitions, cases=cases, warnings=warnings)
-            except RuleError as exc:
-                raise _rule_invalid(str(exc)) from exc
-            definition = definitions[set_id]
+        if session is not None:
+            return self._resolve_set_in_session(set_id, session, resolved_at)
+        with self._session() as own_session:
+            return self._resolve_set_in_session(set_id, own_session, resolved_at)
+
+    def _resolve_set_in_session(self, set_id: str, session: Session, resolved_at: Any) -> SetResolveOut:
+        row = session.get(TestSetRow, set_id)
+        if row is None:
+            raise NotFoundError(_SET, set_id)
+        definitions = self._load_definitions(session)
+        cases = self._load_cases(session)
+        warnings: set[str] = set()
+        try:
+            membership = evaluate_membership(set_id, sets=definitions, cases=cases, warnings=warnings)
+        except RuleError as exc:
+            raise _rule_invalid(str(exc)) from exc
+        definition = definitions[set_id]
         members: list[SetMemberOut] = []
         for case_id in sorted(membership):
             facts = cases[case_id]

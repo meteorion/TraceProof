@@ -57,7 +57,7 @@ import '../styles/library.css'
 type CaseTab = 'spec' | 'locators' | 'diff' | 'trace'
 type SetModal = 'newSet' | 'editSet' | 'members' | 'baseline' | null
 type StatusFilter = 'all' | 'active' | 'draft'
-type VerdictFilter = 'all' | 'fail' | 'cv' | 'pass' | 'flaky' | 'draft'
+type VerdictFilter = 'all' | 'fail' | 'error' | 'cv' | 'pass' | 'flaky' | 'draft'
 type VerdictFilterValue = Exclude<VerdictFilter, 'all'>
 
 interface CaseFilters {
@@ -96,9 +96,10 @@ const STATUS_CHIPS: { value: StatusFilter; label: string }[] = [
 const VERDICT_OPTIONS: { value: VerdictFilter; label: string }[] = [
   { value: 'all', label: '判定：全部' },
   { value: 'fail', label: 'FAIL' },
+  { value: 'error', label: 'error（执行异常）' },
   { value: 'cv', label: 'cannot_verify' },
   { value: 'pass', label: 'PASS' },
-  { value: 'flaky', label: 'flaky 隔离' },
+  { value: 'flaky', label: 'flaky 标签' },
   { value: 'draft', label: '草稿未执行' },
 ]
 
@@ -119,12 +120,24 @@ function caseStatusLabel(status: string): string {
   return CASE_STATUS_LABEL[status as CaseStatus] ?? status
 }
 
-function verdictOf(item: CaseEntity): { label: string; cls: string } {
-  if ((item.flaky_rate ?? 0) > 0) return { label: 'flaky 隔离中', cls: 'b-flaky' }
+interface VerdictDisplay {
+  label: string
+  cls: string
+  hint?: string
+}
+
+function verdictOf(item: CaseEntity): VerdictDisplay {
+  if ((item.flaky_rate ?? 0) > 0) return { label: 'flaky 标签中', cls: 'b-flaky' }
   const verdict = (item.last_verdict ?? '').trim().toUpperCase()
   switch (verdict) {
     case 'FAIL':
       return { label: 'FAIL', cls: 'b-fail' }
+    case 'ERROR':
+      return {
+        label: 'ERROR（执行异常）',
+        cls: 'b-error',
+        hint: '执行异常（非产品失败）：请先修正执行（定位器 / 等待条件 / 环境）后重跑，不判为产品失败，也不计为 pass。',
+      }
     case 'CANNOT_VERIFY':
       return { label: 'cannot_verify', cls: 'b-cv' }
     case 'PASS':
@@ -142,6 +155,7 @@ function verdictFilterKey(item: CaseEntity): VerdictFilterValue {
   if ((item.flaky_rate ?? 0) > 0) return 'flaky'
   const verdict = (item.last_verdict ?? '').trim().toUpperCase()
   if (verdict === 'FAIL') return 'fail'
+  if (verdict === 'ERROR') return 'error'
   if (verdict === 'CANNOT_VERIFY') return 'cv'
   if (verdict === 'PASS') return 'pass'
   return 'draft'
@@ -1779,7 +1793,9 @@ export function LibraryPage() {
           <td className="num">{item.locator_count ?? '—'}</td>
           <td className="num">{formatFlaky(item.flaky_rate)}</td>
           <td>
-            <span className={`badge ${verdict.cls}`}>{verdict.label}</span>
+            <span className={`badge ${verdict.cls}`} title={verdict.hint}>
+              {verdict.label}
+            </span>
           </td>
           <td className="mono">v{item.current_version}</td>
         </tr>
@@ -1831,9 +1847,9 @@ export function LibraryPage() {
           <div className="kpi-note">状态 draft · 待评审草稿</div>
         </div>
         <div className="kpi">
-          <div className="kpi-label">flaky 隔离中</div>
+          <div className="kpi-label">flaky 标签中</div>
           <div className="kpi-value">{kpiDisplay(flakyCount)}</div>
-          <div className="kpi-note">flaky 率 &gt; 0 · 不计入通过率</div>
+          <div className="kpi-note">flaky 率 &gt; 0 · 保留风险视图（不改判、不隐藏）</div>
         </div>
       </div>
 
@@ -2205,7 +2221,12 @@ export function LibraryPage() {
                         {activeCase.status}
                       </span>
                       <span className="badge b-plain lib-detail-badges">{activeCase.priority}</span>
-                      <span className={`badge ${verdictOf(activeCase).cls} lib-detail-badges`}>{verdictOf(activeCase).label}</span>
+                      <span
+                        className={`badge ${verdictOf(activeCase).cls} lib-detail-badges`}
+                        title={verdictOf(activeCase).hint}
+                      >
+                        {verdictOf(activeCase).label}
+                      </span>
                     </>
                   ) : null}
                 </h3>
@@ -2249,6 +2270,12 @@ export function LibraryPage() {
               </div>
             </div>
             <div className="card-b drawer-body">
+              {activeCase && verdictOf(activeCase).hint ? (
+                <div className="callout lib-verdict-hint">
+                  <span className="k">执行异常</span>
+                  <span>{verdictOf(activeCase).hint}</span>
+                </div>
+              ) : null}
               <div className="tabs" role="tablist" aria-label="用例详情标签">
                 {CASE_TABS.map((tab) => (
                   <button

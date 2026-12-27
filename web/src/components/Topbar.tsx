@@ -1,3 +1,4 @@
+import { useProject } from '../context/ProjectContext'
 import type { Density, Theme } from '../hooks/useAppearance'
 import type { HealthState } from '../hooks/useHealth'
 import type { RouteMeta } from '../router/routes'
@@ -31,11 +32,21 @@ export function Topbar({
 }: TopbarProps) {
   const dark = theme === 'dark'
   const dense = density === 'dense'
+  const { currentProject, status } = useProject()
+  const projectLabel = currentProject?.name ?? (status === 'loading' ? '加载项目…' : '未选择项目')
+  const projectTitle = currentProject ? `${currentProject.name}（${currentProject.id}）` : projectLabel
 
   return (
     <header className="topbar">
       <div className="crumbs">
         <span>TraceProof</span>
+        <span className="sep">/</span>
+        <span
+          className={`tp-crumb-project${currentProject ? '' : ' is-empty'}`}
+          title={projectTitle}
+        >
+          {projectLabel}
+        </span>
         <span className="sep">/</span>
         <b>{meta.label}</b>
         <span className="sep">·</span>

@@ -817,6 +817,13 @@ function createMockState(): LibraryMockState {
     71,
     74,
   )
+  const avatarCite = prdCitation(
+    'PRD-341',
+    '§2.2 AC-2 头像上传',
+    '会员上传头像后展示上传成功态，并更新个人资料中的头像地址。',
+    27,
+    29,
+  )
 
   // ---- 用例与不可变版本（当前版本必须与实体 current_version 对应）
   const tc0142 = mockCaseRecord(
@@ -1198,6 +1205,56 @@ function createMockState(): LibraryMockState {
     ],
   )
 
+  const tc0341 = mockCaseRecord(
+    {
+      id: 'TC-0341',
+      title: '个人中心 · 头像上传',
+      priority: 'P1',
+      scenario_type: 'normal',
+      status: 'active',
+      tags: ['登录'],
+      owner: 'qa@demo.local',
+      journey: '登录与会员',
+    },
+    [
+      mockVersion(
+        'TC-0341',
+        1,
+        mockSpec('TC-0341', 1, {
+          title: '个人中心 · 头像上传',
+          priority: 'P1',
+          scenario_type: 'normal',
+          status: 'active',
+          tags: ['登录'],
+          journey: '登录与会员',
+          preconditions: ['已登录会员账号'],
+          steps: [
+            mockStep('s1', '在个人中心选择并上传头像', 'upload-entry', {
+              file: 'avatar-demo.png',
+            }),
+          ],
+          assertions: [
+            mockAssertion('a1', 'upload-entry 可见', '可见且可点击', {
+              step_key: 's1',
+              citation: avatarCite,
+            }),
+            mockAssertion('a2', 'upload-success 上传成功态可见', '可见', {
+              step_key: 's1',
+              citation: avatarCite,
+            }),
+          ],
+          origin: {
+            source_type: 'prd',
+            source_id: 'PRD-341',
+            citation: avatarCite,
+            note: 'PRD-341 / AC-2：上传成功态可见（执行样例：等待选择器超时）',
+          },
+        }),
+        { created_at: '2026-12-26T08:42:00Z' },
+      ),
+    ],
+  )
+
   const smokeRule = rule({
     op: 'filter',
     field: 'tag',
@@ -1340,7 +1397,7 @@ function createMockState(): LibraryMockState {
 
   return {
     sets,
-    cases: [tc0142, tc0144, tc0145, tc0146, tc0147, tc0148, tc0150],
+    cases: [tc0142, tc0144, tc0145, tc0146, tc0147, tc0148, tc0150, tc0341],
     baselines,
     baselineLinks: {
       core: 'MAN-261226-001',
@@ -1381,6 +1438,7 @@ const MOCK_CASE_UI_META: Record<
   'TC-0147': { last_verdict: 'PASS', flaky_rate: 0 },
   'TC-0148': { last_verdict: 'CANNOT_VERIFY', flaky_rate: 0 },
   'TC-0150': { last_verdict: null, flaky_rate: 0 },
+  'TC-0341': { last_verdict: 'ERROR', flaky_rate: null },
 }
 
 function latestMockVersion(record: MockCaseRecord): CaseVersion | null {

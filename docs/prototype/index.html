@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TraceProof · UI 原型（v0.6）</title>
+<title>TraceProof · UI 原型（v0.9）</title>
 <style>:root{
   --bg:#F4F5F7; --panel:#FFFFFF; --panel-2:#FAFBFC;
   --ink:#101828; --ink-2:#344054; --muted:#667085; --faint:#98A2B3;
@@ -14,10 +14,11 @@
   --fail:#B42318; --fail-bg:#FDECEA; --fail-line:#F5C2BC;
   --cv:#A15C07; --cv-bg:#FEF3E2; --cv-line:#F3D6A6;
   --blocked:#475467; --blocked-bg:#EEF1F5; --blocked-line:#D5DAE2;
+  --error:#9E2A6B; --error-bg:#FDECF5; --error-line:#F3C4DE;
   --flaky:#5B34C9; --flaky-bg:#F1ECFE; --flaky-line:#D6C8FB;
   --info:#175CD3; --info-bg:#EAF2FE; --info-line:#C7DBFB;
   --track:#EDF0F4; --hover:#F1F3F6; --sel:#F5F6FF;
-  --dot-pass:#2FA37C; --dot-fail:#E06054; --dot-cv:#E3A44B; --dot-blocked:#AAB3C0;
+  --dot-pass:#2FA37C; --dot-fail:#E06054; --dot-cv:#E3A44B; --dot-blocked:#AAB3C0; --dot-error:#C2447E;
   --arrow:#CBD2DB; --avatar:#E4E7EC; --scroll:#D5D9E0; --switch-off:#CDD3DC;
   --topbar-bg:rgba(255,255,255,.92);
   --thumb-1:#F3F5F9; --thumb-2:#E9EDF3; --thumb-bar:#DDE2EA; --thumb-line:#C3CAD6;
@@ -42,10 +43,11 @@ html[data-theme="dark"]{
   --fail:#F87171; --fail-bg:rgba(248,113,113,.13); --fail-line:rgba(248,113,113,.32);
   --cv:#FBBF24; --cv-bg:rgba(251,191,36,.12); --cv-line:rgba(251,191,36,.30);
   --blocked:#A3AEBF; --blocked-bg:rgba(148,163,184,.14); --blocked-line:rgba(148,163,184,.28);
+  --error:#F0A3D0; --error-bg:rgba(240,163,208,.12); --error-line:rgba(240,163,208,.30);
   --flaky:#B79CFB; --flaky-bg:rgba(167,139,250,.14); --flaky-line:rgba(167,139,250,.32);
   --info:#7CB2FF; --info-bg:rgba(96,165,250,.14); --info-line:rgba(96,165,250,.30);
   --track:#232934; --hover:#1D232C; --sel:rgba(129,140,248,.12);
-  --dot-pass:#34D399; --dot-fail:#F87171; --dot-cv:#FBBF24; --dot-blocked:#7C8AA0;
+  --dot-pass:#34D399; --dot-fail:#F87171; --dot-cv:#FBBF24; --dot-blocked:#7C8AA0; --dot-error:#F0A3D0;
   --arrow:#3A4352; --avatar:#262D39; --scroll:#2A313D; --switch-off:#3A4352;
   --topbar-bg:rgba(22,26,33,.90);
   --thumb-1:#20252E; --thumb-2:#1A1F27; --thumb-bar:#2A313D; --thumb-line:#3A4352;
@@ -72,11 +74,39 @@ button{font:inherit;cursor:pointer}
 .logo svg{display:block}
 .brand-name{font-size:15px;font-weight:600;letter-spacing:-.2px;line-height:1.2}
 .brand-sub{font-size:11px;color:var(--muted);line-height:1.3}
-.proj{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:var(--panel-2);margin-bottom:14px}
+.proj-wrap{position:relative;margin-bottom:14px}
+.proj{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:var(--panel-2);width:100%;font:inherit;color:inherit;text-align:left}
+.proj-switchable{cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.proj-switchable:hover{border-color:var(--brand);background:var(--panel)}
+.proj-switchable:focus-visible{outline:none;border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.proj-switchable.open{border-color:var(--brand);background:var(--panel);box-shadow:0 0 0 2px var(--brand-soft)}
+.proj-chev{width:13px;height:13px;flex:0 0 13px;color:var(--muted);margin-left:auto;transition:transform .15s,color .15s}
+.proj-switchable.open .proj-chev{transform:rotate(180deg);color:var(--brand)}
 .proj-ic{width:24px;height:24px;border-radius:6px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-size:11px;font-weight:600;flex:0 0 24px}
-.proj-name{font-size:12.5px;font-weight:500;line-height:1.25}
+.proj-name{display:block;font-size:12.5px;font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .proj-env{font-size:11px;color:var(--pass);display:flex;align-items:center;gap:4px}
+.proj-env.is-prod{color:var(--cv)}
 .dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+.proj-menu{position:absolute;left:0;top:calc(100% + 6px);width:272px;max-width:calc(100vw - 24px);background:var(--panel);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 16px 40px rgba(8,12,20,.22);padding:6px;display:none;z-index:55}
+.proj-menu.on{display:block;animation:min .12s ease-out}
+.proj-opt{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;background:transparent;padding:7px 8px;text-align:left;color:var(--ink);cursor:pointer}
+.proj-opt:hover{background:var(--hover)}
+.proj-opt.on{background:var(--brand-soft)}
+.proj-opt:focus-visible,.proj-new:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.proj-opt-ic{width:22px;height:22px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);display:grid;place-items:center;font-size:11px;font-weight:600;flex:0 0 22px}
+.proj-opt.on .proj-opt-ic{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand-ink)}
+.proj-opt-main{flex:1;min-width:0;display:block}
+.proj-opt-name{display:block;font-size:12.5px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proj-opt-env{display:flex;align-items:center;gap:4px;font-size:11px;line-height:1.35;color:var(--muted);margin-top:1px;white-space:nowrap}
+.proj-opt-env .dot{color:var(--pass)}
+.proj-opt.is-prod .proj-opt-env .dot{color:var(--cv)}
+.proj-opt-commit{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-left:2px}
+.proj-opt-check{width:14px;height:14px;flex:0 0 14px;color:var(--brand);opacity:0}
+.proj-opt.on .proj-opt-check{opacity:1}
+.proj-menu-sep{height:1px;background:var(--line);margin:6px 4px}
+.proj-new{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;background:transparent;padding:7px 8px;color:var(--brand-ink);font-size:12.5px;font-weight:500;text-align:left;cursor:pointer}
+.proj-new:hover{background:var(--brand-soft)}
+.proj-new-plus{width:22px;height:22px;border-radius:6px;border:1px dashed var(--brand-line);display:grid;place-items:center;flex:0 0 22px;font-size:15px;line-height:1;font-weight:400}
 .nav{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px}
 .nav-group{font-size:11px;color:var(--faint);padding:12px 10px 6px;letter-spacing:.4px}
 .nav-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;color:var(--ink-2);font-size:13px;cursor:pointer;border:0;background:none;text-align:left;width:100%}
@@ -145,6 +175,7 @@ button{font:inherit;cursor:pointer}
 .b-fail{color:var(--fail);background:var(--fail-bg);border-color:var(--fail-line)}
 .b-cv{color:var(--cv);background:var(--cv-bg);border-color:var(--cv-line)}
 .b-blocked{color:var(--blocked);background:var(--blocked-bg);border-color:var(--blocked-line)}
+.b-error{color:var(--error);background:var(--error-bg);border-color:var(--error-line)}
 .b-flaky{color:var(--flaky);background:var(--flaky-bg);border-color:var(--flaky-line)}
 .b-draft{color:var(--blocked);background:var(--blocked-bg);border-color:var(--blocked-line)}
 .b-reviewed{color:var(--info);background:var(--info-bg);border-color:var(--info-line)}
@@ -179,11 +210,11 @@ table.tbl{width:100%;border-collapse:collapse}
 /* meters */
 .meter{display:flex;height:7px;border-radius:99px;overflow:hidden;background:var(--track)}
 .meter i{display:block;height:100%}
-.meter .pass{background:var(--dot-pass)}.meter .fail{background:var(--dot-fail)}.meter .cv{background:var(--dot-cv)}.meter .blocked{background:var(--dot-blocked)}.meter .brand{background:var(--brand)}
+.meter .pass{background:var(--dot-pass)}.meter .fail{background:var(--dot-fail)}.meter .cv{background:var(--dot-cv)}.meter .blocked{background:var(--dot-blocked)}.meter .error{background:var(--dot-error)}.meter .brand{background:var(--brand)}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:8px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
-.lg-pass{background:var(--dot-pass)}.lg-fail{background:var(--dot-fail)}.lg-cv{background:var(--dot-cv)}.lg-blocked{background:var(--dot-blocked)}
+.lg-pass{background:var(--dot-pass)}.lg-fail{background:var(--dot-fail)}.lg-cv{background:var(--dot-cv)}.lg-blocked{background:var(--dot-blocked)}.lg-error{background:var(--dot-error)}
 
 /* list rows */
 .lrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px}
@@ -432,6 +463,11 @@ body.dense .tabs .tab{padding:7px 12px 6px}
 .modal-h .x:hover{background:var(--hover);color:var(--ink)}
 .modal-b{padding:12px 18px 4px}
 .modal-f{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:6px 18px 16px}
+.np-err{display:none;color:var(--fail);font-size:11px;margin-top:4px}
+.np-err.on{display:block}
+.inp.bad{border-color:var(--fail)}
+.inp.bad:focus{border-color:var(--fail)}
+.field-label .opt{color:var(--faint);font-weight:400;margin-left:3px}
 .mstep{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--muted);margin:2px 0 12px}
 .mstep b{display:inline-flex;align-items:center;gap:5px;font-weight:500;color:var(--muted)}
 .mstep b i{width:17px;height:17px;border-radius:50%;background:var(--track);font-style:normal;display:grid;place-items:center;font-size:10px;font-weight:600}
@@ -546,6 +582,8 @@ body.dense .set-tree{top:60px}
 .vbanner.cv .vmark{background:var(--cv)}
 .vbanner.blocked{background:var(--panel-2);border-color:var(--line)}
 .vbanner.blocked .vmark{background:var(--muted)}
+.vbanner.error{background:var(--error-bg);border-color:var(--error-line)}
+.vbanner.error .vmark{background:var(--error)}
 @media print{
   .sidebar,.topbar,.toast-wrap,.modal-mask,.drawer-mask,.proto-note{display:none!important}
   html,body{height:auto!important;overflow:visible!important;background:#fff!important}
@@ -610,6 +648,8 @@ body.dense .set-tree{top:60px}
 .ge-badge.t-lead{color:var(--cv);background:var(--cv-bg);border-color:var(--cv-line)}
 .ge-badge.t-rec{color:var(--info);background:var(--info-bg);border-color:var(--info-line)}
 .ge-badge.t-diag{color:var(--fail);background:var(--fail-bg);border-color:var(--fail-line)}
+.ge-phase{margin-left:auto;font-size:10.5px;line-height:17px;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);background:var(--panel-2);white-space:nowrap}
+.ge-phase.p1{color:var(--cv);background:var(--cv-bg);border-color:var(--cv-line)}
 .ge-card p{margin:0;font-size:11.5px;color:var(--muted);line-height:1.55}
 .ge-out{font-size:11px;color:var(--ink-2);font-family:var(--mono)}
 .gen-home{border:0;background:none;padding:0;color:var(--brand-ink);font-size:12px;cursor:pointer;margin-bottom:6px;font-family:inherit}
@@ -723,12 +763,16 @@ textarea.inp.sm{min-height:50px;resize:vertical}
       </div>
     </div>
 
-    <div class="proj">
-      <div class="proj-ic">电</div>
-      <div style="min-width:0">
-        <div class="proj-name">电商前台 Web</div>
-        <div class="proj-env"><span class="dot"></span>staging · 环境正常</div>
-      </div>
+    <div class="proj-wrap" id="projWrap">
+      <button class="proj proj-switchable" id="projTrigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="projMenu" title="切换或新建项目">
+        <span class="proj-ic" id="projIc">电</span>
+        <span style="min-width:0;flex:1">
+          <span class="proj-name" id="projName">电商前台 Web</span>
+          <span class="proj-env" id="projEnv"><span class="dot"></span>staging · 环境正常</span>
+        </span>
+        <svg class="proj-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="proj-menu" id="projMenu" role="listbox" aria-label="项目列表"></div>
     </div>
 
     <nav class="nav">
@@ -792,10 +836,10 @@ textarea.inp.sm{min-height:50px;resize:vertical}
   <div class="main">
     <header class="topbar">
       <div class="crumbs">
-        <span>电商前台 Web</span><span class="sep">/</span><b id="crumb">项目总览</b>
-        <span class="sep">·</span><span class="mono" style="font-size:11.5px">a1f3c9e</span>
+        <span id="crumbProject">电商前台 Web</span><span class="sep">/</span><b id="crumb">项目总览</b>
+        <span class="sep">·</span><span class="mono" style="font-size:11.5px" id="crumbCommit">a1f3c9e</span>
       </div>
-      <div class="top-env"><span class="dot"></span>staging 就绪 5/5</div>
+      <div class="top-env" id="topEnv"><span class="dot"></span>staging 就绪 5/5</div>
       <div class="top-acts">
         <button class="btn mini" id="themeToggle" title="切换为暗色">暗色</button>
         <button class="btn mini" id="densityToggle" title="切换为紧凑密度">紧凑</button>
@@ -811,7 +855,7 @@ textarea.inp.sm{min-height:50px;resize:vertical}
         <div class="page-head">
           <div>
             <h1 class="page-title">项目总览</h1>
-            <p class="page-sub">电商前台 Web · staging · commit a1f3c9e · 最近运行 2026-12-25 20:41</p>
+            <p class="page-sub" id="ovProjectSub">电商前台 Web · staging · commit a1f3c9e · 最近运行 2026-12-25 20:41</p>
           </div>
           <div class="head-actions">
             <button class="btn sm" data-go="report">查看上次报告</button>
@@ -825,14 +869,14 @@ textarea.inp.sm{min-height:50px;resize:vertical}
             <div class="kpi-note">共 <span id="ovTotal">128</span> 条 · draft <span id="ovDraft">14</span> / reviewed 18 / deprecated 6</div>
           </div>
           <div class="kpi">
-            <div class="kpi-label">最近回归通过率</div>
-            <div class="kpi-value">91.7<small>%</small></div>
-            <div class="kpi-note">88 pass / 4 fail / 3 cannot_verify / 1 blocked</div>
+            <div class="kpi-label">有效通过率</div>
+            <div class="kpi-value">90.6<small>%</small></div>
+            <div class="kpi-note">87 pass / 4 fail / 3 cannot_verify / 1 blocked / 1 error<br>口径：pass ÷ (pass + fail + cannot_verify + blocked + error)</div>
           </div>
           <div class="kpi">
-            <div class="kpi-label">证据完整率</div>
-            <div class="kpi-value">100<small>%</small></div>
-            <div class="kpi-note"><span class="up">96 / 96</span> 条判定均附完整证据包</div>
+            <div class="kpi-label">断言级证据完整率</div>
+            <div class="kpi-value">98.6<small>%</small></div>
+            <div class="kpi-note"><span class="up">139 / 141</span> 项断言所需证据 · 缺证 2 条 → cannot_verify</div>
           </div>
           <div class="kpi">
             <div class="kpi-label">待人工确认</div>
@@ -865,9 +909,9 @@ textarea.inp.sm{min-height:50px;resize:vertical}
                     <tr>
                       <td class="ttl">登录与会员</td>
                       <td class="num">14</td>
-                      <td><div class="meter"><i class="pass" style="width:100%"></i></div></td>
-                      <td><span class="badge b-pass">全部通过</span></td>
-                      <td><span class="badge b-pass">正常</span></td>
+                      <td><div class="meter"><i class="pass" style="width:92.9%"></i><i class="error" style="width:7.1%"></i></div></td>
+                      <td><span class="badge b-error">error 1</span></td>
+                      <td><span class="badge b-error">需处理</span></td>
                     </tr>
                     <tr>
                       <td class="ttl">搜索与筛选</td>
@@ -902,7 +946,7 @@ textarea.inp.sm{min-height:50px;resize:vertical}
               </div>
               <div class="card-b" style="padding-top:10px;border-top:1px solid var(--line)">
                 <div class="legend">
-                  <span><i class="lg-pass"></i>pass</span><span><i class="lg-fail"></i>fail</span><span><i class="lg-cv"></i>cannot_verify</span><span><i class="lg-blocked"></i>blocked</span>
+                  <span><i class="lg-pass"></i>pass</span><span><i class="lg-fail"></i>fail</span><span><i class="lg-cv"></i>cannot_verify</span><span><i class="lg-blocked"></i>blocked</span><span><i class="lg-error"></i>error</span>
                 </div>
               </div>
             </div>
@@ -918,7 +962,7 @@ textarea.inp.sm{min-height:50px;resize:vertical}
                   <tbody>
                     <tr class="click" data-go="report">
                       <td class="id">RUN-261225-07</td><td>全量回归</td><td>手动</td>
-                      <td><span class="badge b-fail">fail 4</span> <span class="badge b-cv">cv 3</span> <span class="badge b-blocked">blocked 1</span></td>
+                      <td><span class="badge b-fail">fail 4</span> <span class="badge b-error">error 1</span> <span class="badge b-cv">cv 3</span> <span class="badge b-blocked">blocked 1</span></td>
                       <td class="num">8m12s</td><td class="num">$4.18</td>
                     </tr>
                     <tr class="click" data-act="run-summary" data-run-id="RUN-261225-06">
@@ -944,9 +988,9 @@ textarea.inp.sm{min-height:50px;resize:vertical}
             </div>
 
             <div class="card">
-              <div class="card-h"><h3 class="card-title">环境就绪检查</h3><span class="more">staging</span></div>
+              <div class="card-h"><h3 class="card-title">环境就绪检查</h3><span class="more" id="ovEnvLabel">staging</span></div>
               <div class="card-b" style="padding-bottom:6px">
-                <div class="lrow"><span class="ico-ok">✓</span><span class="name">版本匹配</span><span class="meta">a1f3c9e</span></div>
+                <div class="lrow"><span class="ico-ok">✓</span><span class="name">版本匹配</span><span class="meta" id="ovEnvVersion">a1f3c9e</span></div>
                 <div class="lrow"><span class="ico-ok">✓</span><span class="name">环境冒烟</span><span class="meta">5 / 5 pass</span></div>
                 <div class="lrow"><span class="ico-ok">✓</span><span class="name">测试数据与清理脚本</span><span class="meta">已就绪</span></div>
                 <div class="lrow"><span class="ico-ok">✓</span><span class="name">账号与 2FA</span><span class="meta">member_02 需 TOTP</span></div>
@@ -1198,7 +1242,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
           <div class="kpi"><div class="kpi-label">用例总数</div><div class="kpi-value" id="libKpiTotal">128</div><div class="kpi-note">示例展示 10 条 · 独立可复用资产</div></div>
           <div class="kpi"><div class="kpi-label">可执行 active</div><div class="kpi-value" id="libKpiActive">96</div><div class="kpi-note">smoke 14 · core 58 · full 96</div></div>
           <div class="kpi"><div class="kpi-label">待评审 draft</div><div class="kpi-value" id="libKpiDraft">14</div><div class="kpi-note">评审集 · 草稿 3 条示例</div></div>
-          <div class="kpi"><div class="kpi-label">flaky 隔离中</div><div class="kpi-value">2</div><div class="kpi-note">独立标签 · 不计入通过率</div></div>
+          <div class="kpi"><div class="kpi-label">flaky 标签中</div><div class="kpi-value">2</div><div class="kpi-note">重试通过不判 pass · 不从统计中隐藏</div></div>
         </div>
 
         <div class="lib-grid mt">
@@ -1253,9 +1297,10 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                   <select class="lib-select" id="libVerdict" title="按最近判定筛选">
                     <option value="all">判定：全部</option>
                     <option value="fail">FAIL</option>
+                    <option value="error">error（执行异常）</option>
                     <option value="cv">cannot_verify</option>
                     <option value="pass">PASS</option>
-                    <option value="flaky">flaky 隔离</option>
+                    <option value="flaky">flaky 标签</option>
                     <option value="draft">草稿未执行</option>
                   </select>
                   <button class="btn sm ghost" data-act="lib-reset" id="libReset" style="height:28px">重置筛选</button>
@@ -1299,13 +1344,19 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                         <td class="id">TC-0107</td><td class="ttl">登录 · 验证码错误重试上限</td>
                         <td><span class="badge b-active">active</span></td><td>P1</td><td><span class="tagx">smoke</span> <span class="tagx">core</span></td>
                         <td class="num">2</td><td class="num">5</td><td class="num">22%</td>
-                        <td><span class="badge b-flaky">flaky 隔离中</span></td><td class="mono">v2</td>
+                        <td><span class="badge b-flaky">flaky 标签</span></td><td class="mono">v2</td>
                       </tr>
                       <tr class="click" data-case="TC-0088" data-title="搜索 · 联想词下拉点击" data-journey="搜索与筛选" data-verdict="PASS" data-statusv="active" data-sets="full">
                         <td class="id">TC-0088</td><td class="ttl">搜索 · 联想词下拉点击</td>
                         <td><span class="badge b-active">active</span></td><td>P2</td><td><span class="tagx">full</span></td>
                         <td class="num">1</td><td class="num">4</td><td class="num">15%</td>
-                        <td><span class="badge b-flaky">flaky 隔离中</span></td><td class="mono">v1</td>
+                        <td><span class="badge b-flaky">flaky 标签</span></td><td class="mono">v1</td>
+                      </tr>
+                      <tr class="click" data-case="TC-0341" data-title="个人中心 · 头像上传" data-journey="登录与会员" data-verdict="ERROR" data-statusv="active" data-sets="full">
+                        <td class="id">TC-0341</td><td class="ttl">个人中心 · 头像上传</td>
+                        <td><span class="badge b-active">active</span></td><td>P1</td><td><span class="tagx">full</span></td>
+                        <td class="num">1</td><td class="num">2</td><td class="num">—</td>
+                        <td><span class="badge b-error">ERROR</span></td><td class="mono">v1</td>
                       </tr>
                       <tr class="click" data-case="TC-0151" data-title="结算页 · 优惠券与会员折扣叠加（草稿）" data-journey="结算与支付" data-verdict="DRAFT" data-statusv="draft" data-sets="draftset">
                         <td class="id">TC-0151</td><td class="ttl">结算页 · 优惠券与会员折扣叠加 <span class="badge b-draft">draft</span></td>
@@ -1421,7 +1472,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                   <div class="field-k">代码 / 缺陷 / 证据</div>
                   <div class="assert-line" style="background:var(--panel-2)"><span class="aid">code</span><span class="mono">src/pages/checkout/usePriceSummary.ts · src/api/checkout/quote.ts</span></div>
                   <div class="assert-line" style="background:var(--panel-2)"><span class="aid">defect</span><span>DEF-LOCAL-0031（本次新记：coupon 未参与叠加）</span></div>
-                  <div class="assert-line" style="background:var(--panel-2)"><span class="aid">evidence</span><span class="mono">EV-261225-0142 · 4 类证据齐全</span></div>
+                  <div class="assert-line" style="background:var(--panel-2)"><span class="aid">evidence</span><span class="mono">EV-261225-0142 · 断言级证据齐</span></div>
                 </div>
               </div>
             </div>
@@ -1471,7 +1522,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
                       <td><div class="id">RUN-261225-07</div><div class="sub">全量回归 · commit a1f3c9e</div></td>
                       <td>full · 96 条</td><td>手动</td>
                       <td class="num">96 / 96</td>
-                      <td><span class="badge b-fail">fail 4</span> <span class="badge b-cv">cv 3</span> <span class="badge b-blocked">blocked 1</span></td>
+                      <td><span class="badge b-pass">pass 87</span> <span class="badge b-fail">fail 4</span> <span class="badge b-error">error 1</span> <span class="badge b-cv">cv 3</span> <span class="badge b-blocked">blocked 1</span></td>
                       <td class="num">8m12s</td><td class="num">$4.18</td>
                     </tr>
                     <tr class="click" data-act="run-live" data-run-type="explore" title="查看实时日志">
@@ -1560,19 +1611,19 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
             </div>
 
             <div class="card">
-              <div class="card-h"><h3 class="card-title">flaky 隔离区</h3><span class="more">连续 3 次重跑 2 过 1 挂</span></div>
+              <div class="card-h"><h3 class="card-title">flaky 标签区</h3><span class="more">重试通过只打标签 · 不隐藏</span></div>
               <div class="card-b" style="padding-top:6px">
                 <div class="lrow" style="align-items:flex-start">
                   <span class="badge b-flaky" style="flex:0 0 auto">flaky</span>
-                  <div class="grow"><div class="name">TC-0107 登录 · 验证码错误重试上限</div><div class="sub">flaky 率 22% · 最近 9 次：7 过 2 挂 · 已隔离 3 天</div></div>
+                  <div class="grow"><div class="name">TC-0107 登录 · 验证码错误重试上限</div><div class="sub">flaky 率 22% · 最近 9 次：7 过 2 挂 · 标签持续 3 天</div></div>
                 </div>
                 <div class="lrow" style="align-items:flex-start">
                   <span class="badge b-flaky" style="flex:0 0 auto">flaky</span>
-                  <div class="grow"><div class="name">TC-0088 搜索 · 联想词下拉点击</div><div class="sub">flaky 率 15% · 最近 13 次：11 过 2 挂 · 已隔离 6 天</div></div>
+                  <div class="grow"><div class="name">TC-0088 搜索 · 联想词下拉点击</div><div class="sub">flaky 率 15% · 最近 13 次：11 过 2 挂 · 标签持续 6 天</div></div>
                 </div>
               </div>
               <div class="card-b" style="border-top:1px solid var(--line)">
-                <p class="note" style="margin:0">隔离用例不参与门禁统计，但会在报告中显式列出；重跑连续 3 次通过后自动解除隔离。</p>
+                <p class="note" style="margin:0">重试通过只打 flaky 标签，不算 pass；非确定性失败仍进入 triage 与风险视图，不从质量统计中移除。「隔离」仅是执行层策略（不重复消耗 Agent），连续 3 次稳定后可解除标签。</p>
               </div>
             </div>
 
@@ -1605,15 +1656,16 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         <div class="card">
           <div class="card-b">
             <div class="row wrap" style="gap:10px">
-              <span class="badge b-pass">pass 88</span>
+              <span class="badge b-pass">pass 87</span>
               <span class="badge b-fail">fail 4</span>
+              <span class="badge b-error">error 1</span>
               <span class="badge b-blocked">blocked 1</span>
               <span class="badge b-cv">cannot_verify 3</span>
-              <span class="badge b-flaky">flaky 隔离 2（不计入）</span>
-              <span class="note" style="margin-left:auto">证据完整率 100%（96 / 96）· 人工确认 1 / 5 · 待确认 4</span>
+              <span class="badge b-flaky">flaky 标签 2（不隐藏）</span>
+              <span class="note" style="margin-left:auto">有效通过率 90.6%（87 / 96 判定）· 断言级证据 98.6%（139 / 141 项）· 人工确认 1 / 5 · 待确认 4</span>
             </div>
             <div class="meter" style="height:9px;margin-top:12px">
-              <i class="pass" style="width:91.7%"></i><i class="fail" style="width:4.2%"></i><i class="cv" style="width:3.1%"></i><i class="blocked" style="width:1%"></i>
+              <i class="pass" style="width:90.6%"></i><i class="fail" style="width:4.2%"></i><i class="cv" style="width:3.1%"></i><i class="blocked" style="width:1%"></i><i class="error" style="width:1%"></i>
             </div>
           </div>
         </div>
@@ -1621,35 +1673,39 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         <div class="grid mt" style="grid-template-columns:270px minmax(0,1fr);gap:14px;align-items:start">
           <!-- left: failed list -->
           <div class="card">
-            <div class="card-h"><h3 class="card-title">失败与待确认</h3><span class="more">8 条</span></div>
+            <div class="card-h"><h3 class="card-title">失败 / 异常 / 待确认</h3><span class="more">9 条</span></div>
             <div class="card-b" style="padding-top:6px">
+              <div class="mini" data-case="TC-0341">
+                <span class="badge b-error" style="flex:0 0 auto">ERR</span>
+                <div class="grow"><div class="mini-t">TC-0341 个人中心 · 头像上传</div><div class="mini-s">执行异常 · 非产品判定</div></div>
+              </div>
               <div class="mini on" data-case="TC-0142">
                 <span class="badge b-fail" style="flex:0 0 auto">FAIL</span>
-                <div class="grow"><div class="mini-t">TC-0142 结算页 · 优惠券叠加</div><div class="mini-s">A2 Network 断言 · 证据 4/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0142 结算页 · 优惠券叠加</div><div class="mini-s">A1 / A2 失败 · 断言证据齐</div></div>
               </div>
               <div class="mini" data-case="TC-0138">
                 <span class="badge b-fail" style="flex:0 0 auto">FAIL</span>
-                <div class="grow"><div class="mini-t">TC-0138 结算页 · 运费满 99 包邮</div><div class="mini-s">A1 UI 断言 · 证据 4/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0138 结算页 · 运费满 99 包邮</div><div class="mini-s">A1 / A2 失败 · 断言证据齐</div></div>
               </div>
               <div class="mini" data-case="TC-0204">
                 <span class="badge b-fail" style="flex:0 0 auto">FAIL</span>
-                <div class="grow"><div class="mini-t">TC-0204 订单详情 · 退款入口</div><div class="mini-s">A2 DB 断言 · 证据 4/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0204 订单详情 · 退款入口</div><div class="mini-s">A2 失败 · A3 未执行</div></div>
               </div>
               <div class="mini" data-case="TC-0119">
                 <span class="badge b-fail" style="flex:0 0 auto">FAIL</span>
-                <div class="grow"><div class="mini-t">TC-0119 搜索 · 价格区间边界值</div><div class="mini-s">A3 UI 断言 · 证据 4/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0119 搜索 · 价格区间边界值</div><div class="mini-s">A3 失败 · 断言证据齐</div></div>
               </div>
               <div class="mini" data-case="TC-0231">
                 <span class="badge b-cv" style="flex:0 0 auto">CV</span>
-                <div class="grow"><div class="mini-t">TC-0231 优惠券 · 过期券置灰</div><div class="mini-s">缺 DB 快照证据 · 证据 3/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0231 优惠券 · 过期券置灰</div><div class="mini-s">A3 缺 DB 快照 · 0/1</div></div>
               </div>
               <div class="mini" data-case="TC-0198">
                 <span class="badge b-cv" style="flex:0 0 auto">CV</span>
-                <div class="grow"><div class="mini-t">TC-0198 发票 · 抬头校验</div><div class="mini-s">日志降级 · trace 未取到 · 证据 3/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0198 发票 · 抬头校验</div><div class="mini-s">A2 缺日志 trace · 1/2</div></div>
               </div>
               <div class="mini" data-case="TC-0177">
                 <span class="badge b-cv" style="flex:0 0 auto">CV</span>
-                <div class="grow"><div class="mini-t">TC-0177 会员 · 等级升级</div><div class="mini-s">断言无 expected 来源 · 证据 3/4</div></div>
+                <div class="grow"><div class="mini-t">TC-0177 会员 · 等级升级</div><div class="mini-s">A2 缺 expected 来源</div></div>
               </div>
               <div class="mini" data-case="TC-0320">
                 <span class="badge b-blocked" style="flex:0 0 auto">BLK</span>
@@ -1668,7 +1724,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
               </div>
               <div class="va">
                 <span class="badge b-plain">flaky: 否</span>
-                <span class="badge b-pass">证据 4 / 4</span>
+                <span class="badge b-pass" id="vEvidence">断言证据齐</span>
                 <span class="badge b-cv" id="vState">待确认</span>
               </div>
             </div>
@@ -1677,24 +1733,27 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
               <div class="card-h"><h3 class="card-title">断言结果</h3><span class="more" id="reportAssertSource">expected 来源：PRD-142 / AC-3</span></div>
               <div class="card-b flush" style="padding-bottom:0">
                 <table class="tbl">
-                  <thead><tr><th>#</th><th>类型</th><th>expected</th><th>actual</th><th>结果</th></tr></thead>
+                  <thead><tr><th>#</th><th>类型</th><th>expected</th><th>actual</th><th>所需证据</th><th>结果</th></tr></thead>
                   <tbody id="reportAssertBody">
                     <tr>
                       <td class="mono">A1</td><td><span class="badge b-info">UI</span></td>
                       <td class="mono">due-amount 文本 = ¥169.20</td>
                       <td class="mono" style="color:var(--fail)">¥196.20</td>
+                      <td class="mono">截图+DOM 2/2</td>
                       <td><span class="badge b-fail">fail</span></td>
                     </tr>
                     <tr>
                       <td class="mono">A2</td><td><span class="badge b-info">Network</span></td>
                       <td class="mono">discounts 含 {coupon: 3000} 与 {member: 1880}</td>
                       <td class="mono" style="color:var(--fail)">仅含 {member: 2180}（HTTP 200 · 412ms）</td>
+                      <td class="mono">HAR 响应 1/1</td>
                       <td><span class="badge b-fail">fail</span></td>
                     </tr>
                     <tr>
                       <td class="mono">A3</td><td><span class="badge b-info">DB</span></td>
                       <td class="mono">orders.payment_amount = 16920</td>
                       <td class="mono muted">未执行（A2 失败终止步骤）</td>
+                      <td class="mono">DB 快照 0/1</td>
                       <td><span class="badge b-blocked">skipped</span></td>
                     </tr>
                   </tbody>
@@ -1703,7 +1762,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
             </div>
 
             <div class="card">
-              <div class="card-h"><h3 class="card-title">证据包</h3><span class="more" id="reportEvidenceMeta">EV-261225-0142 · 4 类证据 · 缺证即 cannot_verify</span></div>
+              <div class="card-h"><h3 class="card-title">证据包</h3><span class="more" id="reportEvidenceMeta">EV-261225-0142 · 按断言取所需证据 · 缺证即 cannot_verify</span></div>
               <div class="card-b">
                 <div id="reportEvidenceBlocks">
                 <div class="evid-grid">
@@ -1898,8 +1957,9 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
           <div class="kpi"><div class="kpi-label">探索成功率</div><div class="kpi-value">81<small>%</small></div><div class="kpi-note">最近 21 个探索任务 · 门槛 ≥80%</div></div>
           <div class="kpi"><div class="kpi-label">草稿采纳率</div><div class="kpi-value">64<small>%</small></div><div class="kpi-note">16 / 25 草稿进入回归库 · ≥60%</div></div>
           <div class="kpi"><div class="kpi-label">误报率</div><div class="kpi-value">6.2<small>%</small></div><div class="kpi-note">38 次 fail 中 2 次非缺陷 · ≤10%</div></div>
-          <div class="kpi"><div class="kpi-label">缺陷检出率</div><div class="kpi-value">75<small>%</small></div><div class="kpi-note">种子缺陷基准 12 注入 → 9 检出</div></div>
+          <div class="kpi"><div class="kpi-label">缺陷检出率</div><div class="kpi-value">75<small>%</small></div><div class="kpi-note">种子缺陷基准 12 注入 → 9 检出（演示值）</div></div>
         </div>
+        <div class="callout" style="margin-top:12px"><b style="flex:0 0 auto">DEMO</b><span class="grow">本页指标为原型演示值，不是实测结论；真实基准接入前不作验收依据。有效断言入库前还需通过「断言证伪检查」：用种子缺陷 / 变异体回放，断言必须能证伪才算有效。</span></div>
 
         <div class="grid g-2-1 mt">
           <div class="stack">
@@ -1959,7 +2019,8 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
               <div class="card-h"><h3 class="card-title">证据与判定规则</h3></div>
               <div class="card-b" style="padding-top:6px">
                 <div class="lrow"><span class="name">缺证不得 pass</span><span class="meta">强制</span></div>
-                <div class="lrow"><span class="name">flaky 重跑 3 次判定</span><span class="meta">3 次中 ≥2 过为 flaky</span></div>
+                <div class="lrow"><span class="name">flaky 重试判定</span><span class="meta">重试通过只打标签，不判 pass；仍进 triage / 风险视图</span></div>
+                <div class="lrow"><span class="name">断言证伪检查</span><span class="meta">种子缺陷 / 变异体须使断言 fail（待接入）</span></div>
                 <div class="lrow"><span class="name">断言弱化需显式确认</span><span class="meta">已开启</span></div>
                 <div class="lrow"><span class="name">禁止自动删除用例</span><span class="meta">强制</span></div>
                 <div class="lrow"><span class="name">生产 PII 不进模型</span><span class="meta">强制</span></div>
@@ -2012,7 +2073,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     <div class="modal-b">
       <div class="field-label" style="margin-top:2px">选择测试集（按集合当前解析结果执行；运行时生成运行清单，钉住每条用例版本）</div>
       <div id="runSets"></div>
-      <p class="note" style="margin:8px 0 0">Playwright 并行执行；自动采集 Network / 截图 / Console / trace 证据；判定由断言引擎 + 证据完成，缺证标 <span class="mono">cannot_verify</span>；flaky 隔离用例不计入通过率。</p>
+      <p class="note" style="margin:8px 0 0">Playwright 执行：有状态旅程（购物车 / 券 / 订单）默认串行或按 run 隔离数据，并行仅用于无状态用例；自动采集 Network / 截图 / Console / trace 证据；判定由断言引擎 + 证据完成，缺证标 <span class="mono">cannot_verify</span>，执行异常标 <span class="mono">error</span>；flaky 重试通过只打标签，不判 pass。</p>
       <p class="note" style="margin:5px 0 0">运行清单示例：`RUN-261225-014 · settlement 解析 → 22 条 · 钉住 TC-0142@v3 等 22 个版本`；之后再改用例不影响这条历史。</p>
     </div>
     <div class="modal-f">
@@ -2260,7 +2321,32 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   </div>
 </div>
 
-<div class="proto-note">TraceProof · UI 原型 v0.6 · 可交互演示数据</div>
+<div class="modal-mask" id="mNewProject">
+  <div class="modal narrow" role="dialog" aria-modal="true" aria-labelledby="newProjTitle">
+    <div class="modal-h"><h3 id="newProjTitle">新建项目</h3><button class="x" data-act="close-modal" title="关闭">×</button></div>
+    <div class="modal-b">
+      <div class="callout info">项目会出现在侧栏切换器中，仅用于演示项目上下文；不会创建真实仓库、环境或执行数据。</div>
+      <div class="field-label">项目名称 <span style="color:var(--fail)">*</span></div>
+      <input class="inp" id="npName" maxlength="30" placeholder="例如：会员中心 Web" autocomplete="off" spellcheck="false">
+      <div class="np-err" id="npNameErr"></div>
+      <div class="field-label">环境</div>
+      <div class="chip-row" id="npEnv">
+        <button type="button" class="chip-sel on" data-np-env="staging">staging</button>
+        <button type="button" class="chip-sel" data-np-env="prod">prod</button>
+      </div>
+      <div class="field-label">代码 commit <span class="opt">选填</span></div>
+      <input class="inp mono" id="npCommit" maxlength="40" placeholder="例如 8a1c2e3；留空自动生成演示值" autocomplete="off" spellcheck="false">
+      <div class="np-err" id="npCommitErr"></div>
+      <p class="note" style="margin:8px 0 0">创建后自动切换到新项目；仅切换上下文，业务数据仍共用演示样例，可随时在侧栏项目菜单中切回。</p>
+    </div>
+    <div class="modal-f">
+      <button class="btn sm" data-act="close-modal">取消</button>
+      <button class="btn sm primary" id="npCreate">创建并切换</button>
+    </div>
+  </div>
+</div>
+
+<div class="proto-note">TraceProof · UI 原型 v0.9 · 可交互演示数据</div>
 
 <script>
 (function(){
@@ -2289,6 +2375,234 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     var tr = document.createElement('tr');
     tr.innerHTML = '<td class="mono">' + nowHM() + '</td><td>' + esc(op) + '</td><td>' + esc(obj) + '</td><td class="muted">' + esc(note) + '</td>';
     tb.insertBefore(tr, tb.firstChild);
+  }
+
+  /* ================= project switcher ================= */
+  var DEFAULT_PROJECTS = [
+    {key:'ecommerce', name:'电商前台 Web', short:'电', env:'staging', envText:'staging · 环境正常', commit:'a1f3c9e'},
+    {key:'merchant',  name:'商家后台 Web', short:'商', env:'staging', envText:'staging · 环境正常', commit:'7b2e4d1'},
+    {key:'ops',       name:'运营中台 Web', short:'运', env:'prod',    envText:'prod · 只读巡检',   commit:'c9d4f02'}
+  ];
+  function projectEnvText(env){ return env === 'prod' ? 'prod · 只读巡检' : 'staging · 环境正常'; }
+  function readCustomProjects(){
+    var raw = load('tp-custom-projects'); if(!raw) return [];
+    try{
+      var arr = JSON.parse(raw); if(!arr || !arr.length || !Array.isArray(arr)) return [];
+      var out = [];
+      for(var i = 0; i < arr.length; i++){
+        var p = arr[i]; if(!p) continue;
+        var name = String(p.name || '').trim();
+        var env = p.env === 'prod' ? 'prod' : (p.env === 'staging' ? 'staging' : '');
+        var commit = String(p.commit || '').toLowerCase();
+        var key = String(p.key || '');
+        if(!name || !env || !/^[0-9a-f]{7,40}$/.test(commit) || !/^proj-[a-z0-9]+$/.test(key)) continue;
+        var compact = name.replace(/\s/g, '');
+        var short = String(p.short || (Array.from && compact ? Array.from(compact)[0] : compact.charAt(0)) || '项').charAt(0);
+        out.push({key:key, name:name, short:short, env:env, envText:projectEnvText(env), commit:commit, custom:true});
+      }
+      return out;
+    } catch(e){ return []; }
+  }
+  var PROJECTS = DEFAULT_PROJECTS.slice();
+  readCustomProjects().forEach(function(p){
+    for(var i = 0; i < PROJECTS.length; i++){ if(PROJECTS[i].key === p.key) return; }
+    PROJECTS.push(p);
+  });
+  var projectKey = load('tp-project') || 'ecommerce';
+  function currentProject(){
+    for(var i = 0; i < PROJECTS.length; i++){ if(PROJECTS[i].key === projectKey) return PROJECTS[i]; }
+    return PROJECTS[0];
+  }
+  function saveCustomProjects(){
+    var rows = [];
+    for(var i = 0; i < PROJECTS.length; i++){
+      var p = PROJECTS[i];
+      if(!p.custom) continue;
+      rows.push({key:p.key, name:p.name, short:p.short, env:p.env, commit:p.commit});
+    }
+    store('tp-custom-projects', JSON.stringify(rows));
+  }
+  function applyProject(){
+    var p = currentProject();
+    var ic = document.getElementById('projIc'); if(ic) ic.textContent = p.short;
+    var name = document.getElementById('projName'); if(name) name.textContent = p.name;
+    var env = document.getElementById('projEnv');
+    if(env){ env.innerHTML = '<span class="dot"></span>' + esc(p.envText); env.classList.toggle('is-prod', p.env === 'prod'); }
+    var crumbProject = document.getElementById('crumbProject'); if(crumbProject) crumbProject.textContent = p.name;
+    var crumbCommit = document.getElementById('crumbCommit'); if(crumbCommit) crumbCommit.textContent = p.commit;
+    var topEnv = document.getElementById('topEnv'); if(topEnv) topEnv.innerHTML = '<span class="dot"></span>' + esc(p.env + ' 就绪 5/5');
+    var ovSub = document.getElementById('ovProjectSub'); if(ovSub) ovSub.textContent = p.name + ' · ' + p.env + ' · commit ' + p.commit;
+    var ovEnvLabel = document.getElementById('ovEnvLabel'); if(ovEnvLabel) ovEnvLabel.textContent = p.env;
+    var ovEnvVersion = document.getElementById('ovEnvVersion'); if(ovEnvVersion) ovEnvVersion.textContent = p.commit;
+    var repoMeta = document.querySelector('#ovDsHealth [data-proj="repo"]'); if(repoMeta) repoMeta.textContent = '只读 · ' + p.commit;
+    var trigger = document.getElementById('projTrigger');
+    if(trigger){
+      trigger.title = '当前项目：' + p.name + '（' + p.envText + '，commit ' + p.commit + '）· 点击切换或新建';
+      trigger.setAttribute('aria-label', '当前项目：' + p.name + '，点击切换或新建项目');
+    }
+  }
+  function projOptionHtml(p){
+    var active = p.key === projectKey;
+    return '<button type="button" class="proj-opt' + (active ? ' on' : '') + (p.env === 'prod' ? ' is-prod' : '') + '" role="option" aria-selected="' + (active ? 'true' : 'false') + '" data-proj-key="' + esc(p.key) + '">' +
+      '<span class="proj-opt-ic">' + esc(p.short) + '</span>' +
+      '<span class="proj-opt-main"><span class="proj-opt-name">' + esc(p.name) + '</span><span class="proj-opt-env"><span class="dot"></span>' + esc(p.envText) + '<span class="proj-opt-commit">' + esc(p.commit) + '</span></span></span>' +
+      '<svg class="proj-opt-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '</button>';
+  }
+  function renderProjectMenu(){
+    var menu = document.getElementById('projMenu'); if(!menu) return;
+    menu.innerHTML = PROJECTS.map(projOptionHtml).join('') +
+      '<div class="proj-menu-sep"></div>' +
+      '<button type="button" class="proj-new" id="projNewBtn"><span class="proj-new-plus">+</span><span>新建项目</span></button>';
+  }
+  function openProjMenu(){
+    var menu = document.getElementById('projMenu'), trigger = document.getElementById('projTrigger');
+    if(!menu || !trigger) return;
+    renderProjectMenu();
+    menu.classList.add('on');
+    trigger.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+    var active = menu.querySelector('.proj-opt.on') || menu.querySelector('.proj-opt');
+    if(active) active.focus();
+  }
+  function closeProjMenu(returnFocus){
+    var menu = document.getElementById('projMenu'), trigger = document.getElementById('projTrigger');
+    if(!menu || !trigger) return;
+    var wasOpen = menu.classList.contains('on');
+    menu.classList.remove('on');
+    trigger.classList.remove('open');
+    trigger.setAttribute('aria-expanded', 'false');
+    if(wasOpen && returnFocus) trigger.focus();
+  }
+  function toggleProjMenu(){
+    var menu = document.getElementById('projMenu');
+    if(menu && menu.classList.contains('on')) closeProjMenu(true); else openProjMenu();
+  }
+  function selectProject(key, successMsg){
+    var next = null;
+    for(var i = 0; i < PROJECTS.length; i++){ if(PROJECTS[i].key === key){ next = PROJECTS[i]; break; } }
+    if(!next) return false;
+    var changed = next.key !== projectKey;
+    projectKey = next.key;
+    store('tp-project', projectKey);
+    applyProject();
+    closeProjMenu(true);
+    renderProjectMenu();
+    if(changed) toast(successMsg || ('已切换项目：' + next.name + '（' + next.envText + '）· 原型仅演示项目上下文，业务明细为同一套示例数据'), '');
+    return true;
+  }
+  function npSetErr(errId, msg){
+    var el = document.getElementById(errId); if(!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('on', !!msg);
+  }
+  function npClearErr(inputId, errId){
+    var inp = document.getElementById(inputId), err = document.getElementById(errId);
+    if(inp) inp.classList.remove('bad');
+    if(err){ err.classList.remove('on'); err.textContent = ''; }
+  }
+  function openNewProjectModal(){
+    closeProjMenu(false);
+    var nameEl = document.getElementById('npName'), commitEl = document.getElementById('npCommit');
+    if(nameEl) nameEl.value = '';
+    if(commitEl) commitEl.value = '';
+    npClearErr('npName', 'npNameErr');
+    npClearErr('npCommit', 'npCommitErr');
+    $$('#npEnv .chip-sel').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-np-env') === 'staging'); });
+    openModal('mNewProject');
+    if(nameEl) setTimeout(function(){ try{ nameEl.focus(); }catch(e){} }, 30);
+  }
+  function npSelectedEnv(){
+    var b = document.querySelector('#npEnv .chip-sel.on');
+    return b ? b.getAttribute('data-np-env') : 'staging';
+  }
+  function npGenerateCommit(seed){
+    var h = 7;
+    for(var i = 0; i < seed.length; i++){ h = (h * 31 + seed.charCodeAt(i)) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-7);
+  }
+  function createProjectFromModal(){
+    var nameEl = document.getElementById('npName'), commitEl = document.getElementById('npCommit');
+    var name = nameEl ? nameEl.value.trim() : '';
+    var env = npSelectedEnv();
+    var commitRaw = commitEl ? commitEl.value.trim() : '';
+    var commit = commitRaw.toLowerCase();
+    var ok = true;
+    npClearErr('npName', 'npNameErr');
+    npClearErr('npCommit', 'npCommitErr');
+    if(!name){
+      npSetErr('npNameErr', '请填写项目名称');
+      if(nameEl){ nameEl.classList.add('bad'); nameEl.focus(); }
+      ok = false;
+    } else {
+      for(var i = 0; i < PROJECTS.length; i++){
+        if(PROJECTS[i].name.trim().toLowerCase() === name.toLowerCase()){
+          npSetErr('npNameErr', '已存在同名项目，请换一个名称');
+          if(nameEl){ nameEl.classList.add('bad'); nameEl.focus(); }
+          ok = false;
+          break;
+        }
+      }
+    }
+    if(commitRaw && !/^[0-9a-fA-F]{7,40}$/.test(commitRaw)){
+      npSetErr('npCommitErr', 'commit 需为 7–40 位十六进制字符，例如 8a1c2e3');
+      if(commitEl){ commitEl.classList.add('bad'); if(ok) commitEl.focus(); }
+      ok = false;
+    }
+    if(!ok) return;
+    if(!commit) commit = npGenerateCommit(name + '|' + Date.now());
+    var key = 'proj-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    while(PROJECTS.some(function(p){ return p.key === key; })){ key += 'x'; }
+    var compact = name.replace(/\s/g, '');
+    var short = compact ? (Array.from ? Array.from(compact)[0] : compact.charAt(0)) : '项';
+    PROJECTS.push({key:key, name:name, short:short, env:env, envText:projectEnvText(env), commit:commit, custom:true});
+    saveCustomProjects();
+    closeModals();
+    selectProject(key, '已创建并切换到项目：' + name + '（' + env + ' · commit ' + commit + '）· 原型仅演示项目上下文，业务明细为共用示例数据');
+  }
+  function initProjectSwitcher(){
+    if(!PROJECTS.some(function(p){ return p.key === projectKey; })){ projectKey = PROJECTS[0].key; store('tp-project', projectKey); }
+    var trigger = document.getElementById('projTrigger');
+    var menu = document.getElementById('projMenu');
+    var wrap = document.getElementById('projWrap');
+    if(trigger) trigger.addEventListener('click', function(e){ e.stopPropagation(); toggleProjMenu(); });
+    if(menu) menu.addEventListener('click', function(e){
+      var t = e.target;
+      var opt = t.closest ? t.closest('.proj-opt') : null;
+      if(opt){ selectProject(opt.getAttribute('data-proj-key')); return; }
+      var nb = t.closest ? t.closest('#projNewBtn') : null;
+      if(nb) openNewProjectModal();
+    });
+    if(menu) menu.addEventListener('keydown', function(e){
+      var items = $$('.proj-opt, #projNewBtn', menu);
+      var idx = items.indexOf(document.activeElement);
+      if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+        e.preventDefault();
+        if(!items.length) return;
+        idx = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx <= 0 ? items.length - 1 : idx - 1);
+        items[idx].focus();
+      } else if(e.key === 'Home'){ e.preventDefault(); if(items[0]) items[0].focus(); }
+      else if(e.key === 'End'){ e.preventDefault(); if(items.length) items[items.length - 1].focus(); }
+      else if(e.key === 'Tab'){ closeProjMenu(false); }
+    });
+    document.addEventListener('click', function(e){
+      if(wrap && !wrap.contains(e.target)) closeProjMenu(false);
+    });
+    $$('#npEnv .chip-sel').forEach(function(b){
+      b.addEventListener('click', function(){
+        $$('#npEnv .chip-sel').forEach(function(x){ x.classList.toggle('on', x === b); });
+      });
+    });
+    [['npName', 'npNameErr'], ['npCommit', 'npCommitErr']].forEach(function(pair){
+      var el = document.getElementById(pair[0]);
+      if(!el) return;
+      el.addEventListener('input', function(){ npClearErr(pair[0], pair[1]); });
+      el.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); createProjectFromModal(); } });
+    });
+    var createBtn = document.getElementById('npCreate');
+    if(createBtn) createBtn.addEventListener('click', createProjectFromModal);
+    applyProject();
+    renderProjectMenu();
   }
 
   /* ================= theme & density ================= */
@@ -2334,14 +2648,14 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   }
   function openModal(id){ var m = document.getElementById(id); if(m) m.classList.add('on'); }
   function closeModals(){ $$('.modal-mask.on').forEach(function(m){ m.classList.remove('on'); }); }
-  document.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ closeModals(); closeCaseDrawer(); } });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ closeProjMenu(true); closeModals(); closeCaseDrawer(); } });
 
   /* ================= test sets (用例库) ================= */
   var setCfg = {
     all:        {name:'全部用例', type:'视图', desc:'用例库内全部未删除用例（draft / reviewed / active / deprecated）；仅作浏览视图，不参与执行。', mode:'view', pass:'—', coverage:'—', base:128, system:true},
     smoke:      {name:'smoke · 冒烟回归集', type:'动态集', desc:'每次提交后运行的最小集合：P0 且 active。规则求值，不用手工维护。', mode:'rule', rule:'priority = P0 AND status = active', pass:'14 / 14 · 100%', coverage:'核心链路 7 / 7', base:14, system:true, manifest:'RUN-261225-091 · 14 条'},
     core:       {name:'core · 核心回归集', type:'动态集', desc:'每日夜间与合并前运行：P0–P1 且 active。规则求值，用例改动自动生效。', mode:'rule', rule:'priority IN (P0, P1) AND status = active', pass:'54 / 58 · 93.1%', coverage:'核心链路 7 / 7', base:58, system:true, manifest:'RUN-261225-104 · 58 条'},
-    full:       {name:'full · 全量回归集', type:'动态集', desc:'发布前全量执行：全部 active 用例。基线 = 上一次发布的运行清单，不是把用例冻结进集合。', mode:'rule', rule:'status = active', pass:'88 / 96 · 91.7%', coverage:'需求 14 / 14', base:96, system:true, baseline:{id:'RUN-261224-128', count:96, at:'2026-12-24'}},
+    full:       {name:'full · 全量回归集', type:'动态集', desc:'发布前全量执行：全部 active 用例。基线 = 上一次发布的运行清单，不是把用例冻结进集合。', mode:'rule', rule:'status = active', pass:'87 / 96 · 90.6%', coverage:'需求 14 / 14', base:96, system:true, baseline:{id:'RUN-261224-128', count:96, at:'2026-12-24'}},
     release:    {name:'发布 2026.12 验收集', type:'静态集', desc:'本期发布验收范围（手工圈选）。已定基线清单；之后再改用例或成员，只影响新的运行，不改变基线清单。', mode:'manual', pass:'30 / 32 · 93.8%', coverage:'需求 14 / 14', base:32, custom:true, baseline:{id:'RUN-261225-003', count:32, at:'2026-12-25'}},
     settlement: {name:'结算专项集', type:'静态集', desc:'优惠券、运费、会员折扣与应付金额相关用例；金额类改动必跑。', mode:'manual', pass:'19 / 22 · 86.4%', coverage:'验收标准 5 / 5', base:22, custom:true, manifest:'RUN-261225-014 · 22 条'},
     def0031:    {name:'DEF-0031 修复验证集', type:'静态集', desc:'缺陷 DEF-0031（优惠券未参与叠加）的复现用例 + 关联回归用例；修复后按此集验证。', mode:'manual', pass:'待修复后执行', coverage:'缺陷 1 / 1', base:4, custom:true},
@@ -2421,6 +2735,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         var v = r.getAttribute('data-verdict');
         var vb = r.children[8] ? r.children[8].textContent : '';
         if(state.libVerdict === 'fail' && v !== 'FAIL') ok = false;
+        else if(state.libVerdict === 'error' && v !== 'ERROR') ok = false;
         else if(state.libVerdict === 'cv' && v !== 'CANNOT_VERIFY') ok = false;
         else if(state.libVerdict === 'flaky' && vb.indexOf('flaky') === -1) ok = false;
         else if(state.libVerdict === 'pass' && !(v === 'PASS' && vb.indexOf('flaky') === -1)) ok = false;
@@ -2434,7 +2749,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     var clr = document.getElementById('libClear'); if(clr) clr.hidden = !state.libQuery;
     var note = document.getElementById('libSampleNote'); if(!note) return;
     if(vis === 0){
-      note.textContent = '当前条件下示例数据无匹配（示例仅展示 10 / 128 条）';
+      note.textContent = '当前条件下示例数据无匹配（示例仅展示 11 / 128 条）';
     } else {
       note.textContent = '显示 ' + vis + ' 条示例 · 整库 128 条 · 当前集合引用 ' + setCount(state.libSet) + ' 条';
     }
@@ -2442,15 +2757,16 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   /* ================= case library detail ================= */
   var libInitialDetail = null;
   var LIB_CASE_META = {
-    'TC-0138': {prd:'PRD-138', ac:'订单满 ¥99 免运费，未满收取 ¥8；运费不计入优惠券门槛', code:'src/pages/checkout/useShipping.ts', defect:'—', evidence:'EV-261225-0138 · 4 类证据齐全', ui:'[data-testid="shipping-fee"] 文本', uiExpected:'¥0.00（满 99 包邮）', api:'POST /api/checkout/quote → shipping_fee', apiExpected:'shipping_fee = 0', db:'orders.shipping_fee', dbExpected:'0', note:'A2 断言运费为 0 失败，实际返回 ¥8；A3 因前置断言失败未执行。'},
-    'TC-0204': {prd:'PRD-204', ac:'已发货订单展示退款入口，仅可申请一次', code:'src/pages/order/RefundEntry.tsx', defect:'—', evidence:'EV-261225-0204 · 4 类证据齐全', ui:'[data-testid="refund-entry"] 可见', uiExpected:'可见且可点击', api:'POST /api/order/refund/apply', apiExpected:'202 且返回 refundId', db:'refund_orders.status', dbExpected:'pending', note:'A2 申请退款接口返回 500，退款入口状态未更新；A3 未执行。'},
-    'TC-0119': {prd:'PRD-119', ac:'价格区间筛选包含边界值 min / max', code:'src/pages/search/PriceFilter.ts', defect:'—', evidence:'EV-261225-0119 · 4 类证据齐全', ui:'[data-testid="price-range"] 结果数', uiExpected:'仅返回区间内商品', api:'GET /api/search?min=&max=', apiExpected:'items 全部在区间内', db:'—', dbExpected:'—', note:'A2 边界值 max 被排除，实际少 1 条商品；需修正闭区间比较。'},
+    'TC-0138': {prd:'PRD-138', ac:'订单满 ¥99 免运费，未满收取 ¥8；运费不计入优惠券门槛', code:'src/pages/checkout/useShipping.ts', defect:'—', evidence:'EV-261225-0138 · 断言级证据齐', ui:'[data-testid="shipping-fee"] 文本', uiExpected:'¥0.00（满 99 包邮）', api:'POST /api/checkout/quote → shipping_fee', apiExpected:'shipping_fee = 0', db:'orders.shipping_fee', dbExpected:'0', note:'A2 断言运费为 0 失败，实际返回 ¥8；A3 因前置断言失败未执行。'},
+    'TC-0204': {prd:'PRD-204', ac:'已发货订单展示退款入口，仅可申请一次', code:'src/pages/order/RefundEntry.tsx', defect:'—', evidence:'EV-261225-0204 · 断言级证据齐', ui:'[data-testid="refund-entry"] 可见', uiExpected:'可见且可点击', api:'POST /api/order/refund/apply', apiExpected:'202 且返回 refundId', db:'refund_orders.status', dbExpected:'pending', note:'A2 申请退款接口返回 500，退款入口状态未更新；A3 未执行。'},
+    'TC-0119': {prd:'PRD-119', ac:'价格区间筛选包含边界值 min / max', code:'src/pages/search/PriceFilter.ts', defect:'—', evidence:'EV-261225-0119 · 断言级证据齐', ui:'[data-testid="price-range"] 结果数', uiExpected:'仅返回区间内商品', api:'GET /api/search?min=&max=', apiExpected:'items 全部在区间内', db:'—', dbExpected:'—', note:'A2 边界值 max 被排除，实际少 1 条商品；需修正闭区间比较。'},
     'TC-0231': {prd:'PRD-231', ac:'过期优惠券置灰且不可选', code:'src/pages/coupon/CouponList.tsx', defect:'—', evidence:'缺 DB 快照证据 · cannot_verify', ui:'[data-testid="coupon-item"][data-expired="true"]', uiExpected:'置灰且 disabled', api:'GET /api/coupon/list', apiExpected:'expired=true 状态正确', db:'coupon_usage 无新增', dbExpected:'0 行', note:'UI 与 Network 证据通过，但缺少 DB 快照无法确认过期券是否被使用，判定 cannot_verify；补齐证据后可重跑。'},
-    'TC-0107': {prd:'PRD-107', ac:'验证码连续错误 5 次后锁定 10 分钟', code:'src/pages/login/OtpForm.tsx', defect:'—', evidence:'EV-261225-0107 · 4 类证据齐全（flaky 隔离中）', ui:'[data-testid="otp-error"]', uiExpected:'提示错误次数与锁定时间', api:'POST /api/auth/verify-otp', apiExpected:'429 + lock_until', db:'—', dbExpected:'—', note:'最近判定 PASS，但 flaky 率 22%，处于 flaky 隔离中；不计入通过率，待连续稳定后解除。'},
-    'TC-0088': {prd:'PRD-088', ac:'搜索联想词下拉可点击并回填关键词', code:'src/pages/search/Suggest.tsx', defect:'—', evidence:'EV-261225-0088 · 4 类证据齐全（flaky 隔离中）', ui:'[data-testid="suggest-item"]', uiExpected:'点击后输入框回填关键词', api:'GET /api/search/suggest', apiExpected:'200 且返回候选词', db:'—', dbExpected:'—', note:'最近判定 PASS，但 flaky 率 15%，处于 flaky 隔离中；不计入通过率，待连续稳定后解除。'},
+    'TC-0107': {prd:'PRD-107', ac:'验证码连续错误 5 次后锁定 10 分钟', code:'src/pages/login/OtpForm.tsx', defect:'—', evidence:'EV-261225-0107 · 断言级证据齐', ui:'[data-testid="otp-error"]', uiExpected:'提示错误次数与锁定时间', api:'POST /api/auth/verify-otp', apiExpected:'429 + lock_until', db:'—', dbExpected:'—', note:'最近判定 PASS，但 flaky 率 22%，保留 flaky 标签与风险视图；不隐藏、不改判为 FAIL，待连续稳定后解除标签。'},
+    'TC-0088': {prd:'PRD-088', ac:'搜索联想词下拉可点击并回填关键词', code:'src/pages/search/Suggest.tsx', defect:'—', evidence:'EV-261225-0088 · 断言级证据齐', ui:'[data-testid="suggest-item"]', uiExpected:'点击后输入框回填关键词', api:'GET /api/search/suggest', apiExpected:'200 且返回候选词', db:'—', dbExpected:'—', note:'最近判定 PASS，但 flaky 率 15%，保留 flaky 标签与风险视图；不隐藏、不改判为 FAIL，待连续稳定后解除标签。'},
+    'TC-0341': {prd:'PRD-341', ac:'个人中心头像上传成功后刷新仍展示新头像', code:'src/pages/profile/AvatarUpload.tsx', defect:'—', evidence:'EV-261225-0341 · 执行中断，无判定', ui:'[data-testid="avatar-submit"]', uiExpected:'上传成功提示出现', api:'POST /api/profile/avatar', apiExpected:'200 + 新头像 URL', db:'users.avatar_url', dbExpected:'非空', note:'执行异常：等待 upload-success 选择器 30s 超时，无产品判定；先修定位器/等待条件后重跑。'},
     'TC-0151': {prd:'PRD-142', ac:'优惠券叠加规则', ac2Id:'AC-3', ac2:'满减券与会员折扣可叠加：先减券、再按会员折扣 (218 − 30) × 0.9 = 169.20', code:'src/pages/checkout/usePriceSummary.ts', defect:'—', evidence:'未执行 · 暂无证据包', ui:'[data-testid="due-amount"] 文本', uiExpected:'¥169.20', api:'POST /api/checkout/quote → discounts[]', apiExpected:'含 coupon -30.00 与 member -18.80', db:'orders.payment_amount / coupon_usage', dbExpected:'16920 / 新增 1 行 used', note:'草稿：AI 已生成 3 条断言，待评审后编译 / dry-run；尚未入库，最近判定为未执行。'},
-    'TC-0063': {prd:'PRD-063', ac:'购物车商品数量上限 99，超出时禁用加号并提示', code:'src/pages/cart/QuantityStepper.tsx', defect:'—', evidence:'EV-261225-0063 · 4 类证据齐全', ui:'[data-testid="qty-plus"]', uiExpected:'达到 99 后 disabled', api:'—', apiExpected:'—', db:'—', dbExpected:'—', note:'最近一次运行全部断言通过；数量边界与提示均符合预期。'},
-    'TC-0045': {prd:'PRD-045', ac:'会员账号密码正确可登录并跳转首页', code:'src/pages/login/LoginForm.tsx', defect:'—', evidence:'EV-261225-0045 · 4 类证据齐全', ui:'[data-testid="login-submit"]', uiExpected:'跳转 /home', api:'POST /api/auth/login', apiExpected:'200 + token', db:'—', dbExpected:'—', note:'最近一次运行全部断言通过；登录与跳转符合预期。'}
+    'TC-0063': {prd:'PRD-063', ac:'购物车商品数量上限 99，超出时禁用加号并提示', code:'src/pages/cart/QuantityStepper.tsx', defect:'—', evidence:'EV-261225-0063 · 断言级证据齐', ui:'[data-testid="qty-plus"]', uiExpected:'达到 99 后 disabled', api:'—', apiExpected:'—', db:'—', dbExpected:'—', note:'最近一次运行全部断言通过；数量边界与提示均符合预期。'},
+    'TC-0045': {prd:'PRD-045', ac:'会员账号密码正确可登录并跳转首页', code:'src/pages/login/LoginForm.tsx', defect:'—', evidence:'EV-261225-0045 · 断言级证据齐', ui:'[data-testid="login-submit"]', uiExpected:'跳转 /home', api:'POST /api/auth/login', apiExpected:'200 + token', db:'—', dbExpected:'—', note:'最近一次运行全部断言通过；登录与跳转符合预期。'}
   };
   function initLibDetail(){
     libInitialDetail = {};
@@ -2458,6 +2774,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   }
   function libVerdictBadge(v){
     if(v === 'FAIL') return '<span class="badge b-fail">FAIL</span>';
+    if(v === 'ERROR') return '<span class="badge b-error">ERROR</span>';
     if(v === 'CANNOT_VERIFY') return '<span class="badge b-cv">cannot_verify</span>';
     if(v === 'PASS') return '<span class="badge b-pass">PASS</span>';
     return '<span class="badge b-draft">draft</span>';
@@ -2490,8 +2807,8 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       return;
     }
     var m = LIB_CASE_META[id] || {};
-    var res = v === 'FAIL' ? ['fail','fail','blocked'] : (v === 'CANNOT_VERIFY' ? ['pass','pass','cv'] : (v === 'DRAFT' ? ['blocked','blocked','blocked'] : ['pass','pass','pass']));
-    function rb(x){ return x === 'pass' ? '<span class="badge b-pass">pass</span>' : (x === 'fail' ? '<span class="badge b-fail">fail</span>' : (x === 'cv' ? '<span class="badge b-cv">cannot_verify</span>' : '<span class="badge b-blocked">未执行</span>')); }
+    var res = v === 'FAIL' ? ['fail','fail','blocked'] : (v === 'ERROR' ? ['error','blocked','blocked'] : (v === 'CANNOT_VERIFY' ? ['pass','pass','cv'] : (v === 'DRAFT' ? ['blocked','blocked','blocked'] : ['pass','pass','pass'])));
+    function rb(x){ return x === 'pass' ? '<span class="badge b-pass">pass</span>' : (x === 'fail' ? '<span class="badge b-fail">fail</span>' : (x === 'error' ? '<span class="badge b-error">error</span>' : (x === 'cv' ? '<span class="badge b-cv">cannot_verify</span>' : '<span class="badge b-blocked">未执行</span>'))); }
     if(paneSpec){
       var rowsSpec = [
         ['A1','UI', m.ui || '[data-testid="case-result"]', m.uiExpected || '符合用例预期', '中', res[0]],
@@ -2693,7 +3010,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     return ks;
   }
   var runResults = {
-    full:{pass:88, fail:4, cv:3, blocked:1},
+    full:{pass:87, fail:4, error:1, cv:3, blocked:1},
     core:{pass:54, fail:2, cv:2, blocked:0},
     smoke:{pass:14, fail:0, cv:0, blocked:0},
     release:{pass:30, fail:1, cv:1, blocked:0},
@@ -2706,7 +3023,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       var c = setCfg[k];
       if(!c) return '';
       var n = setCount(k);
-      var res = runResults[k] || {pass:n, fail:0, cv:0, blocked:0};
+      var res = runResults[k] || {pass:n, fail:0, error:0, cv:0, blocked:0};
       return '<div class="opt-card' + (k === preset ? ' on' : '') + '" data-runopt="' + esc(k) + '"><span class="radio"></span><div class="ob"><b>' + esc(c.name) + '</b><span>引用 ' + n + ' 条 · ' + (c.mode === 'rule' ? '规则求值' : '手工圈选') + ' · 最近 ' + esc(c.pass) + '</span></div><em>' + esc(c.type) + '</em></div>';
     }).join('');
   }
@@ -3391,11 +3708,11 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
 
   /* ================= generation: 四步向导 · AI 拆解 + 确认点 ================= */
   var GEN_ENTRIES = [
-    {id:'prd',  name:'PRD / 验收标准',      act:'生成', cls:'',        desc:'按 AC 拆解，每条候选带原句引用；原文没有的单列「无原文依据」。', out:'草稿 1–3 条 / AC'},
-    {id:'oral', name:'口述 / 贴一段文字',   act:'生成', cls:'',        desc:'说几件事拆几条；缺的要素变成选项让你点，不用手写测试点。', out:'草稿按拆出条数'},
-    {id:'pr',   name:'PR 问题 / 评审意见',  act:'线索', cls:'t-lead',  desc:'拆质疑点 → 匹配已有用例 → 建议动作（复测 / 入池 / 忽略）。', out:'0 条草稿'},
-    {id:'doc',  name:'用例文档',            act:'对账', cls:'t-rec',   desc:'猜列映射 → 语义去重 → 每行给状态与去向；旧预期只对照不采纳。', out:'0 条草稿（勾选才转）'},
-    {id:'ci',   name:'CI 流水线失败',       act:'诊断', cls:'t-diag',  desc:'匹配已有用例 → 复现 → 归因四选一 → 断言提案 diff。', out:'0 条新用例'}
+    {id:'prd',  name:'PRD / 验收标准',      act:'生成', cls:'',        phase:'P0', desc:'按 AC 拆解，每条候选带原句引用；原文没有的单列「无原文依据」。', out:'草稿 1–3 条 / AC'},
+    {id:'oral', name:'口述 / 贴一段文字',   act:'生成', cls:'',        phase:'P0', desc:'说几件事拆几条；缺的要素变成选项让你点，不用手写测试点。', out:'草稿按拆出条数'},
+    {id:'pr',   name:'PR 问题 / 评审意见',  act:'线索', cls:'t-lead',  phase:'P1', desc:'拆质疑点 → 匹配已有用例 → 建议动作（复测 / 入池 / 忽略）。', out:'0 条草稿'},
+    {id:'doc',  name:'用例文档',            act:'对账', cls:'t-rec',   phase:'P1', desc:'猜列映射 → 语义去重 → 每行给状态与去向；旧预期只对照不采纳。', out:'0 条草稿（勾选才转）'},
+    {id:'ci',   name:'CI 流水线失败',       act:'诊断', cls:'t-diag',  phase:'P1', desc:'匹配已有用例 → 复现 → 归因四选一 → 断言提案 diff。', out:'0 条新用例'}
   ];
   var GEN = {
     prd: {
@@ -3473,7 +3790,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   }
   var gen = newGenState();
   function genEntry(id){
-    if(id === 'prdiff') return {id:'prdiff', name:'PR 变更记录', act:'生成', cls:'t-lead', desc:'从 PR 改动与评审意见生成测试用例草稿。', out:'草稿 1–3 条 / PR'};
+    if(id === 'prdiff') return {id:'prdiff', name:'PR 变更记录', act:'生成', cls:'t-lead', phase:'P1', desc:'从 PR 改动与评审意见生成测试用例草稿。', out:'草稿 1–3 条 / PR'};
     return GEN_ENTRIES.filter(function(x){ return x.id === id; })[0];
   }
 
@@ -3822,7 +4139,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     if(e === 'doc') return '已覆盖 ' + r.covered + ' · 转草稿 ' + r.draft + ' · 入池 ' + r.pool + ' · 丢弃 ' + r.ignore;
     if(e === 'ci'){
       var d = genDec(GEN.ci.cards[0]);
-      return d === 'repro' ? '复现并取证 · 不新建用例 · 归因写入运行报告' : (d === 'flaky' ? '标记 flaky · 进隔离区观察' : '忽略并留痕');
+      return d === 'repro' ? '复现并取证 · 不新建用例 · 归因写入运行报告' : (d === 'flaky' ? '标记 flaky · 保留风险视图（不算 pass）' : '忽略并留痕');
     }
     return '';
   }
@@ -3834,7 +4151,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     if(e === 'doc') return '完成对账并创建任务（转草稿 ' + r.draft + ' 条）';
     if(e === 'ci'){
       var d = genDec(GEN.ci.cards[0]);
-      return d === 'repro' ? '创建待执行任务：复现 TC-0142' : (d === 'flaky' ? '标记 flaky 待观察' : '忽略该失败');
+      return d === 'repro' ? '创建待执行任务：复现 TC-0142' : (d === 'flaky' ? '标记 flaky · 保留风险视图' : '忽略该失败');
     }
     return '创建任务';
   }
@@ -3867,7 +4184,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     if(gen.stage === 'review') return '下一步：确认创建 →';
     if(type === 'generate') return '创建任务并加入生成任务记录（草稿 ' + r.draft + (r.empty ? ' · 空断言 ' + r.empty : '') + '）';
     if(type === 'diagnose'){
-      if(e === 'ci'){ var d = genDec(GEN.ci.cards[0]); return d === 'repro' ? '创建待执行任务：复现 TC-0142' : (d === 'flaky' ? '完成任务：标记 flaky 待观察' : '完成任务：忽略该失败'); }
+      if(e === 'ci'){ var d = genDec(GEN.ci.cards[0]); return d === 'repro' ? '创建待执行任务：复现 TC-0142' : (d === 'flaky' ? '完成任务：标记 flaky · 保留风险视图' : '完成任务：忽略该失败'); }
       return '创建待执行任务：复测 ' + r.repro + ' 条' + (r.pool ? ' · 入池 ' + r.pool : '');
     }
     if(type === 'reconcile') return '创建对账任务（转草稿 ' + r.draft + ' 条）';
@@ -3891,12 +4208,13 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         ? '<div class="callout info" style="margin-bottom:8px"><b style="flex:0 0 auto">!</b><span class="grow">当前有未确认草稿 <b>' + esc(draft.id) + '</b>（' + esc(draft.name) + '）。选择入口继续编辑，或放弃并新建。</span><button class="btn sm" data-act="gen-new">新建空白任务</button></div>'
         : '';
       var entryCards = GEN_ENTRIES.map(function(e){
-        return '<button class="ge-card" data-act="gen-entry" data-entry="' + e.id + '"><div class="ge-top"><span class="ge-badge ' + e.cls + '">' + e.act + '</span><b>' + esc(e.name) + '</b></div><p>' + esc(e.desc) + '</p><div class="ge-out">默认产出：' + esc(e.out) + '</div></button>';
+        return '<button class="ge-card" data-act="gen-entry" data-entry="' + e.id + '"><div class="ge-top"><span class="ge-badge ' + e.cls + '">' + e.act + '</span><b>' + esc(e.name) + '</b><span class="ge-phase' + (e.phase === 'P1' ? ' p1' : '') + '">' + (e.phase === 'P1' ? 'P1 · 规划中' : 'P0') + '</span></div><p>' + esc(e.desc) + '</p><div class="ge-out">默认产出：' + esc(e.out) + '</div></button>';
       }).join('');
       b.innerHTML = stepBar + draftNote
         + '<div class="wizard-section-title"><b>1</b> 选择来源入口 <span style="font-weight:400;color:var(--faint)">· 五入口各自独立面板，共用 AI 拆解 + 确认点</span></div>'
         + '<div class="src-entry-grid">' + entryCards + '</div>'
-        + '<p class="gen-note">所有入口先 AI 拆解 + 确认点，再按去向分岔：PRD / 口述 → 生成工作台；PR / CI → 待执行诊断；用例文档 → 对账确认。创建任务不会自动执行。</p>';
+        + '<p class="gen-note">所有入口先 AI 拆解 + 确认点，再按去向分岔：PRD / 口述 → 生成工作台；PR / CI → 待执行诊断；用例文档 → 对账确认。创建任务不会自动执行。</p>'
+        + '<p class="gen-note">范围约定：本期只交付 P0（PRD / 口述 → 草稿）；PR / 文档 / CI 标为 P1 · 规划中，入口保留仅作交互示意，不代表当前排期承诺。</p>';
       if(hint) hint.textContent = '选择入口后即创建草稿任务 · 可随时关闭，稍后恢复';
       if(primary){ primary.hidden = true; primary.textContent = '下一步'; }
       if(back) back.hidden = true;
@@ -3952,7 +4270,8 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         + '<div class="gen-input" style="margin-top:5px"><div class="field-label" style="margin-top:0">' + (gen.entry === 'doc' ? '列映射' : '来源') + ' · <span class="mono" style="color:var(--ink-2);font-weight:500">' + esc(data.src) + '</span> <span class="note">· 改原文需重新拆解</span></div>'
         + '<div class="field-label" style="margin-top:7px">AI 拆出 ' + n + ' 张卡 · 每张已预选建议去向；点「✎ 编辑」可改标题与 expected</div></div>'
         + '<div class="gen-cards">' + data.cards.map(genCardHtml).join('') + '</div>'
-        + '<p class="gen-note">' + esc(data.note) + '</p>';
+        + '<p class="gen-note">' + esc(data.note) + '</p>'
+        + '<div class="callout info" style="margin-top:8px"><b style="flex:0 0 auto">!</b><span class="grow">批量采用前必须满足：每条都有可追溯引用与 expected 来源；涉及金额 / 权限 / 幂等的高风险断言逐条确认；已被人工编辑过的卡片不得被 AI 覆盖；同一断言命中多张卡时以人工选择为准。不满足者留待逐卡确认，不提供「一键全信」。</span></div>';
       var newCards = b.querySelector('.gen-cards'); if(newCards) newCards.scrollTop = oldTop;
       if(hint) hint.textContent = genHintText();
       if(primary){ primary.hidden = false; primary.textContent = genPrimaryText(); }
@@ -4140,9 +4459,9 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         addAudit('CI 失败诊断', task.id + ' · ' + (task.name || 'CI #1471 · TC-0142'), '创建待执行复现任务 · 归因待运行后确认 · 不新建用例');
         launchRun({label:'复现 TC-0142 · 来自 CI #1471', type:'复现', count:1, manifest:'钉住 TC-0142 v3', res:{pass:0, fail:1, cv:0, blocked:0}, pending:true, taskId:task.id, stageKey:'reproduce', humanKind:'triage', taskType:'diagnose'});
       } else {
-        taskTransition(task.id, 'succeeded', d === 'flaky' ? '标记 flaky 待观察' : '忽略失败并留痕');
-        addAudit('CI 失败诊断', task.id + ' · ' + (task.name || 'CI #1471 · TC-0142'), d === 'flaky' ? '标记 flaky 待观察' : '忽略');
-        toast(d === 'flaky' ? '已标记 flaky，进入隔离区观察（不计入通过率）' : '已忽略该失败并留痕', '');
+        taskTransition(task.id, 'succeeded', d === 'flaky' ? '标记 flaky · 保留风险视图' : '忽略失败并留痕');
+        addAudit('CI 失败诊断', task.id + ' · ' + (task.name || 'CI #1471 · TC-0142'), d === 'flaky' ? '标记 flaky · 保留风险视图' : '忽略');
+        toast(d === 'flaky' ? '已标记 flaky，保留在风险视图（不算 pass，也不从统计中隐藏）' : '已忽略该失败并留痕', '');
       }
       return;
     }
@@ -4241,10 +4560,11 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       var p = tr.querySelector('[data-pct]'); if(p) p.textContent = Math.round(pct * opt.count / 100) + ' / ' + opt.count;
       if(pct >= 100){
         clearInterval(timer);
-        var r = opt.res || {pass:opt.count, fail:0, cv:0, blocked:0};
+        var r = opt.res || {pass:opt.count, fail:0, error:0, cv:0, blocked:0};
         var html = '';
         if(r.pass) html += '<span class="badge b-pass">pass ' + r.pass + '</span> ';
         if(r.fail) html += '<span class="badge b-fail">fail ' + r.fail + '</span> ';
+        if(r.error) html += '<span class="badge b-error">error ' + r.error + '</span> ';
         if(r.cv) html += '<span class="badge b-cv">cv ' + r.cv + '</span> ';
         if(r.blocked) html += '<span class="badge b-blocked">blocked ' + r.blocked + '</span>';
         var st = tr.querySelector('[data-status]'); if(st) st.innerHTML = html;
@@ -4255,11 +4575,12 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
         var sb = '';
         if(r.pass) sb += '<span class="badge b-pass">pass ' + r.pass + '</span>';
         if(r.fail) sb += '<span class="badge b-fail">fail ' + r.fail + '</span>';
+        if(r.error) sb += '<span class="badge b-error">error ' + r.error + '</span>';
         if(r.cv) sb += '<span class="badge b-cv">cannot_verify ' + r.cv + '</span>';
         if(r.blocked) sb += '<span class="badge b-blocked">blocked ' + r.blocked + '</span>';
         RUN_SUMMARIES[id] = {title:'运行摘要 · ' + id + ' · ' + opt.label, badges:sb,
-          rows:[['类型 / 范围', opt.type + ' · ' + opt.count + ' 条'],['触发 / commit', (opt.trigger || '手动') + ' · a1f3c9e'],['耗时 / 成本', dur + ' · ' + cost],['运行清单', opt.manifest || (opt.count + ' 条')],['关联任务', task ? task.id : '—'],['人工确认', r.fail ? '存在 fail，需人工确认判定' : (r.cv ? '存在 cannot_verify，需人工确认或补证据' : '无需人工确认')]],
-          callout: r.fail ? '<div class="callout mt" style="margin-top:10px"><b style="flex:0 0 auto">!</b><span class="grow">存在失败断言：请到用例库 / 报告与证据中确认判定与归因，勿直接判定为产品缺陷。</span></div>' : '<div class="callout info mt" style="margin-top:10px"><b style="flex:0 0 auto">✓</b><span class="grow">本次运行已完成并写入本地留痕。</span></div>'};
+          rows:[['类型 / 范围', opt.type + ' · ' + opt.count + ' 条'],['触发 / commit', (opt.trigger || '手动') + ' · a1f3c9e'],['耗时 / 成本', dur + ' · ' + cost],['运行清单', opt.manifest || (opt.count + ' 条')],['关联任务', task ? task.id : '—'],['人工确认', r.fail ? '存在 fail，需人工确认判定' : (r.error ? '存在 error（执行异常），需修复后重跑' : (r.cv ? '存在 cannot_verify，需人工确认或补证据' : '无需人工确认'))]],
+          callout: r.fail ? '<div class="callout mt" style="margin-top:10px"><b style="flex:0 0 auto">!</b><span class="grow">存在失败断言：请到用例库 / 报告与证据中确认判定与归因，勿直接判定为产品缺陷。</span></div>' : (r.error ? '<div class="callout mt" style="margin-top:10px"><b style="flex:0 0 auto">!</b><span class="grow">存在执行异常（error）：执行链路 / 选择器超时，非产品判定；先修复定位或等待条件后重跑。</span></div>' : '<div class="callout info mt" style="margin-top:10px"><b style="flex:0 0 auto">✓</b><span class="grow">本次运行已完成并写入本地留痕。</span></div>')};
         var idc = tr.querySelector('.run-id'); if(idc) idc.insertAdjacentHTML('beforeend', ' <span class="badge b-info run-link" data-act="run-summary" data-run-id="' + id + '">查看摘要</span>');
         kpiBump(-1);
         if(run){ run.status = 'completed'; run.endedAt = nowHM(); }
@@ -4268,7 +4589,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
           taskEvent(task.id, 'run.completed', {runId:id, res:r});
           recalcTaskAfterRun(task.id);
         }
-        toast(id + ' 完成：' + opt.label + ' · pass ' + r.pass + ' / fail ' + r.fail + ' / cannot_verify ' + r.cv + ' / blocked ' + r.blocked, r.fail ? 'warn' : 'ok');
+        toast(id + ' 完成：' + opt.label + ' · pass ' + r.pass + ' / fail ' + r.fail + ' / error ' + (r.error || 0) + ' / cannot_verify ' + r.cv + ' / blocked ' + r.blocked, (r.fail || r.error) ? 'warn' : 'ok');
         addAudit('执行记录', id + ' · ' + opt.label, (task ? task.id + ' · ' : '') + '共 ' + opt.count + ' 条 · 成本 $' + (0.2 + opt.count * 0.04).toFixed(2));
       }
     }, 190);
@@ -4312,7 +4633,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     var sel = $('#runSets .opt-card.on'); if(!sel){ toast('请选择一个测试集', 'warn'); return; }
     var k = sel.getAttribute('data-runopt'); var c = setCfg[k]; if(!c) return;
     var n = setCount(k);
-    var res = runResults[k] || {pass:n, fail:0, cv:0, blocked:0};
+    var res = runResults[k] || {pass:n, fail:0, error:0, cv:0, blocked:0};
     var task = createTask({type:'regression', entry:'set:' + k, name:c.name, env:'staging', journey:'结算与支付', priority:'P1', tags:['回归', k], status:'pending_execution'});
     var m = createManifest(task.id, k, n, c.name);
     taskStage(task.id, 'intake', 'done');
@@ -4366,53 +4687,58 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       if(s.enabled){ if(s.status === 'degraded'){ ic = 'ico-warn'; mark = '!'; } else { ic = 'ico-ok'; mark = '✓'; } }
       var meta = '';
       if(!s.enabled && s.id !== 'api') meta = '已停用';
-      else if(s.id === 'repo') meta = '只读 · ' + (s.cfg.commit || '—');
+      else if(s.id === 'repo') meta = '只读 · ' + ((currentProject() || {}).commit || (s.cfg && s.cfg.commit) || '—');
       else if(s.id === 'db') meta = (s.latency || '—') + ' · 白名单 ' + (s.cfg.whitelist || '—') + ' 表';
       else if(s.id === 'log') meta = '延迟 · trace_id 缺失 18%';
       else if(s.id === 'auth') meta = '4 / 5 可用';
       else if(s.id === 'web') meta = '白名单 ' + dsSplitList(s.cfg.whitelist).length + ' 域名';
       else if(s.id === 'api') meta = s.enabled ? '已启用 · 只读契约' : (s.cfg.specUrl ? 'P2 · 已登记未启用' : 'P2 · 未启用');
-      return '<div class="lrow"><span class="' + ic + '">' + mark + '</span><span class="name">' + esc(s.name) + '</span><span class="meta">' + esc(meta) + '</span></div>';
+      return '<div class="lrow"><span class="' + ic + '">' + mark + '</span><span class="name">' + esc(s.name) + '</span><span class="meta"' + (s.id === 'repo' ? ' data-proj="repo"' : '') + '>' + esc(meta) + '</span></div>';
     }).join('');
   }
 
   /* ================= report confirm ================= */
   var REPORT_CASES = {
-    'TC-0142': {verdict:'FAIL', flaky:false, title:'结算页 · 优惠券与会员折扣叠加', sub:'断言 A1 / A2 失败：应付金额 ¥196.20（应为 ¥169.20），<span class="mono">discounts[]</span> 缺少 coupon −¥30.00 仅返回 member −¥21.80 · 疑似产品缺陷（AC-3 叠加规则未生效）', ev:'EV-261225-0142', source:'expected 来源：PRD-142 / AC-3', evidenceMeta:'EV-261225-0142 · 4 类证据 · 缺证即 cannot_verify', assertions:null, evidence:null},
-    'TC-0138': {verdict:'FAIL', flaky:false, title:'结算页 · 运费满 99 包邮', sub:'断言 A1 / A2 失败：订单小计 ¥98.00 已满足满 ¥99 包邮条件（按含运费前金额），实际仍收取运费 ¥8.00', ev:'EV-261225-0138', source:'expected 来源：PRD-138 / AC-1', evidenceMeta:'EV-261225-0138 · 4 类证据 · 缺证即 cannot_verify', assertions:[
-      ['A1','UI','shipping-fee 文本 = ¥0.00','¥8.00','fail'],
-      ['A2','Network','POST /api/checkout/quote → shipping_fee = 0','shipping_fee = 800（HTTP 200 · 286ms）','fail'],
-      ['A3','DB','orders.shipping_fee = 0','未执行（A2 失败终止步骤）','skipped']
+    'TC-0142': {verdict:'FAIL', flaky:false, title:'结算页 · 优惠券与会员折扣叠加', sub:'断言 A1 / A2 失败：应付金额 ¥196.20（应为 ¥169.20），<span class="mono">discounts[]</span> 缺少 coupon −¥30.00 仅返回 member −¥21.80 · 疑似产品缺陷（AC-3 叠加规则未生效）', ev:'EV-261225-0142', source:'expected 来源：PRD-142 / AC-3', evidenceMeta:'EV-261225-0142 · 按断言取所需证据 · 缺证即 cannot_verify', assertions:null, evidence:null},
+    'TC-0341': {verdict:'ERROR', flaky:false, title:'个人中心 · 头像上传', sub:'执行异常：等待上传成功态选择器超时 30s（脚本 / 环境问题，非产品判定）；不判 fail，也不判 pass；保留 trace 与错误截图，修正定位器或环境后重跑', ev:'EV-261225-0341', source:'expected 来源：PRD-341 / AC-2', evidenceMeta:'EV-261225-0341 · 执行中断 · error（非产品判定）', assertions:[
+      ['A1','UI','upload-entry 可见','可见且已点击','pass','截图+DOM 2/2'],
+      ['A2','UI','upload-success 上传成功态可见','未取到：waitForSelector 30s 超时，脚本中断','error','截图+DOM 0/1 · trace 已保留'],
+      ['A3','DB','users.avatar_url 已更新','未执行（A2 执行中断）','skipped','DB 快照 0/1']
+    ], evidence:{shot:'上传前页面截图（执行中断，未到达成功态）', console:['[error] playwright timeout 30000ms: waitForSelector([data-testid="upload-success"])','warn · Runner 执行异常，步骤终止 · trace 已保留'], network:[['20:40:58','POST','/api/avatar/upload','—','超时','请求已发出，响应未完成']], db:[['before','users.avatar_url 为旧值'],['after','未验证（执行中断）'],['diff','不能据此判缺陷，需重跑']], attr:['执行异常：上传成功态选择器 30s 内未出现','属脚本 / 环境问题，按 error 单列，不进 fail 统计','修正定位器或环境后重跑；不生成缺陷单']}},
+    'TC-0138': {verdict:'FAIL', flaky:false, title:'结算页 · 运费满 99 包邮', sub:'断言 A1 / A2 失败：订单小计 ¥98.00 已满足满 ¥99 包邮条件（按含运费前金额），实际仍收取运费 ¥8.00', ev:'EV-261225-0138', source:'expected 来源：PRD-138 / AC-1', evidenceMeta:'EV-261225-0138 · 按断言取所需证据 · 缺证即 cannot_verify', assertions:[
+      ['A1','UI','shipping-fee 文本 = ¥0.00','¥8.00','fail','截图+DOM 2/2'],
+      ['A2','Network','POST /api/checkout/quote → shipping_fee = 0','shipping_fee = 800（HTTP 200 · 286ms）','fail','HAR 响应 1/1'],
+      ['A3','DB','orders.shipping_fee = 0','未执行（A2 失败终止步骤）','skipped','DB 快照 0/1']
     ], evidence:{shot:'结算页运费明细显示 ¥8.00（红框）', console:['[info] checkout page ready','warn · shipping_fee returned 800','[info] coupon quote 200'], network:[['20:39:02','POST','/api/checkout/quote','200','286ms','shipping_fee = 800（应为 0）']], db:[['before','orders 无相关记录'],['after','orders.shipping_fee = 800'],['diff','与失败断言一致，步骤 A3 终止']], attr:['门槛判断使用了优惠后金额，未按含运费前小计判断','useShipping.ts:41 边界条件疑似缺少等号','建议按产品缺陷记 DEF-LOCAL-0032']}},
-    'TC-0204': {verdict:'FAIL', flaky:false, title:'订单详情 · 退款入口', sub:'断言 A2 失败：POST /api/order/refund/apply 返回 500，退款申请未创建；A3 DB 断言未执行', ev:'EV-261225-0204', source:'expected 来源：PRD-204 / AC-2', evidenceMeta:'EV-261225-0204 · 4 类证据 · 缺证即 cannot_verify', assertions:[
-      ['A1','UI','refund-entry 可见且可点击','可见且可点击','pass'],
-      ['A2','Network','POST /api/order/refund/apply → 202 + refundId','HTTP 500 · 无 refundId','fail'],
-      ['A3','DB','refund_orders.status = pending','未执行（A2 失败终止步骤）','skipped']
+    'TC-0204': {verdict:'FAIL', flaky:false, title:'订单详情 · 退款入口', sub:'断言 A2 失败：POST /api/order/refund/apply 返回 500，退款申请未创建；A3 DB 断言未执行', ev:'EV-261225-0204', source:'expected 来源：PRD-204 / AC-2', evidenceMeta:'EV-261225-0204 · 按断言取所需证据 · 缺证即 cannot_verify', assertions:[
+      ['A1','UI','refund-entry 可见且可点击','可见且可点击','pass','截图+DOM 2/2'],
+      ['A2','Network','POST /api/order/refund/apply → 202 + refundId','HTTP 500 · 无 refundId','fail','HAR 响应 1/1'],
+      ['A3','DB','refund_orders.status = pending','未执行（A2 失败终止步骤）','skipped','DB 快照 0/1']
     ], evidence:{shot:'订单详情退款入口可见（红框）', console:['[info] order detail ready','[error] POST /api/order/refund/apply 500'], network:[['20:39:31','POST','/api/order/refund/apply','500','512ms','服务端异常，未返回 refundId']], db:[['before','refund_orders 无相关记录'],['after','无新增（步骤终止）'],['diff','未产生脏数据']], attr:['退款入口展示正常，失败集中在申请接口','服务端 500 需结合订单状态机排查','建议按产品缺陷记 DEF-LOCAL-0033']}},
-    'TC-0119': {verdict:'FAIL', flaky:false, title:'搜索 · 价格区间边界值', sub:'断言 A3 失败：价格区间 max 边界商品被排除，结果少 1 条；A1 / A2 通过', ev:'EV-261225-0119', source:'expected 来源：PRD-119 / AC-4', evidenceMeta:'EV-261225-0119 · 4 类证据 · 缺证即 cannot_verify', assertions:[
-      ['A1','UI','price-range 筛选控件可用','控件可用且已应用','pass'],
-      ['A2','Network','GET /api/search?min=100&max=200 → 200','200 · 返回 11 条','pass'],
-      ['A3','UI','结果包含 max 边界商品（共 12 条）','仅 11 条，缺少边界商品','fail']
+    'TC-0119': {verdict:'FAIL', flaky:false, title:'搜索 · 价格区间边界值', sub:'断言 A3 失败：价格区间 max 边界商品被排除，结果少 1 条；A1 / A2 通过', ev:'EV-261225-0119', source:'expected 来源：PRD-119 / AC-4', evidenceMeta:'EV-261225-0119 · 按断言取所需证据 · 缺证即 cannot_verify', assertions:[
+      ['A1','UI','price-range 筛选控件可用','控件可用且已应用','pass','截图+DOM 2/2'],
+      ['A2','Network','GET /api/search?min=100&max=200 → 200','200 · 返回 11 条','pass','HAR 响应 1/1'],
+      ['A3','UI','结果包含 max 边界商品（共 12 条）','仅 11 条，缺少边界商品','fail','截图+DOM 2/2']
     ], evidence:{shot:'价格筛选结果 11 条（红框标记缺失项）', console:['[info] search page ready','[info] query min=100 max=200'], network:[['20:39:52','GET','/api/search?min=100&max=200','200','164ms','返回 11 条，缺边界商品']], db:[['before','商品表无变更'],['after','商品表无变更'],['diff','非数据问题']], attr:['后端与前端均使用开区间，max 边界被排除','PriceFilter.ts:28 条件应为 <= max','建议按产品缺陷记 DEF-LOCAL-0034']}},
-    'TC-0231': {verdict:'CANNOT_VERIFY', flaky:false, title:'优惠券 · 过期券置灰', sub:'A1 UI 与 A2 Network 通过，但缺少 DB 快照证据，无法确认过期券是否被使用，判定 cannot_verify', ev:'EV-261225-0231', source:'expected 来源：PRD-231 / AC-1', evidenceMeta:'EV-261225-0231 · 3 / 4 类证据 · 缺 DB 快照', assertions:[
-      ['A1','UI','过期券置灰且 disabled','置灰且不可点击','pass'],
-      ['A2','Network','GET /api/coupon/list → expired=true 状态正确','200 · expired=true 正确返回','pass'],
-      ['A3','DB','coupon_usage 无新增记录','未取到 DB 快照，无法验证','cv']
+    'TC-0231': {verdict:'CANNOT_VERIFY', flaky:false, title:'优惠券 · 过期券置灰', sub:'A1 UI 与 A2 Network 通过，但 A3 缺少 DB 快照证据，无法确认过期券是否被使用，判定 cannot_verify', ev:'EV-261225-0231', source:'expected 来源：PRD-231 / AC-1', evidenceMeta:'EV-261225-0231 · 断言 A3 缺 DB 快照 · cannot_verify', assertions:[
+      ['A1','UI','过期券置灰且 disabled','置灰且不可点击','pass','截图+DOM 2/2'],
+      ['A2','Network','GET /api/coupon/list → expired=true 状态正确','200 · expired=true 正确返回','pass','HAR 响应 1/1'],
+      ['A3','DB','coupon_usage 无新增记录','未取到 DB 快照，无法验证','cv','DB 快照 0/1 · 缺证']
     ], evidence:{shot:'过期券置灰展示正常', console:['[info] coupon page ready','[info] expired coupon rendered disabled'], network:[['20:40:03','GET','/api/coupon/list','200','121ms','expired=true 正确返回']], db:[['before','未取到快照（采集器超时）'],['after','未取到快照'],['diff','证据不足，不能判定 pass']], attr:['UI 与 Network 证据通过','缺少 DB 快照，无法确认是否写入 coupon_usage','建议补齐证据后重跑，不直接改判 pass']}},
-    'TC-0198': {verdict:'CANNOT_VERIFY', flaky:false, title:'发票 · 抬头校验', sub:'日志平台 Loki 降级，trace 未取到，A2 证据不足判定 cannot_verify', ev:'EV-261225-0198', source:'expected 来源：PRD-198 / AC-2', evidenceMeta:'EV-261225-0198 · 3 / 4 类证据 · 日志降级', assertions:[
-      ['A1','UI','发票抬头错误时提示清晰','提示文案符合预期','pass'],
-      ['A2','Network','POST /api/invoice/validate → 400 + 错误码','HTTP 400 · 日志 trace 缺失','cv'],
-      ['A3','DB','invoice_orders 无新增','0 行','pass']
+    'TC-0198': {verdict:'CANNOT_VERIFY', flaky:false, title:'发票 · 抬头校验', sub:'日志平台 Loki 降级，trace 未取到，A2 证据不足判定 cannot_verify', ev:'EV-261225-0198', source:'expected 来源：PRD-198 / AC-2', evidenceMeta:'EV-261225-0198 · 断言 A2 缺日志 trace · cannot_verify', assertions:[
+      ['A1','UI','发票抬头错误时提示清晰','提示文案符合预期','pass','截图+DOM 2/2'],
+      ['A2','Network','POST /api/invoice/validate → 400 + 错误码','HTTP 400 · 日志 trace 缺失','cv','HAR 响应 1/2 · 缺 trace'],
+      ['A3','DB','invoice_orders 无新增','0 行','pass','DB 快照 1/1']
     ], evidence:{shot:'发票抬头错误提示（红框）', console:['[info] invoice page ready','warn · Loki query timeout 8s','warn · trace_id missing'], network:[['20:40:21','POST','/api/invoice/validate','400','208ms','返回错误码，但 trace 未取到']], db:[['before','invoice_orders 无相关记录'],['after','无新增'],['diff','0 行 → 0 行']], attr:['UI 与 DB 证据通过','Loki 降级导致 trace 未取到','建议日志恢复后重跑或人工补证']}},
-    'TC-0177': {verdict:'CANNOT_VERIFY', flaky:false, title:'会员 · 等级升级', sub:'断言 A2 缺少 expected 来源，无法独立判定，判定 cannot_verify', ev:'EV-261225-0177', source:'expected 缺失：PRD-177 / AC 未定义升级阈值', evidenceMeta:'EV-261225-0177 · 3 / 4 类证据 · expected 缺失', assertions:[
-      ['A1','UI','会员等级展示已更新','展示为 Lv.2','pass'],
-      ['A2','DB','members.level 达到升级阈值','实际为 2，但 expected 来源缺失','cv'],
-      ['A3','UI','升级提示文案展示','未执行（A2 证据不足）','skipped']
+    'TC-0177': {verdict:'CANNOT_VERIFY', flaky:false, title:'会员 · 等级升级', sub:'断言 A2 缺少 expected 来源，无法独立判定，判定 cannot_verify（证据本身齐全）', ev:'EV-261225-0177', source:'expected 缺失：PRD-177 / AC 未定义升级阈值', evidenceMeta:'EV-261225-0177 · 断言 A2 缺 expected 来源 · cannot_verify', assertions:[
+      ['A1','UI','会员等级展示已更新','展示为 Lv.2','pass','截图+DOM 2/2'],
+      ['A2','DB','members.level 达到升级阈值','实际为 2，但 expected 来源缺失','cv','DB 快照 1/1 · 来源缺失'],
+      ['A3','UI','升级提示文案展示','未执行（A2 判定未完成）','skipped','截图+DOM 0/1']
     ], evidence:{shot:'会员等级已更新为 Lv.2', console:['[info] member page ready','warn · expected source missing'], network:[['20:40:44','GET','/api/member/profile','200','133ms','level=2']], db:[['before','members.level = 1'],['after','members.level = 2'],['diff','有变更，但缺少升级阈值来源']], attr:['数据库有等级变化','PRD 未定义升级阈值，无法判定是否应升级','建议补充 AC 后再确认']}},
     'TC-0320': {verdict:'BLOCKED', flaky:false, title:'支付 · 第三方沙箱', sub:'第三方支付沙箱不可用，依赖阻断，显式跳过（blocked）；不计入失败率，不误判为 fail / pass', ev:'EV-261225-0320', source:'expected 来源：PRD-320 / AC-1', evidenceMeta:'EV-261225-0320 · 依赖阻断 · 显式跳过', assertions:[
-      ['A1','UI','进入支付沙箱收银台','前置依赖不可用，未执行','blocked'],
-      ['A2','Network','POST /api/pay/sandbox/create → 200','沙箱健康检查失败，未调用','blocked'],
-      ['A3','DB','payments.status = pending','未执行','skipped']
+      ['A1','UI','进入支付沙箱收银台','前置依赖不可用，未执行','blocked','— 未执行'],
+      ['A2','Network','POST /api/pay/sandbox/create → 200','沙箱健康检查失败，未调用','blocked','— 未执行'],
+      ['A3','DB','payments.status = pending','未执行','skipped','— 未执行']
     ], evidence:{shot:'未执行（依赖阻断，无页面截图）', console:['warn · payment sandbox health check failed','[info] case explicitly skipped'], network:[], db:[['before','未执行'],['after','未执行'],['diff','依赖阻断，未产生数据']], attr:['第三方支付沙箱健康检查失败','按依赖阻断显式跳过，等待沙箱恢复','不产生缺陷单，不计入失败率']}}
   };
   var reportInitial = null;
@@ -4423,6 +4749,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   function reportBadge(res){
     if(res === 'pass') return '<span class="badge b-pass">pass</span>';
     if(res === 'fail') return '<span class="badge b-fail">fail</span>';
+    if(res === 'error') return '<span class="badge b-error">error</span>';
     if(res === 'cv') return '<span class="badge b-cv">cannot_verify</span>';
     if(res === 'blocked') return '<span class="badge b-blocked">blocked</span>';
     return '<span class="badge b-blocked">skipped</span>';
@@ -4446,12 +4773,12 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
           '<div class="hl" style="left:20px;top:48px;right:20px;height:16px"></div>' +
           '<div class="blk" style="left:14px;top:80px;right:14px;height:20px"></div>' +
         '</div><div class="cap"><b>' + esc(id.toLowerCase()) + '-step.png</b><span>' + esc(shot) + '</span></div></div>' +
-        '<div class="ev-block"><div class="eh">Console / trace <span class="tag">' + (d.verdict === 'BLOCKED' ? '无执行' : (d.verdict === 'CANNOT_VERIFY' ? '部分缺失' : '完整')) + ' · ' + cons.length + ' 条</span></div>' +
+        '<div class="ev-block"><div class="eh">Console / trace <span class="tag">' + (d.verdict === 'BLOCKED' ? '无执行' : (d.verdict === 'CANNOT_VERIFY' ? '部分缺失' : (d.verdict === 'ERROR' ? '执行中断' : '完整'))) + ' · ' + cons.length + ' 条</span></div>' +
           '<div class="console">' + cons.map(function(x){ return '<div' + (/^warn|^\[error\]/.test(x) ? ' class="w"' : '') + '>' + esc(x) + '</div>'; }).join('') + '</div></div>' +
       '</div>' +
       '<div class="ev-block" style="margin-top:10px"><div class="eh">Network（页面会话 HAR）<span class="tag">' + (nets.length ? '关键 ' + nets.length + ' 条' : '无请求') + '</span></div>' + netHtml + '</div>' +
       '<div class="grid g2" style="margin-top:10px">' +
-        '<div class="ev-block"><div class="eh">DB 快照前后对比 <span class="tag' + (d.verdict === 'CANNOT_VERIFY' ? ' bad' : '') + '">' + (d.verdict === 'CANNOT_VERIFY' ? '证据不完整' : (d.verdict === 'BLOCKED' ? '未执行' : '完整')) + '</span></div>' +
+        '<div class="ev-block"><div class="eh">DB 快照前后对比 <span class="tag' + ((d.verdict === 'CANNOT_VERIFY' || d.verdict === 'ERROR') ? ' bad' : '') + '">' + (d.verdict === 'CANNOT_VERIFY' ? '证据不完整' : (d.verdict === 'BLOCKED' ? '未执行' : (d.verdict === 'ERROR' ? '执行中断' : '完整'))) + '</span></div>' +
           '<div class="console" style="line-height:1.8">' + dbs.map(function(x){ return '<div><span class="t">' + esc(x[0]) + '</span><span' + (x[0] === 'diff' ? ' class="w"' : '') + '>' + esc(x[1]) + '</span></div>'; }).join('') + '</div></div>' +
         '<div class="ev-block"><div class="eh">归因建议（有界 Agent · 3/5 步）<span class="tag bad">待确认</span></div>' +
           '<div class="console" style="line-height:1.7">' + attr.map(function(x, i){ return '<div>' + (i + 1) + ' ' + esc(x) + '</div>'; }).join('') + '</div></div>' +
@@ -4466,13 +4793,13 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     var banner = document.getElementById('vbanner'), mark = document.getElementById('vmark'), vt = document.getElementById('vTitle'), vs = document.getElementById('vSub');
     var disp = d.verdict;
     if(rs.status === 'rejected' && rs.target) disp = rs.target === 'pass' ? 'PASS' : 'CANNOT_VERIFY';
-    var cls = disp === 'PASS' ? 'pass' : (disp === 'FAIL' ? 'fail' : (disp === 'BLOCKED' ? 'blocked' : 'cv'));
-    var mk = disp === 'PASS' ? '✓' : (disp === 'FAIL' ? '✕' : (disp === 'BLOCKED' ? '!' : '?'));
+    var cls = disp === 'PASS' ? 'pass' : (disp === 'FAIL' ? 'fail' : (disp === 'BLOCKED' ? 'blocked' : (disp === 'ERROR' ? 'error' : 'cv')));
+    var mk = disp === 'PASS' ? '✓' : (disp === 'FAIL' ? '✕' : (disp === 'BLOCKED' ? '!' : (disp === 'ERROR' ? '!' : '?')));
     if(banner) banner.className = 'vbanner ' + cls;
     if(mark) mark.textContent = mk;
     if(vt){
       if(rs.status === 'rejected') vt.textContent = (disp === 'PASS' ? '通过（人工改判）' : '无法判定（人工改判）') + ' · ' + id + ' ' + d.title;
-      else vt.textContent = (d.verdict === 'FAIL' ? 'FAIL' : (d.verdict === 'CANNOT_VERIFY' ? 'cannot_verify' : 'blocked')) + ' · ' + id + ' ' + d.title;
+      else vt.textContent = (d.verdict === 'FAIL' ? 'FAIL' : (d.verdict === 'CANNOT_VERIFY' ? 'cannot_verify' : (d.verdict === 'ERROR' ? 'error（执行异常）' : 'blocked'))) + ' · ' + id + ' ' + d.title;
     }
     if(vs){
       if(rs.status === 'rejected') vs.innerHTML = '人工改判为 ' + esc(rs.target || '') + ' · 理由：' + esc(rs.reason || '') + ' · 原判定 ' + esc(d.verdict) + ' 与断言结果保留在留痕，不覆盖原始证据';
@@ -4484,20 +4811,28 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       else if(rs.status === 'rejected'){
         if(disp === 'PASS'){ vState.className = 'badge b-pass'; vState.innerHTML = '<span class="rec-dot"></span>已改判 pass'; }
         else { vState.className = 'badge b-cv'; vState.textContent = '已改判 cannot_verify'; }
-      } else { vState.className = 'badge ' + (d.verdict === 'FAIL' ? 'b-fail' : (d.verdict === 'BLOCKED' ? 'b-blocked' : 'b-cv')); vState.textContent = '待确认'; }
+      } else { vState.className = 'badge ' + (d.verdict === 'FAIL' ? 'b-fail' : (d.verdict === 'BLOCKED' ? 'b-blocked' : (d.verdict === 'ERROR' ? 'b-error' : 'b-cv'))); vState.textContent = '待确认'; }
     }
     var tb = document.getElementById('reportAssertBody'), src = document.getElementById('reportAssertSource');
     if(tb){
       if(id === 'TC-0142' && reportInitial){ tb.innerHTML = reportInitial.assertBody; if(src) src.innerHTML = reportInitial.assertSource; }
       else {
         tb.innerHTML = (d.assertions || []).map(function(r){
-          var actualCls = r[4] === 'fail' ? ' style="color:var(--fail)"' : (r[4] === 'cv' || r[4] === 'blocked' || r[4] === 'skipped' ? ' class="mono muted"' : '');
-          return '<tr><td class="mono">' + esc(r[0]) + '</td><td><span class="badge b-info">' + esc(r[1]) + '</span></td><td class="mono">' + esc(r[2]) + '</td><td' + actualCls + '>' + esc(r[3]) + '</td><td>' + reportBadge(r[4]) + '</td></tr>';
+          var actualCls = r[4] === 'fail' ? ' style="color:var(--fail)"' : (r[4] === 'error' ? ' style="color:var(--error)"' : (r[4] === 'cv' || r[4] === 'blocked' || r[4] === 'skipped' ? ' class="mono muted"' : ''));
+          var evTxt = r[5] || (r[1] === 'UI' ? '截图+DOM' : (r[1] === 'Network' ? 'HAR 响应' : 'DB 快照'));
+          return '<tr><td class="mono">' + esc(r[0]) + '</td><td><span class="badge b-info">' + esc(r[1]) + '</span></td><td class="mono">' + esc(r[2]) + '</td><td' + actualCls + '>' + esc(r[3]) + '</td><td class="mono">' + esc(evTxt) + '</td><td>' + reportBadge(r[4]) + '</td></tr>';
         }).join('');
         if(src) src.textContent = d.source || 'expected 来源：—';
       }
     }
     var em = document.getElementById('reportEvidenceMeta'); if(em) em.textContent = d.evidenceMeta;
+    var ve = document.getElementById('vEvidence');
+    if(ve){
+      if(d.verdict === 'FAIL'){ ve.className = 'badge b-pass'; ve.textContent = '断言证据齐'; }
+      else if(d.verdict === 'CANNOT_VERIFY'){ ve.className = 'badge b-cv'; ve.textContent = '缺证 · 见断言表'; }
+      else if(d.verdict === 'BLOCKED'){ ve.className = 'badge b-blocked'; ve.textContent = '未执行 · 无证据'; }
+      else { ve.className = 'badge b-error'; ve.textContent = '执行中断 · 0/1'; }
+    }
     var blocks = document.getElementById('reportEvidenceBlocks');
     if(blocks){
       if(id === 'TC-0142' && reportInitial) blocks.innerHTML = reportInitial.blocks;
@@ -4505,7 +4840,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     }
     var bar = document.getElementById('confirmText');
     var btnC = document.getElementById('btnConfirm'), btnR = document.getElementById('btnReject'), btnN = document.getElementById('btnNote');
-    var vLabel = d.verdict === 'FAIL' ? 'FAIL' : (d.verdict === 'CANNOT_VERIFY' ? 'cannot_verify' : 'blocked');
+    var vLabel = d.verdict === 'FAIL' ? 'FAIL' : (d.verdict === 'CANNOT_VERIFY' ? 'cannot_verify' : (d.verdict === 'ERROR' ? 'error' : 'blocked'));
     if(bar){
       if(rs.status === 'confirmed') bar.innerHTML = '已确认判定 <b style="color:var(--fail)">' + esc(vLabel) + '</b> · flaky ' + (d.flaky ? '是' : '否') + ' · 确认人 meteor · 证据快照 ' + esc(d.ev) + ' · ' + nowHM() + ' 已写入留痕';
       else if(rs.status === 'rejected') bar.innerHTML = '已改判：<b>' + esc(vLabel) + ' → ' + esc(rs.target || '') + '</b> · 改判人 meteor · ' + nowHM() + ' · 理由：' + esc(rs.reason || '');
@@ -4532,7 +4867,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     var id = state.reportCase, d = REPORT_CASES[id]; if(!d) return;
     var rs = reportState(id); if(rs.status !== 'pending') return;
     rs.status = 'confirmed';
-    rs.record = '签收记录：判定 ' + d.verdict + ' · 确认人 meteor · 2026-12-25 · 证据快照 ' + d.ev + '（4 类证据）';
+    rs.record = '签收记录：判定 ' + d.verdict + ' · 确认人 meteor · 2026-12-25 · 证据快照 ' + d.ev + '（按断言所需证据）';
     state.report = 'confirmed';
     renderReportCase(id);
     toast('已确认 ' + d.verdict + ' · 写入本地留痕（确认人 / 证据快照 / 时间）', 'ok');
@@ -4571,31 +4906,46 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     addAudit('添加备注', 'Verdict · ' + id, v);
   }
   function exportJUnit(){
-    var total = 96, fail = 4, cv = 3, blocked = 1, pass = total - fail - cv - blocked;
+    var total = 96, fail = 4, cv = 3, blocked = 1, error = 1, pass = total - fail - cv - blocked - error;
     var cases = [
       ['TC-0142', '结算页 · 优惠券与会员折扣叠加', 'fail', '断言 A1 / A2 失败：应付金额 ¥196.20（应为 ¥169.20）'],
       ['TC-0138', '结算页 · 运费满 99 包邮', 'fail', '断言 A1 / A2 失败：运费应为 ¥0.00，实际 ¥8.00'],
       ['TC-0204', '订单详情 · 退款入口', 'fail', '断言 A2 失败：退款申请接口返回 500'],
       ['TC-0119', '搜索 · 价格区间边界值', 'fail', '断言 A3 失败：max 边界商品被排除'],
-      ['TC-0231', '优惠券 · 过期券置灰', 'cannot_verify', '缺 DB 快照证据'],
+      ['TC-0341', '个人中心 · 头像上传', 'error', '执行异常：等待 upload-success 选择器 30s 超时；非产品判定，修正后重跑'],
+      ['TC-0231', '优惠券 · 过期券置灰', 'cannot_verify', '断言 A3 缺 DB 快照证据'],
       ['TC-0198', '发票 · 抬头校验', 'cannot_verify', '日志平台降级，trace 未取到'],
       ['TC-0177', '会员 · 等级升级', 'cannot_verify', '断言缺少 expected 来源'],
-      ['TC-0320', '支付 · 第三方沙箱', 'blocked', '依赖服务不可用，显式跳过']
+      ['TC-0320', '支付 · 第三方沙箱', 'blocked', '依赖服务不可用，显式跳过（非产品判定）']
     ];
-    var xml = '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="TraceProof" tests="' + total + '" failures="' + fail + '" skipped="' + (cv + blocked) + '" time="492">\n' +
-      '  <testsuite name="RUN-261225-07 · full regression · commit a1f3c9e" tests="' + total + '" failures="' + fail + '" skipped="' + (cv + blocked) + '" time="492">\n' +
+    function xa(s){ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function xt(s){ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    var props = '    <properties>\n' +
+      '      <property name="traceproof.run" value="RUN-261225-07"/>\n' +
+      '      <property name="traceproof.verdict.pass" value="' + pass + '"/>\n' +
+      '      <property name="traceproof.verdict.fail" value="' + fail + '"/>\n' +
+      '      <property name="traceproof.verdict.error" value="' + error + '"/>\n' +
+      '      <property name="traceproof.verdict.cannot_verify" value="' + cv + '"/>\n' +
+      '      <property name="traceproof.verdict.blocked" value="' + blocked + '"/>\n' +
+      '      <property name="traceproof.flaky_tag" value="2"/>\n' +
+      '    </properties>\n';
+    var xml = '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="TraceProof" tests="' + total + '" failures="' + fail + '" errors="' + error + '" skipped="' + (cv + blocked) + '" time="492">\n' +
+      '  <testsuite name="RUN-261225-07 · full regression · commit a1f3c9e" tests="' + total + '" failures="' + fail + '" errors="' + error + '" skipped="' + (cv + blocked) + '" time="492">\n' +
+      props +
       cases.map(function(c){
-        if(c[2] === 'fail') return '    <testcase classname="e2e.checkout" name="' + c[0] + ' ' + c[1] + '" time="0"><failure message="' + c[3].replace(/"/g, '&quot;') + '">' + c[3].replace(/</g, '&lt;') + '</failure></testcase>';
-        return '    <testcase classname="e2e.checkout" name="' + c[0] + ' ' + c[1] + '" time="0"><skipped message="' + c[2] + ' · ' + c[3].replace(/"/g, '&quot;') + '"/></testcase>';
+        var head = '    <testcase classname="e2e.checkout" name="' + xa(c[0] + ' ' + c[1]) + '" time="0">';
+        if(c[2] === 'fail') return head + '<failure type="AssertionFailed" message="' + xa(c[3]) + '">' + xt(c[3]) + '</failure></testcase>';
+        if(c[2] === 'error') return head + '<error type="ExecutionError" message="' + xa(c[3]) + '">' + xt(c[3]) + '</error></testcase>';
+        return head + '<skipped message="' + xa(c[2] + ' · ' + c[3]) + '"/></testcase>';
       }).join('\n') + '\n' +
       '    <!-- 其余 ' + (total - cases.length) + ' 条通过用例已省略（pass ' + pass + '） -->\n' +
       '  </testsuite>\n</testsuites>\n';
     state.exportKind = 'junit'; state.exportXml = xml;
     var title = document.getElementById('exportTitle'); if(title) title.textContent = 'JUnit 输出 · RUN-261225-07';
     var body = document.getElementById('exportBody');
-    if(body) body.innerHTML = '<div class="callout info"><b style="flex:0 0 auto">XML</b><span class="grow">已按当前运行生成 JUnit XML：96 tests / 4 failures / 4 skipped；可复制或下载后接入 CI。</span></div>' +
+    if(body) body.innerHTML = '<div class="callout info"><b style="flex:0 0 auto">XML</b><span class="grow">已生成 JUnit XML：96 tests / 4 failures / 1 error / 4 skipped（cannot_verify 3 + blocked 1）。注意：JUnit 只有 skipped 可承载不能验证与依赖阻断，message 已保留各自原因；多数 CI 会把 skipped 当通过，请同时读取 skipped message 与 traceproof.* 属性，不能据此把 skipped 算作 pass。</span></div>' +
       '<pre class="console" style="margin-top:10px;max-height:320px;overflow:auto;white-space:pre-wrap">' + esc(xml) + '</pre>';
-    var hint = document.getElementById('exportHint'); if(hint) hint.textContent = '96 tests · 4 failures · 4 skipped';
+    var hint = document.getElementById('exportHint'); if(hint) hint.textContent = '96 tests · 4 failures · 1 error · 4 skipped（cv 3 · blocked 1）';
     var c = document.getElementById('btnExportCopy'), dl = document.getElementById('btnExportDownload'), pr = document.getElementById('btnExportPrint');
     if(c) c.hidden = false; if(dl) dl.hidden = false; if(pr) pr.hidden = true;
     openModal('mExport');
@@ -4610,7 +4960,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1500);
       toast('已下载 RUN-261225-07-junit.xml', 'ok');
-      addAudit('导出 JUnit', 'RUN-261225-07', '96 tests · 4 failures · 4 skipped · 证据完整率 100%');
+      addAudit('导出 JUnit', 'RUN-261225-07', '96 tests · 4 failures · 1 error · 4 skipped（cv 3 · blocked 1）· 断言级证据 139/141');
     } catch(err){ toast('当前环境不支持文件下载，可直接复制 XML', 'warn'); }
   }
   function copyJUnit(){
@@ -4626,8 +4976,9 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
     if(body) body.innerHTML = '<div class="callout info"><b style="flex:0 0 auto">PDF</b><span class="grow">将导出当前「报告与证据」页（含运行摘要、失败列表、当前用例断言与证据包）；点击「打印 / 另存为 PDF」后在系统对话框选择「另存为 PDF」。</span></div>' +
       '<dl class="kv mt" style="grid-template-columns:120px 1fr;margin-top:12px">' +
         '<dt>运行</dt><dd>RUN-261225-07 · 全量回归 · commit a1f3c9e</dd>' +
-        '<dt>判定分布</dt><dd>pass 88 · fail 4 · cannot_verify 3 · blocked 1 · flaky 隔离 2</dd>' +
-        '<dt>证据完整率</dt><dd>100%（96 / 96）</dd>' +
+        '<dt>判定分布</dt><dd>pass 87 · fail 4 · error 1 · cannot_verify 3 · blocked 1 · flaky 标签 2</dd>' +
+        '<dt>有效通过率</dt><dd>90.6%（87 / 96）· 口径 = pass ÷ (pass + fail + cannot_verify + blocked + error)</dd>' +
+        '<dt>断言级证据</dt><dd>98.6%（139 / 141 项所需证据 · 缺证 2 条 → cannot_verify）</dd>' +
         '<dt>当前查看</dt><dd>' + esc(state.reportCase || 'TC-0142') + ' · ' + esc((REPORT_CASES[state.reportCase] || {}).title || '') + '</dd>' +
         '<dt>人工确认</dt><dd>已确认 ' + Object.keys(state.reportStates).filter(function(k){ return state.reportStates[k].status === 'confirmed'; }).length + ' 条 · 待确认 ' + (4 - Object.keys(state.reportStates).filter(function(k){ return state.reportStates[k].status === 'confirmed'; }).length) + ' 条</dd>' +
       '</dl>' +
@@ -5489,6 +5840,7 @@ test(<span class="s">'结算页 优惠券与会员折扣叠加'</span>, <span cl
   }
 
   /* ================= boot ================= */
+  initProjectSwitcher();
   var h = (location.hash || '').replace('#', '');
   if(h && names[h]) go(h); else go('overview');
   syncTree(); renderBanner(); applyFilters(); renderSources();

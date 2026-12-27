@@ -246,6 +246,13 @@ def test_persist_run_result_writes_flaky_labels_and_attempts(
         "error": 0,
         "blocked": 0,
         "cannot_verify": 0,
+        "verdicts": {
+            "pass": 1,
+            "fail": 0,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+        },
     }
     with store._session() as session:
         executions = list(session.scalars(select(CaseExecutionRow).where(CaseExecutionRow.run_id == run_id)))

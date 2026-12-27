@@ -89,7 +89,7 @@ const CASE_STATUS_LABEL: Record<CaseExecutionStatus, string> = {
   running: '执行中',
   passed: '通过',
   failed: '失败',
-  error: '错误',
+  error: '执行异常',
   blocked: '阻塞',
   cannot_verify: '无法验证',
 }
@@ -99,7 +99,7 @@ const CASE_STATUS_BADGE: Record<CaseExecutionStatus, string> = {
   running: 'b-info',
   passed: 'b-pass',
   failed: 'b-fail',
-  error: 'b-fail',
+  error: 'b-error',
   blocked: 'b-blocked',
   cannot_verify: 'b-cv',
 }
@@ -108,7 +108,7 @@ const ATTEMPT_STATUS_LABEL: Record<AttemptStatus, string> = {
   running: '进行中',
   passed: '通过',
   failed: '失败',
-  error: '错误',
+  error: '执行异常',
   blocked: '阻塞',
 }
 
@@ -116,7 +116,7 @@ const ATTEMPT_STATUS_BADGE: Record<AttemptStatus, string> = {
   running: 'b-info',
   passed: 'b-pass',
   failed: 'b-fail',
-  error: 'b-fail',
+  error: 'b-error',
   blocked: 'b-blocked',
 }
 
@@ -302,7 +302,7 @@ function summaryBadges(run: RunOut): ReactNode {
   if (run.status === 'failed') badges.push(<span key="run-failed" className="badge b-fail">执行失败</span>)
   if (run.status === 'cancelled') badges.push(<span key="run-cancelled" className="badge b-plain">已取消</span>)
   if (summary.failed > 0) badges.push(<span key="fail" className="badge b-fail">fail {summary.failed}</span>)
-  if (summary.error > 0) badges.push(<span key="error" className="badge b-fail">error {summary.error}</span>)
+  if (summary.error > 0) badges.push(<span key="error" className="badge b-error">error {summary.error}</span>)
   if (summary.cannot_verify > 0) badges.push(<span key="cv" className="badge b-cv">cv {summary.cannot_verify}</span>)
   if (summary.blocked > 0) badges.push(<span key="blocked" className="badge b-blocked">blocked {summary.blocked}</span>)
   if (badges.length > 0) return <>{badges}</>
@@ -952,6 +952,22 @@ function RunDetailDialog({
               )}
             </dd>
           </dl>
+          {summary.failed > 0 ? (
+            <div className="callout mt" role="note">
+              <span className="k">失败断言</span>
+              <span className="grow">
+                存在失败断言（fail {summary.failed}）：请到用例库 / 报告与证据中确认判定与归因，勿直接判定为产品缺陷。
+              </span>
+            </div>
+          ) : null}
+          {summary.error > 0 ? (
+            <div className="callout mt" role="note">
+              <span className="k">执行异常</span>
+              <span className="grow">
+                存在执行异常（error {summary.error}）：执行链路 / 选择器超时，非产品判定；先修复定位或等待条件后重跑。
+              </span>
+            </div>
+          ) : null}
           {run.error ? (
             <div className="callout mt">
               <b>!</b>
@@ -1221,7 +1237,7 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
               </div>
             )}
             <p className="note">
-              Playwright 执行：有状态旅程（购物车 / 券 / 订单）默认串行或按 run 隔离数据，并行仅用于无状态用例；自动采集 Network / 截图 / Console / trace 证据；判定由断言引擎 + 证据完成，缺证标 cannot_verify，执行异常标 error；flaky 重试通过只打标签，不判 pass。
+              Playwright 执行：有状态旅程（购物车 / 券 / 订单）默认串行或按 run 隔离数据，并行仅用于无状态用例；自动采集 Network / 截图 / Console / trace 证据；判定由断言引擎 + 证据完成，缺证标 cannot_verify，执行异常标 error；flaky 重试通过只打标签，不隐藏、不误计 pass。
             </p>
             <p className="note">
               运行清单示例：
@@ -2026,7 +2042,7 @@ export function ExecPage() {
             </div>
             <div className="card-b exec-card-foot">
               <p className="note exec-note-0">
-                重试通过只打 flaky 标签，不算 pass；非确定性失败仍进入 triage 与风险视图，不从质量统计中移除。「隔离」仅是执行层策略（不重复消耗 Agent），连续 3 次稳定后可解除标签。
+                重试通过只打 flaky 标签，不隐藏、不误计 pass；非确定性失败仍进入 triage 与保留风险视图，不从质量统计中移除。「隔离」仅是执行层策略（不重复消耗 Agent），连续 3 次稳定后可解除标签。
               </p>
             </div>
           </div>

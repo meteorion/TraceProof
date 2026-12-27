@@ -61,7 +61,6 @@ def test_subcommand_help_exposes_contract_options(args: list[str], label: tuple[
 @pytest.mark.parametrize(
     "args",
     [
-        ["run", "--set", "core", "--env", "demo", "--start"],
         ["eval", "--benchmark", "seed-demo", "--start"],
     ],
 )
@@ -72,6 +71,26 @@ def test_skeleton_commands_exit_2_with_message(tmp_path: Path, args: list[str]) 
     assert "尚未实现" in combined
     logs = _json_logs(combined)
     assert any(str(entry.get("event", "")).startswith("cli.not_implemented") for entry in logs)
+
+
+def test_implemented_run_command_reports_missing_set(tmp_path: Path) -> None:
+    """`run` 已由 MS4 T4-8 落地，不再是骨架命令：空库时按业务错误退出 1。"""
+
+    result = runner.invoke(
+        cli.app,
+        [
+            "--config",
+            str(_empty_config(tmp_path)),
+            "run",
+            "--set",
+            "core",
+            "--env",
+            "demo",
+            "--start",
+        ],
+    )
+    assert result.exit_code == 1
+    assert "不存在" in result.output
 
 
 def test_config_error_exits_2_and_logs_json(tmp_path: Path) -> None:

@@ -81,6 +81,12 @@
   background: var(--flaky-bg);
   border-color: var(--flaky-line);
 }
+.exec-page .badge.b-error {
+  color: var(--fail);
+  background: var(--fail-bg);
+  border-color: var(--fail-line);
+  border-style: dashed;
+}
 
 /* ---------- 主栅格：原型 .g-3-1（左 2.2fr / 右 1fr） ---------- */
 .exec-page .g-3-1 {

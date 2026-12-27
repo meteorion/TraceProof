@@ -2,7 +2,9 @@
 
 端点：
 - `GET  /api/tasks/{task_id}/report?run_id=`（任务或单 Run 报告聚合）；
+- `GET  /api/tasks/{task_id}/report/junit?run_id=`（JUnit XML 导出）；
 - `GET  /api/runs/{run_id}/report`；
+- `GET  /api/runs/{run_id}/report/junit`；
 - `GET  /api/manifests/{manifest_id}`；
 - `GET  /api/evidence-packs/{pack_id}`（证据包 manifest + raw_result + 校验结果）；
 - `GET  /api/evidence/{sha256}`（按内容寻址返回证据 blob，带 content-type）；
@@ -24,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from traceproof.evidence import EvidenceStore
 from traceproof.orchestrator.errors import InvalidInputError, InvalidStateError, NotFoundError
 from traceproof.orchestrator.store import OrchestrationStore
+from traceproof.reporting import build_junit_xml
 
 router = APIRouter(prefix="/api", tags=["report"])
 
@@ -63,6 +66,15 @@ def _evidence_store(request: Request) -> EvidenceStore:
     return store
 
 
+def _junit_response(xml: str, identifier: str) -> Response:
+    safe_identifier = re.sub(r"[^A-Za-z0-9._-]", "_", identifier) or "report"
+    return Response(
+        content=xml,
+        media_type="application/xml; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="traceproof-{safe_identifier}.xml"'},
+    )
+
+
 # ---------------------------------------------------------------- 报告
 
 
@@ -75,11 +87,29 @@ def get_task_report(
     return _store(request).build_report(task_id, run_id=run_id)
 
 
+@router.get("/tasks/{task_id}/report/junit")
+def get_task_report_junit(
+    task_id: str,
+    request: Request,
+    run_id: str | None = Query(default=None, description="只导出某个 Run"),
+) -> Response:
+    report = _store(request).build_report(task_id, run_id=run_id)
+    return _junit_response(build_junit_xml(report), task_id)
+
+
 @router.get("/runs/{run_id}/report")
 def get_run_report(run_id: str, request: Request) -> dict[str, Any]:
     store = _store(request)
     task_id = store.get_run_task_id(run_id)
     return store.build_report(task_id, run_id=run_id)
+
+
+@router.get("/runs/{run_id}/report/junit")
+def get_run_report_junit(run_id: str, request: Request) -> Response:
+    store = _store(request)
+    task_id = store.get_run_task_id(run_id)
+    report = store.build_report(task_id, run_id=run_id)
+    return _junit_response(build_junit_xml(report, run_id=run_id), run_id)
 
 
 @router.get("/manifests/{manifest_id}")

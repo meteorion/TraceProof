@@ -5,6 +5,7 @@ import { Sidebar } from './components/Sidebar'
 import { ToastProvider, useToast } from './components/Toast'
 import type { ToastKind } from './components/Toast'
 import { Topbar } from './components/Topbar'
+import { ProjectProvider } from './context/ProjectContext'
 import { useAppearance } from './hooks/useAppearance'
 import { useHealth } from './hooks/useHealth'
 import { EvalPage } from './pages/EvalPage'
@@ -113,7 +114,9 @@ function Shell() {
 export default function App() {
   return (
     <ToastProvider>
-      <Shell />
+      <ProjectProvider>
+        <Shell />
+      </ProjectProvider>
     </ToastProvider>
   )
 }

@@ -101,6 +101,9 @@ _OUTCOME_SUMMARY_KEY: dict[str, str] = {
     "cannot_verify": "cannot_verify",
 }
 
+#: 任务级 ``run_summary.verdicts`` 累计使用的五态键（与 VerdictOutcome 一致）。
+_VERDICT_KEYS: tuple[str, ...] = ("pass", "fail", "error", "blocked", "cannot_verify")
+
 _ACTOR = "regression-executor"
 
 
@@ -496,12 +499,17 @@ class RegressionExecutor:
         run_id: str,
         manifest: RunManifest,
         result: RunExecutionResult,
-    ) -> dict[str, int]:
+    ) -> dict[str, Any]:
         """写回一个 Run 的 `case_execution / attempt / evidence_pack / verdict` 与 Run 摘要。
 
         重入（阶段重试）时先清掉该 Run 上一次的写回行再重建，保证幂等。
         """
-        summary = {key: int(result.summary.get(key, 0)) for key in _SUMMARY_KEYS}
+        summary: dict[str, Any] = {key: int(result.summary.get(key, 0)) for key in _SUMMARY_KEYS}
+        verdicts = {key: 0 for key in _VERDICT_KEYS}
+        for ce in result.case_executions:
+            if ce.status in verdicts:
+                verdicts[ce.status] += 1
+        summary["verdicts"] = verdicts
         with self.store._session() as session:
             run_row = session.get(RunRow, run_id)
             if run_row is None:

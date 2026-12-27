@@ -4,6 +4,7 @@ import type { HealthState } from '../hooks/useHealth'
 import { ROUTE_GROUPS, ROUTES } from '../router/routes'
 import type { RouteId } from '../router/routes'
 import { Icon } from './Icon'
+import { ProjectSwitcher } from './ProjectSwitcher'
 
 function healthSummary(health: HealthState): { text: string; tone: '' | 'ok' | 'bad' } {
   if (health.status === 'online') {
@@ -40,18 +41,7 @@ export function Sidebar({ route, health }: { route: RouteId; health: HealthState
         </span>
       </a>
 
-      <div className="proj" title="项目 / 应用 / 环境在 G3-2 接入">
-        <div className="proj-ic" aria-hidden="true">
-          本
-        </div>
-        <div className="proj-text">
-          <div className="proj-name">本地工作区</div>
-          <div className="proj-env idle">
-            <span className="dot" />
-            demo · 未接入项目
-          </div>
-        </div>
-      </div>
+      <ProjectSwitcher />
 
       <nav className="nav" aria-label="主导航">
         {ROUTE_GROUPS.map((group) => (
