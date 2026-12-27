@@ -444,6 +444,148 @@ export interface TaskOut {
   created_at: string
   ended_at: string | null
   error: TaskErrorOut | null
+  /** 仅任务列表 / 任务详情返回（数据库行补充字段）。 */
+  updated_at?: string | null
+  lease_owner?: string | null
+  lease_until?: string | null
+}
+
+export type GenerationEntry = 'prd' | 'dictation'
+
+export interface TaskStageOut {
+  id: string
+  task_id: string
+  key: string
+  name: string
+  seq: number
+  kind: string
+  executor: string | null
+  status: string
+  attempt: number
+  input: JsonRecord
+  output: JsonRecord
+  error: TaskErrorOut | null
+  started_at: string | null
+  ended_at: string | null
+}
+
+export interface TaskArtifactOut {
+  id: string
+  task_id: string
+  stage_id: string | null
+  kind: string
+  name: string
+  sha256: string | null
+  status: string
+  meta: JsonRecord
+  created_at: string
+}
+
+export interface TaskRunOut {
+  id: string
+  task_id: string
+  manifest_id: string | null
+  env: string | null
+  status: string
+  summary: JsonRecord
+  cost_usd: number | null
+  created_at: string | null
+  started_at: string | null
+  ended_at: string | null
+}
+
+export interface HumanTaskOut {
+  id: string
+  task_id: string
+  stage_id: string | null
+  kind: string
+  status: string
+  title: string | null
+  assignee: string | null
+  options: string[]
+  payload: JsonRecord
+  decision: string | null
+  comment: string | null
+  evidence_hash: string | null
+  created_at: string
+  resolved_at: string | null
+  resolved_by: string | null
+}
+
+export interface TaskEventOut {
+  seq: number
+  id: string
+  type: string
+  task_id: string | null
+  run_id: string | null
+  actor: string
+  payload: JsonRecord
+  created_at: string
+  prev_hash: string | null
+  hash: string
+}
+
+export interface StageRunOut {
+  id: string
+  task_id: string
+  stage_id: string
+  stage_key: string
+  attempt: number
+  owner: string | null
+  outcome: string | null
+  started_at: string | null
+  ended_at: string | null
+}
+
+/** GET /api/tasks/{task_id} 返回：任务 + 阶段输出 + 运行 + 产物元数据 + 事件 + 报告。 */
+export interface TaskDetail {
+  task: TaskOut
+  stages: TaskStageOut[]
+  runs: TaskRunOut[]
+  run_summary: JsonRecord
+  human_tasks: HumanTaskOut[]
+  artifacts: TaskArtifactOut[]
+  events: TaskEventOut[]
+  stage_runs: StageRunOut[]
+  report: JsonRecord | null
+}
+
+/** GET /api/tasks?project_id=&type=generate 返回：tasks 为按 limit 截断后的列表。 */
+export interface GenerationTaskListResponse {
+  tasks: TaskOut[]
+  total: number
+}
+
+export interface GenerationTaskListOptions {
+  status?: string
+  limit?: number
+}
+
+/** POST /api/tasks 的生成任务请求体（字段与后端口径一致，未知字段会被 422 拒绝）。 */
+export interface CreateGenerationTaskBody {
+  type: 'generate'
+  entry: GenerationEntry
+  project_id: string
+  goal?: string
+  env: string
+  auto_start: false
+  source?: string
+  priority?: 'P0' | 'P1' | 'P2' | 'P3'
+  tags?: string[]
+}
+
+export interface CreateTaskResponse {
+  task_id: string
+  status: string
+  type: string
+  entry: string | null
+  env: string
+  project_id: string
+  priority: string
+  created: boolean
+  idempotency_key: string | null
+  stages: TaskStageOut[]
+  artifacts: TaskArtifactOut[]
 }
 
 export interface CandidateQuery {
@@ -707,11 +849,49 @@ export function rollbackSpec(
   )
 }
 
-/** 读取关联任务状态（GET /api/tasks/{task_id}）。 */
-export function getTask(taskId: string, signal?: AbortSignal): Promise<TaskOut> {
+/** 读取任务详情：任务 + 阶段输出 + 运行 + 产物元数据 + 事件 + 报告（GET /api/tasks/{task_id}）。 */
+export function getTask(taskId: string, signal?: AbortSignal): Promise<TaskDetail> {
   return withMock(
-    () => api.get<TaskOut>(`/api/tasks/${enc(taskId)}`, { signal }),
+    () => api.get<TaskDetail>(`/api/tasks/${enc(taskId)}`, { signal }),
     () => mockGetTask(taskId),
+  )
+}
+
+/**
+ * 生成任务列表（GET /api/tasks?project_id=&type=generate&limit=50）。
+ * 真实后端把 `type` 作为 task_type 别名；未知 type 返回空列表，total 为 limit 截断后的条数。
+ */
+export function listGenerationTasks(
+  projectId: string,
+  options: GenerationTaskListOptions = {},
+  signal?: AbortSignal,
+): Promise<GenerationTaskListResponse> {
+  return withMock(
+    () =>
+      api.get<GenerationTaskListResponse>('/api/tasks', {
+        signal,
+        query: {
+          project_id: projectId,
+          type: 'generate',
+          ...(options.status ? { status: options.status } : {}),
+          limit: options.limit ?? 50,
+        },
+      }),
+    () => mockListGenerationTasks(projectId, options),
+  )
+}
+
+/**
+ * 创建生成任务（POST /api/tasks）。固定 auto_start:false —— 创建后停在等待人工确认，
+ * 由页面显式拆解/入池，不会自动执行。
+ */
+export function createGenerationTask(
+  body: CreateGenerationTaskBody,
+  signal?: AbortSignal,
+): Promise<CreateTaskResponse> {
+  return withMock(
+    () => api.post<CreateTaskResponse>('/api/tasks', body, { signal }),
+    () => mockCreateGenerationTask(body),
   )
 }
 
@@ -823,6 +1003,8 @@ interface MockState {
   commitResults: Map<string, CommitResponse>
   rollbacks: RollbackResponse[]
   task: TaskOut | null
+  /** 生成任务列表（mock 模式跨刷新保留到 resetMockState 为止）。 */
+  tasks: TaskOut[]
   seq: Record<string, number>
 }
 
@@ -877,6 +1059,7 @@ function ensureMock(): MockState {
       commitResults: new Map<string, CommitResponse>(),
       rollbacks: [],
       task: null,
+      tasks: [],
       seq: {},
     }
   }
@@ -1123,7 +1306,7 @@ function mockDecompose(body: DecomposeRequest): DecomposeResponse {
 
   state.candidates = candidates
   state.points = points
-  state.task = taskId
+  const mockTask: TaskOut | null = taskId
     ? {
         id: taskId,
         type: 'generate',
@@ -1137,7 +1320,7 @@ function mockDecompose(body: DecomposeRequest): DecomposeResponse {
         tags: [],
         source: sourceId,
         status: 'waiting_human',
-        current_stage: 'generate',
+        current_stage: null,
         auto_start: false,
         budget: { limit_usd: 0.5, spent_usd: 0.02 },
         idempotency_key: null,
@@ -1145,8 +1328,13 @@ function mockDecompose(body: DecomposeRequest): DecomposeResponse {
         created_at: now,
         ended_at: null,
         error: null,
+        updated_at: now,
       }
     : null
+  state.task = mockTask
+  if (mockTask) {
+    state.tasks = [mockTask, ...state.tasks.filter((item) => item.id !== mockTask.id)]
+  }
 
   return clone({
     task_id: taskId,
@@ -2235,10 +2423,147 @@ function mockRollbackSpec(caseId: string, body: RollbackRequest): RollbackRespon
   return clone(result)
 }
 
-function mockGetTask(taskId: string): TaskOut {
+const MOCK_GENERATE_STAGE_TEMPLATES: Array<{
+  key: string
+  name: string
+  kind: string
+  executor: string | null
+}> = [
+  { key: 'intake', name: '输入解析 / AI 拆解 / 确认点', kind: 'ai', executor: 'ai' },
+  { key: 'explore', name: '探索取证', kind: 'run', executor: 'explore' },
+  { key: 'pre_review', name: 'AI 预审', kind: 'ai', executor: 'ai' },
+  { key: 'review', name: '评审修订', kind: 'human', executor: 'human' },
+  { key: 'compile', name: '编译为 Playwright', kind: 'compile', executor: 'compile' },
+  { key: 'dry_run', name: 'dry-run 校准', kind: 'run', executor: 'dry_run' },
+  { key: 'commit', name: '入库', kind: 'control', executor: 'control' },
+]
+
+/** mock 任务只暴露阶段骨架（全部 pending），不伪造探索步、截图或产物。 */
+function mockStagesFor(task: TaskOut): TaskStageOut[] {
+  return MOCK_GENERATE_STAGE_TEMPLATES.map((tpl, index) => ({
+    id: `STG-MOCK-${task.id.slice(-3)}-${index + 1}`,
+    task_id: task.id,
+    key: tpl.key,
+    name: tpl.name,
+    seq: index,
+    kind: tpl.kind,
+    executor: tpl.executor,
+    status: 'pending',
+    attempt: 0,
+    input: {},
+    output: {},
+    error: null,
+    started_at: null,
+    ended_at: null,
+  }))
+}
+
+function mockListGenerationTasks(
+  projectId: string,
+  options: GenerationTaskListOptions,
+): GenerationTaskListResponse {
   const state = ensureMock()
-  if (!state.task || state.task.id !== taskId) {
+  const limit = options.limit ?? 50
+  const tasks = state.tasks
+    .filter(
+      (item) =>
+        item.project_id === projectId &&
+        item.type === 'generate' &&
+        (!options.status || item.status === options.status),
+    )
+    .sort(
+      (a, b) =>
+        (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id.localeCompare(a.id),
+    )
+    .slice(0, Math.max(0, limit))
+  return clone({ tasks, total: tasks.length })
+}
+
+function mockCreateGenerationTask(body: CreateGenerationTaskBody): CreateTaskResponse {
+  const state = ensureMock()
+  const projectId = body.project_id.trim()
+  if (!/^[a-z][a-z0-9_-]{1,39}$/.test(projectId)) {
+    throw mockError(422, 'validation_error', 'project_id 不合法（小写字母开头，2–40 位 a-z0-9_-）', {
+      field: 'project_id',
+    })
+  }
+  if (body.entry !== 'prd' && body.entry !== 'dictation') {
+    throw mockError(422, 'validation_error', 'entry 仅支持 prd / dictation', { field: 'entry' })
+  }
+  const env = body.env.trim()
+  if (env.length < 1 || env.length > 80) {
+    throw mockError(422, 'validation_error', 'env 长度需为 1–80', { field: 'env' })
+  }
+  const source = body.source?.trim() ?? ''
+  if (source.length > 2000) {
+    throw mockError(422, 'validation_error', 'source 不能超过 2000 字符', { field: 'source' })
+  }
+  const goal = body.goal?.trim() ?? ''
+  if (goal.length > 500) {
+    throw mockError(422, 'validation_error', 'goal 不能超过 500 字符', { field: 'goal' })
+  }
+  const now = nowIso()
+  const datePart = now.slice(2, 10).replace(/-/g, '')
+  let taskId = ''
+  do {
+    taskId = `TASK-${datePart}-${pad(nextSeq(state, `task:${datePart}`), 3)}`
+  } while (state.tasks.some((item) => item.id === taskId))
+  const task: TaskOut = {
+    id: taskId,
+    type: 'generate',
+    entry: body.entry,
+    goal: goal || `generate 任务（${projectId} / ${env}）`,
+    project_id: projectId,
+    app_id: null,
+    env,
+    journey: null,
+    priority: body.priority ?? 'P1',
+    tags: body.tags ?? [],
+    source: source || null,
+    status: 'waiting_human',
+    current_stage: null,
+    auto_start: body.auto_start,
+    budget: null,
+    idempotency_key: null,
+    created_by: 'local',
+    created_at: now,
+    ended_at: null,
+    error: null,
+    updated_at: now,
+  }
+  state.tasks = [task, ...state.tasks.filter((item) => item.id !== taskId)]
+  return clone({
+    task_id: task.id,
+    status: task.status,
+    type: task.type,
+    entry: task.entry,
+    env: task.env,
+    project_id: task.project_id,
+    priority: task.priority,
+    created: true,
+    idempotency_key: null,
+    stages: mockStagesFor(task),
+    artifacts: [],
+  })
+}
+
+function mockGetTask(taskId: string): TaskDetail {
+  const state = ensureMock()
+  const task =
+    state.tasks.find((item) => item.id === taskId) ??
+    (state.task && state.task.id === taskId ? state.task : null)
+  if (!task) {
     throw mockError(404, 'not_found', `任务不存在：${taskId}`)
   }
-  return clone(state.task)
+  return clone({
+    task,
+    stages: mockStagesFor(task),
+    runs: [],
+    run_summary: { total_runs: 0, by_status: {}, verdicts: {}, cost_usd: 0 },
+    human_tasks: [],
+    artifacts: [],
+    events: [],
+    stage_runs: [],
+    report: null,
+  })
 }

@@ -49,8 +49,6 @@ export function Topbar({
         </span>
         <span className="sep">/</span>
         <b>{meta.label}</b>
-        <span className="sep">·</span>
-        <span className="mono">#/{meta.id}</span>
       </div>
 
       <button

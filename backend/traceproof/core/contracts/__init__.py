@@ -38,6 +38,7 @@ from traceproof.core.contracts.enums import (
     ArtifactStatus,
     AssertionKind,
     AuthorityLevel,
+    CaseExecutionApiStatus,
     CaseStatus,
     Comparator,
     Entry,
@@ -61,6 +62,7 @@ from traceproof.core.contracts.enums import (
     TestSetStatus,
     VerdictLabel,
     VerdictOutcome,
+    to_api_case_execution_status,
 )
 from traceproof.core.contracts.evidence import EvidenceItem, EvidencePack
 from traceproof.core.contracts.manifest import (
@@ -95,6 +97,7 @@ __all__ = [
     "AuthorityLevel",
     "Baseline",
     "CaseOrigin",
+    "CaseExecutionApiStatus",
     "CaseSpec",
     "CaseStatus",
     "CaseStep",
@@ -146,5 +149,6 @@ __all__ = [
     "manifest_digest",
     "rule_depth",
     "sha256_hex",
+    "to_api_case_execution_status",
     "validation_error_lines",
 ]

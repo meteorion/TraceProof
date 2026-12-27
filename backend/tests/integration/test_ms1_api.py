@@ -119,6 +119,132 @@ def test_create_validation_and_not_found_envelopes(client: TestClient) -> None:
     _assert_envelope(missing_human, 404, "not_found")
 
 
+def test_human_tasks_filter_by_project_before_limit(client: TestClient) -> None:
+    task_ids: dict[str, list[str]] = {"demo": [], "other": []}
+    for project_id in ("demo", "other", "demo"):
+        created = client.post("/api/tasks", json={**_TASK_BODY, "project_id": project_id})
+        assert created.status_code == 201, created.text
+        task_id = created.json()["task_id"]
+        task_ids[project_id].append(task_id)
+        started = client.post(f"/api/tasks/{task_id}/start")
+        assert started.status_code == 202, started.text
+        _wait_status(client, task_id, {"waiting_human"})
+
+    demo = client.get("/api/human-tasks", params={"project_id": "demo", "status": "pending"})
+    assert demo.status_code == 200, demo.text
+    demo_body = demo.json()
+    assert demo_body["total"] == 2
+    assert {item["task_id"] for item in demo_body["human_tasks"]} == set(task_ids["demo"])
+    assert all(item["status"] == "pending" for item in demo_body["human_tasks"])
+
+    # 项目过滤先于 limit：total 为过滤后、limit 前的匹配总数
+    limited = client.get("/api/human-tasks", params={"project_id": "demo", "status": "pending", "limit": 1})
+    assert limited.status_code == 200, limited.text
+    assert limited.json()["total"] == 2
+    assert len(limited.json()["human_tasks"]) == 1
+    assert limited.json()["human_tasks"][0]["task_id"] in task_ids["demo"]
+
+    other = client.get("/api/human-tasks", params={"project_id": "other", "status": "pending"})
+    assert other.status_code == 200, other.text
+    assert other.json()["total"] == 1
+    assert [item["task_id"] for item in other.json()["human_tasks"]] == task_ids["other"]
+
+    unfiltered = client.get("/api/human-tasks", params={"status": "pending"})
+    assert unfiltered.status_code == 200, unfiltered.text
+    unfiltered_body = unfiltered.json()
+    assert unfiltered_body["total"] == 3
+    keys = [(item["created_at"], item["id"]) for item in unfiltered_body["human_tasks"]]
+    assert keys == sorted(keys, reverse=True)
+    assert {item["task_id"] for item in unfiltered_body["human_tasks"]} == set(
+        task_ids["demo"] + task_ids["other"]
+    )
+
+    unfiltered_limited = client.get("/api/human-tasks", params={"status": "pending", "limit": 2})
+    assert unfiltered_limited.status_code == 200, unfiltered_limited.text
+    assert unfiltered_limited.json()["total"] == 3
+    assert len(unfiltered_limited.json()["human_tasks"]) == 2
+
+    unknown = client.get("/api/human-tasks", params={"project_id": "ghost"})
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json() == {"human_tasks": [], "total": 0}
+
+    too_long = client.get("/api/human-tasks", params={"project_id": "x" * 41})
+    _assert_envelope(too_long, 422, "validation_error")
+
+
+def test_list_tasks_filters_by_type_and_project(client: TestClient) -> None:
+    created: list[tuple[str, str, str]] = []
+    for task_type, project_id in (
+        ("generate", "demo"),
+        ("generate", "other"),
+        ("regression", "demo"),
+        ("regression", "demo"),
+        ("regression", "other"),
+        ("eval", "demo"),
+    ):
+        body = {**_TASK_BODY, "type": task_type, "project_id": project_id}
+        if task_type == "generate":
+            body["entry"] = "prd"
+        response = client.post("/api/tasks", json=body)
+        assert response.status_code == 201, response.text
+        created.append((task_type, project_id, response.json()["task_id"]))
+
+    def ids_for(task_type: str | None = None, project_id: str | None = None) -> set[str]:
+        return {
+            task_id
+            for kind, project, task_id in created
+            if (task_type is None or kind == task_type) and (project_id is None or project == project_id)
+        }
+
+    # 仅按类型过滤；total 保持既有语义（本次返回条数）
+    generate = client.get("/api/tasks", params={"type": "generate"})
+    assert generate.status_code == 200, generate.text
+    assert {task["id"] for task in generate.json()["tasks"]} == ids_for(task_type="generate")
+    assert generate.json()["total"] == 2
+    assert all(task["type"] == "generate" for task in generate.json()["tasks"])
+
+    # 项目 + 类型联合过滤
+    demo_regression = client.get("/api/tasks", params={"type": "regression", "project_id": "demo"})
+    assert demo_regression.status_code == 200, demo_regression.text
+    assert {task["id"] for task in demo_regression.json()["tasks"]} == ids_for(
+        task_type="regression", project_id="demo"
+    )
+    assert demo_regression.json()["total"] == 2
+    assert all(
+        task["type"] == "regression" and task["project_id"] == "demo"
+        for task in demo_regression.json()["tasks"]
+    )
+
+    # 过滤先于 limit：limit=1 仍返回匹配类型的任务，且 total 仍为 limit 后返回条数
+    generate_limited = client.get("/api/tasks", params={"type": "generate", "limit": 1})
+    assert generate_limited.status_code == 200, generate_limited.text
+    limited_body = generate_limited.json()
+    assert len(limited_body["tasks"]) == 1
+    assert limited_body["tasks"][0]["id"] in ids_for(task_type="generate")
+    assert limited_body["total"] == 1
+
+    # 未知类型（含契约外字符串）按空结果处理，不返回 422
+    unknown = client.get("/api/tasks", params={"type": "diagnose"})
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json() == {"tasks": [], "total": 0}
+    bogus = client.get("/api/tasks", params={"type": "bogus"})
+    assert bogus.status_code == 200, bogus.text
+    assert bogus.json() == {"tasks": [], "total": 0}
+
+    # 超长 type 仍走 FastAPI 查询参数校验
+    too_long_type = client.get("/api/tasks", params={"type": "x" * 33})
+    _assert_envelope(too_long_type, 422, "validation_error")
+
+    # 未过滤行为不变：返回全部，total 为返回条数，顺序为 (created_at, id) 倒序
+    unfiltered = client.get("/api/tasks")
+    assert unfiltered.status_code == 200, unfiltered.text
+    unfiltered_body = unfiltered.json()
+    assert {task["id"] for task in unfiltered_body["tasks"]} == {task_id for _, _, task_id in created}
+    assert unfiltered_body["total"] == 6
+    keys = [(task["created_at"], task["id"]) for task in unfiltered_body["tasks"]]
+    assert keys == sorted(keys, reverse=True)
+
+
 # ---------------------------------------------------------------- 完整回归生命周期
 
 

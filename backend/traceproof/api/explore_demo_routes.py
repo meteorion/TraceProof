@@ -28,8 +28,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from traceproof.config import AppConfig, resolve_evidence_root
 from traceproof.orchestrator.errors import InvalidInputError, InvalidStateError, NotFoundError
 from traceproof.runners.explore_runner import (
-    default_demo_task,
+    default_task_for_target,
     domain_allowlist_for,
+    explore_allowed_domains,
+    is_demo_sut_url,
     model_summary,
     persist_explore_result,
     run_browser_use_explore,
@@ -128,7 +130,12 @@ class ExploreDemoManager:
             target = validate_demo_target(self.config, payload.target_url)
         except ValueError as exc:
             raise InvalidInputError(str(exc)) from None
-        task_text = (payload.task or "").strip() or default_demo_task(target)
+        task_text = (payload.task or "").strip()
+        if not task_text:
+            if is_demo_sut_url(self.config, target):
+                task_text = default_task_for_target(self.config, target)
+            else:
+                raise InvalidInputError("外部白名单目标需要填写任务说明；内置 CUT30 任务仅适用于 demo SUT")
         if len(task_text) > 2000:
             raise InvalidInputError("task 说明不能超过 2000 字符")
         max_steps = 16 if payload.max_steps is None else payload.max_steps
@@ -138,7 +145,7 @@ class ExploreDemoManager:
             task=task_text,
             max_steps=max_steps,
             time_budget_s=budget,
-            domain_allowlist=domain_allowlist_for(target),
+            domain_allowlist=domain_allowlist_for(self.config, target),
             headless=payload.headless,
         )
         async with self._lock:
@@ -262,7 +269,8 @@ def get_explore_demo_model(request: Request) -> dict[str, Any]:
     manager = _manager(request)
     return {
         "model": model_summary(manager.config),
-        "default_task": default_demo_task(validate_demo_target(manager.config, None)),
+        "default_task": default_task_for_target(manager.config, None),
+        "allowed_domains": list(explore_allowed_domains(manager.config)),
     }
 
 

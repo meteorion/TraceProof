@@ -31,7 +31,16 @@ pytestmark = pytest.mark.integration
 
 PASS_CASE = "TC-GATE-PASS"
 FAIL_CASE = "TC-GATE-FAIL"
-SUMMARY_KEYS = {"total", "passed", "failed", "error", "blocked", "cannot_verify"}
+SUMMARY_KEYS = {
+    "total",
+    "passed",
+    "failed",
+    "error",
+    "blocked",
+    "cannot_verify",
+    "verdicts",
+    "verdict",
+}
 OUTCOME_KEYS = {"pass", "fail", "blocked", "cannot_verify", "error"}
 
 
@@ -330,6 +339,8 @@ def test_v5_sets_follow_current_case_version_while_history_stays_pinned(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 1, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": "pass",
         }
         assert done1["manifest_id"] == manifest1_id
         assert done1["case_executions"][0]["case_version"] == 1
@@ -525,6 +536,8 @@ def test_v7_regression_task_aggregates_multi_run_verdicts_report_and_cost(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 1, "fail": 1, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": None,
         }
         assert done2["summary"] == {
             "total": 2,
@@ -533,6 +546,8 @@ def test_v7_regression_task_aggregates_multi_run_verdicts_report_and_cost(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 2, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": None,
         }
         for done in (done1, done2):
             assert set(done["summary"]) == SUMMARY_KEYS

@@ -327,9 +327,11 @@ def test_production_real_env_runs_in_sandbox_and_persists_evidence(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 1, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": "pass",
         }
         case = done["case_executions"][0]
-        assert case["status"] == "pass"
+        assert case["status"] == "passed"
         assert len(case["attempts"]) == 1
         attempt = case["attempts"][0]
         assert attempt["evidence_pack_id"].startswith("EP-")

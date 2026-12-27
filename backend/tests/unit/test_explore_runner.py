@@ -55,6 +55,34 @@ def test_build_explore_plan_defaults_and_validation(tmp_path: Path) -> None:
     assert custom.headless is False
 
 
+def test_explore_extra_allowed_domains_accept_target_and_expand_allowlist(tmp_path: Path) -> None:
+    cfg = AppConfig(
+        evidence=EvidenceConfig(root=str(tmp_path / "evidence")),
+        runner=RunnerConfig(
+            demo_base_url="http://127.0.0.1:8790",
+            explore_allowed_domains="https://Baidu.com/, *.example.org ,, 127.0.0.1",
+        ),
+    )
+    assert explore_runner.explore_allowed_domains(cfg) == ("baidu.com", "example.org", "127.0.0.1")
+
+    plan = explore_runner.build_explore_plan(
+        cfg,
+        target_url="https://www.baidu.com/s?wd=traceproof",
+        task="搜索 traceproof",
+    )
+    assert plan.target_url == "https://www.baidu.com/s?wd=traceproof"
+    assert plan.domain_allowlist == ("www.baidu.com", "*.baidu.com", "*.example.org", "127.0.0.1")
+
+    with pytest.raises(ValueError, match="需要填写任务说明"):
+        explore_runner.build_explore_plan(cfg, target_url="https://www.baidu.com/s?wd=traceproof")
+
+    still_demo = explore_runner.build_explore_plan(cfg, target_url="http://127.0.0.1:8790/cart")
+    assert still_demo.domain_allowlist == ("127.0.0.1", "*.baidu.com", "*.example.org")
+
+    with pytest.raises(ValueError, match="仅允许访问"):
+        explore_runner.build_explore_plan(cfg, target_url="https://evil.example/login")
+
+
 @pytest.mark.parametrize(
     "target_url",
     [

@@ -23,6 +23,7 @@ from traceproof.core.contracts.enums import (
     EventType,
     ManifestMode,
     VerdictOutcome,
+    to_api_case_execution_status,
 )
 from traceproof.core.contracts.evidence import EvidencePack
 from traceproof.core.contracts.manifest import ManifestEntry, RunManifest
@@ -55,6 +56,17 @@ from traceproof.reporting import (
 )
 
 HUMAN_OVERRIDE_ENGINE_VERSION = "human_override.v0"
+
+#: CaseExecution.status → Run 摘要字段（与 run_routes 的现有统计口径保持一致）。
+_SUMMARY_FIELD_BY_STATUS: dict[str, str] = {
+    "pass": "passed",
+    "passed": "passed",
+    "fail": "failed",
+    "failed": "failed",
+    "error": "error",
+    "blocked": "blocked",
+    "cannot_verify": "cannot_verify",
+}
 
 
 def _json(value: Any) -> str:
@@ -639,6 +651,27 @@ class EvidenceReportMixin:
                     details={"verdict_id": verdict_id, "current_verdict_id": latest.id},
                 )
             at = self.now()
+            execution = session.scalar(
+                select(CaseExecutionRow).where(
+                    CaseExecutionRow.run_id == row.run_id,
+                    CaseExecutionRow.case_id == row.case_id,
+                )
+            )
+            pointer_resolved = False
+            if execution is not None and execution.verdict_id:
+                pointer_resolved = (
+                    session.scalar(
+                        select(VerdictRow.id).where(
+                            VerdictRow.run_id == row.run_id,
+                            VerdictRow.case_id == row.case_id,
+                            VerdictRow.id == execution.verdict_id,
+                        )
+                    )
+                    is not None
+                )
+            execution_was_current = execution is not None and (
+                not pointer_resolved or execution.verdict_id == row.id
+            )
             new_id = _next_id(session, VerdictRow.id, "VRD", at)
             old_data = _loads(row.verdict_json, {})
             new_data = dict(old_data)
@@ -709,7 +742,62 @@ class EvidenceReportMixin:
                 },
                 evidence_hash=row.evidence_hash,
             )
+            if execution_was_current and execution is not None:
+                execution.verdict_id = new_row.id
+                execution.status = new_outcome.value
+                execution.updated_at = at
+                self._refresh_run_summary_in_session(session, row.run_id)
             return self._verdict_row_to_dict(new_row)
+
+    def _refresh_run_summary_in_session(self, session: Session, run_id: str) -> None:
+        """当前判定变化后，刷新 Run 已存摘要的状态计数与五态 verdict 计数。"""
+        run_row = session.get(RunRow, run_id)
+        if run_row is None:
+            return
+        executions = list(
+            session.scalars(
+                select(CaseExecutionRow)
+                .where(CaseExecutionRow.run_id == run_id)
+                .order_by(CaseExecutionRow.id)
+            )
+        )
+        if not executions:
+            return
+        verdicts_by_case: dict[str, list[VerdictRow]] = {}
+        for verdict_row in session.scalars(
+            select(VerdictRow).where(VerdictRow.run_id == run_id).order_by(VerdictRow.seq)
+        ):
+            verdicts_by_case.setdefault(verdict_row.case_id, []).append(verdict_row)
+        summary = _loads(run_row.summary_json, {})
+        if not isinstance(summary, dict):
+            summary = {}
+        counts = {
+            "total": len(executions),
+            "passed": 0,
+            "failed": 0,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+        }
+        verdict_counts = {outcome.value: 0 for outcome in VerdictOutcome}
+        for execution in executions:
+            field = _SUMMARY_FIELD_BY_STATUS.get(execution.status or "")
+            if field is not None:
+                counts[field] += 1
+            case_verdicts = verdicts_by_case.get(execution.case_id, [])
+            current_row: VerdictRow | None = None
+            if execution.verdict_id:
+                current_row = next(
+                    (verdict for verdict in case_verdicts if verdict.id == execution.verdict_id),
+                    None,
+                )
+            if current_row is None:
+                current_row = case_verdicts[-1] if case_verdicts else None
+            if current_row is not None and current_row.outcome in verdict_counts:
+                verdict_counts[current_row.outcome] += 1
+        summary.update(counts)
+        summary["verdicts"] = verdict_counts
+        run_row.summary_json = _json(summary)
 
     # ------------------------------------------------------------ 报告聚合
 
@@ -884,7 +972,9 @@ class EvidenceReportMixin:
                             "case_execution_id": ce_row.id if ce_row is not None else None,
                             "case_id": case_id,
                             "case_version": case_version,
-                            "status": ce_row.status if ce_row is not None else None,
+                            "status": (
+                                to_api_case_execution_status(ce_row.status) if ce_row is not None else None
+                            ),
                             "flaky": ce_row.flaky if ce_row is not None else None,
                             "priority": ce_row.priority if ce_row is not None else None,
                             "cost_usd": ce_row.cost_usd if ce_row is not None else None,

@@ -29,6 +29,8 @@ from traceproof.runners.explorer import (
     ExplorePlan,
     ExploreResult,
     ExploreScreenshot,
+    host_in_allowlist,
+    normalize_domain_pattern,
 )
 
 DEFAULT_MAX_STEPS = 16
@@ -61,8 +63,36 @@ def _normalize_base_url(config: AppConfig) -> str:
     return raw
 
 
+def explore_allowed_domains(config: AppConfig) -> tuple[str, ...]:
+    """读取 `runner.explore_allowed_domains` 并归一化为域名列表（去空、小写、去通配前缀）。"""
+    raw = config.runner.explore_allowed_domains or ""
+    domains: list[str] = []
+    for part in raw.split(","):
+        normalized = normalize_domain_pattern(part)
+        if not normalized or normalized == "*":
+            continue
+        if normalized not in domains:
+            domains.append(normalized)
+    return tuple(domains)
+
+
+def _is_ip_literal(host: str) -> bool:
+    import ipaddress
+
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _browser_use_pattern(domain: str) -> str:
+    """browser-use 的列表模式对纯域名只精确匹配（+www），子域需 `*.domain` glob。"""
+    return domain if _is_ip_literal(domain) else f"*.{domain}"
+
+
 def validate_demo_target(config: AppConfig, target_url: str | None) -> str:
-    """仅允许 demo SUT 同 host:port（第一版演示安全边界，避免被当作 SSRF 代理）。"""
+    """允许 demo SUT 同源目标，或命中 `runner.explore_allowed_domains` 白名单的 http(s) 目标。"""
     base = _normalize_base_url(config)
     base_parts = urlsplit(base)
     target = (target_url or "").strip()
@@ -71,14 +101,52 @@ def validate_demo_target(config: AppConfig, target_url: str | None) -> str:
     parts = urlsplit(target)
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise ValueError("target_url 必须是 http(s) URL")
-    if parts.scheme.lower() != base_parts.scheme.lower() or parts.netloc.lower() != base_parts.netloc.lower():
-        raise ValueError(f"演示探索仅允许访问 demo SUT（{base_parts.scheme}://{base_parts.netloc}）")
+    same_demo_origin = (
+        parts.scheme.lower() == base_parts.scheme.lower()
+        and parts.netloc.lower() == base_parts.netloc.lower()
+    )
+    allowed = explore_allowed_domains(config)
+    if not same_demo_origin and not host_in_allowlist(parts.hostname, allowed):
+        allowed_hint = "、".join(allowed) if allowed else "未配置额外白名单"
+        raise ValueError(
+            f"演示探索仅允许访问 demo SUT（{base_parts.scheme}://{base_parts.netloc}）"
+            f"或白名单域名（{allowed_hint}）"
+        )
     return target
 
 
-def domain_allowlist_for(target_url: str) -> tuple[str, ...]:
-    host = urlsplit(target_url).hostname or ""
-    return (host.lower(),) if host else ()
+def domain_allowlist_for(config: AppConfig, target_url: str) -> tuple[str, ...]:
+    """本次探索的域名白名单：目标 host + 配置的外部白名单（子域用 `*.domain` 供 browser-use 匹配）。"""
+    host = (urlsplit(target_url).hostname or "").lower()
+    entries: list[str] = []
+    if host:
+        entries.append(host)
+    for domain in explore_allowed_domains(config):
+        pattern = _browser_use_pattern(domain)
+        if pattern not in entries:
+            entries.append(pattern)
+    return tuple(entries)
+
+
+def is_demo_sut_url(config: AppConfig, target_url: str | None) -> bool:
+    """目标是否与 demo SUT 同源（未配置 target 时默认走 demo SUT）。"""
+    base = _normalize_base_url(config)
+    if not target_url:
+        return True
+    parts = urlsplit(target_url.strip())
+    base_parts = urlsplit(base)
+    return (
+        parts.scheme.lower() == base_parts.scheme.lower()
+        and parts.netloc.lower() == base_parts.netloc.lower()
+    )
+
+
+def default_task_for_target(config: AppConfig, target_url: str | None) -> str:
+    """内置 CUT30 任务只适用于 demo SUT；外部白名单目标必须由用户提供任务说明。"""
+    valid = validate_demo_target(config, target_url)
+    if is_demo_sut_url(config, valid):
+        return default_demo_task(valid)
+    raise ValueError("外部白名单目标需要填写任务说明；内置 CUT30 任务仅适用于 demo SUT")
 
 
 def build_explore_plan(
@@ -91,7 +159,12 @@ def build_explore_plan(
     headless: bool | None = None,
 ) -> ExplorePlan:
     url = validate_demo_target(config, target_url)
-    task_text = (task or "").strip() or default_demo_task(url)
+    task_text = (task or "").strip()
+    if not task_text:
+        if is_demo_sut_url(config, url):
+            task_text = default_demo_task(url)
+        else:
+            raise ValueError("外部白名单目标需要填写任务说明；内置 CUT30 任务仅适用于 demo SUT")
     if len(task_text) > 2000:
         raise ValueError("task 说明不能超过 2000 字符")
     steps = DEFAULT_MAX_STEPS if max_steps is None else int(max_steps)
@@ -105,7 +178,7 @@ def build_explore_plan(
         task=task_text,
         max_steps=steps,
         time_budget_s=budget,
-        domain_allowlist=domain_allowlist_for(url),
+        domain_allowlist=domain_allowlist_for(config, url),
         headless=DEFAULT_HEADLESS if headless is None else bool(headless),
     )
 
@@ -304,7 +377,9 @@ __all__ = [
     "build_explore_llm",
     "build_explore_plan",
     "default_demo_task",
+    "default_task_for_target",
     "domain_allowlist_for",
+    "explore_allowed_domains",
     "model_summary",
     "persist_explore_result",
     "run_browser_use_explore",

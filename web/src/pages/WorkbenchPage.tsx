@@ -73,6 +73,7 @@ import type {
   ConfirmationPointOut,
   DryRunResponse,
   ExpectedBasis,
+  GenerationEntry,
   JsonRecord,
   MockScenario,
   ReviewAction,
@@ -82,9 +83,16 @@ import type {
   SourceType,
   SpecDiffResponse,
   SpecVersionOut,
-  TaskOut,
+  TaskDetail,
 } from '../api/generation'
 import { useToast } from '../components/Toast'
+import { WorkbenchTaskBoard } from './WorkbenchTaskBoard'
+import {
+  AiPreReviewPanel,
+  CompileArtifactsPanel,
+  ExploreTrajectoryPanel,
+  TaskStagePanel,
+} from './WorkbenchTaskDetail'
 import '../styles/workbench.css'
 
 // ---------------------------------------------------------------- 常量 / 工具
@@ -94,6 +102,9 @@ const TASK_ID_RE = /^TASK-\d{6}-\d{3}$/
 const CASE_ID_RE = /^TC-[A-Z0-9][A-Z0-9-]{2,}$/
 const STEP_KEY_RE = /^s\d+$/
 const ASSERTION_KEY_RE = /^a\d+$/
+/** 任务处于执行中状态时轮询任务详情；终态与 waiting_human 不轮询（无后台进展可等）。 */
+const TASK_POLL_STATUSES = new Set(['pending_execution', 'queued', 'running'])
+const TASK_POLL_INTERVAL_MS = 3000
 
 const SCENARIO_LABELS: Record<ScenarioType, string> = {
   normal: '正常主流程',
@@ -780,15 +791,24 @@ interface AsyncState<T> {
   error: ApiErrorInfo | null
 }
 
+interface AsyncDataOptions<T> {
+  /** 请求完成后按返回数据判断是否继续轮询（例如任务仍处于执行中）。 */
+  pollWhile?: (data: T) => boolean
+  pollIntervalMs?: number
+}
+
 function useAsyncData<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   deps: unknown[],
   enabled = true,
+  options?: AsyncDataOptions<T>,
 ): AsyncState<T> & { reload: () => void } {
   const [state, setState] = useState<AsyncState<T>>({ data: null, loading: enabled, error: null })
   const [nonce, setNonce] = useState(0)
   const loaderRef = useRef(loader)
   loaderRef.current = loader
+  const optionsRef = useRef(options)
+  optionsRef.current = options
 
   useEffect(() => {
     if (!enabled) {
@@ -796,19 +816,37 @@ function useAsyncData<T>(
       return
     }
     const controller = new AbortController()
+    let disposed = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    // 上一次请求结束（成功 / 失败）后再排下一次，天然避免重叠请求。
+    const run = () => {
+      if (disposed) return
+      loaderRef.current(controller.signal)
+        .then((data) => {
+          if (controller.signal.aborted || disposed) return
+          setState({ data, loading: false, error: null })
+          const currentOptions = optionsRef.current
+          if (currentOptions?.pollWhile?.(data)) {
+            timer = setTimeout(run, currentOptions.pollIntervalMs ?? 3000)
+          }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || disposed) return
+          const info = readApiError(error)
+          if (info.kind === 'aborted') return
+          // 出错即停止轮询，避免对失败请求定时重放；用户可手动刷新。
+          setState((prev) => ({ data: prev.data, loading: false, error: info }))
+        })
+    }
+
     setState((prev) => ({ data: prev.data, loading: true, error: null }))
-    loaderRef.current(controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted) return
-        setState({ data, loading: false, error: null })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        const info = readApiError(error)
-        if (info.kind === 'aborted') return
-        setState((prev) => ({ data: prev.data, loading: false, error: info }))
-      })
-    return () => controller.abort()
+    run()
+    return () => {
+      disposed = true
+      if (timer !== null) clearTimeout(timer)
+      controller.abort()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, enabled, nonce])
 
@@ -1076,6 +1114,14 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
   const [taskIdInput, setTaskIdInput] = useState<string>(() =>
     isMockEnabled() ? 'TASK-261226-001' : '',
   )
+  // 任务列表 / 新建任务表单（B3）：createRequest 递增即让列表卡片打开创建表单。
+  const [createRequest, setCreateRequest] = useState(0)
+  const [createEntry, setCreateEntry] = useState<GenerationEntry>('prd')
+  const requestCreateTask = (entry: GenerationEntry) => {
+    setCreateEntry(entry)
+    setCreateRequest((value) => value + 1)
+    document.getElementById('wb-sec-task-board')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const [decomposeInfo, setDecomposeInfo] = useState<{
     source_id: string
     task_id: string | null
@@ -1113,11 +1159,17 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
 
   const taskId = taskIdInput.trim()
   const taskIdValid = TASK_ID_RE.test(taskId)
-  const taskQ = useAsyncData<TaskOut>(
+  const taskQ = useAsyncData<TaskDetail>(
     (signal) => getTask(taskId, signal),
     [taskId, mockEnabled, reloadToken],
     taskIdValid && projectId.length > 0,
+    {
+      pollWhile: (data) => TASK_POLL_STATUSES.has(data.task.status),
+      pollIntervalMs: TASK_POLL_INTERVAL_MS,
+    },
   )
+  // 切换 task_id 后，旧请求的数据可能还留在 state 里：只认与当前 task_id 匹配的详情。
+  const taskDetail = taskQ.data && taskQ.data.task.id === taskId ? taskQ.data : null
 
   // 步骤 2：确认点交互
   const [batchSel, setBatchSel] = useState<Record<string, boolean>>({})
@@ -1290,6 +1342,7 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
     setCommitResults({})
     setDecomposeInfo(null)
     setSourceId('')
+    setTaskIdInput('')
     toast('info', `已切换项目：${next}`)
   }
 
@@ -2020,13 +2073,13 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
         <div>
           <h1 className="page-title">生成工作台</h1>
           <p className="page-sub">
-            {taskQ.data
+            {taskDetail
               ? [
-                  `任务 ${taskQ.data.id}`,
-                  taskQ.data.source ? `来源 ${taskQ.data.source}` : null,
-                  taskQ.data.type,
-                  taskQ.data.status,
-                  taskQ.data.journey ? `旅程「${taskQ.data.journey}」` : null,
+                  `任务 ${taskDetail.task.id}`,
+                  taskDetail.task.source ? `来源 ${taskDetail.task.source}` : null,
+                  taskDetail.task.type,
+                  taskDetail.task.status,
+                  taskDetail.task.journey ? `旅程「${taskDetail.task.journey}」` : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -2038,8 +2091,7 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
             type="button"
             className="btn sm primary"
             onClick={() => {
-              setTaskIdInput('')
-              document.getElementById('wb-entry-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              requestCreateTask('prd')
             }}
           >
             ＋ 新建生成任务
@@ -2149,6 +2201,13 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
                 按 AC 拆解，每条候选带原句引用；原文没有的单列「无原文依据」。
               </p>
               <span className="wb-entry-out">默认产出：草稿 1–3 条 / AC</span>
+              <button
+                type="button"
+                className="btn sm wb-entry-cta"
+                onClick={() => requestCreateTask('prd')}
+              >
+                新建 PRD 生成任务
+              </button>
             </article>
             <article className="wb-entry-card" role="listitem">
               <div className="wb-entry-top">
@@ -2159,8 +2218,15 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
                 说几件事拆几条；缺的要素变成选项让你点，不用手写测试点。
               </p>
               <span className="wb-entry-out">默认产出：草稿按拆出条数</span>
+              <button
+                type="button"
+                className="btn sm wb-entry-cta"
+                onClick={() => requestCreateTask('dictation')}
+              >
+                新建口述生成任务
+              </button>
             </article>
-            <article className="wb-entry-card" role="listitem">
+            <article className="wb-entry-card wb-entry-card-p1" role="listitem" aria-disabled="true">
               <div className="wb-entry-top">
                 <h3 className="wb-entry-name">PR 问题 / 评审意见</h3>
                 <span className="badge b-cv">P1 · 规划中</span>
@@ -2169,8 +2235,9 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
                 拆质疑点 → 匹配已有用例 → 建议动作（复测 / 入池 / 忽略）。
               </p>
               <span className="wb-entry-out">默认产出：0 条草稿</span>
+              <span className="wb-entry-disabled">暂不可用：P1，PR 诊断链路尚未实现</span>
             </article>
-            <article className="wb-entry-card" role="listitem">
+            <article className="wb-entry-card wb-entry-card-p1" role="listitem" aria-disabled="true">
               <div className="wb-entry-top">
                 <h3 className="wb-entry-name">用例文档</h3>
                 <span className="badge b-cv">P1 · 规划中</span>
@@ -2179,8 +2246,9 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
                 猜列映射 → 语义去重 → 每行给状态与去向；旧预期只对照不采纳。
               </p>
               <span className="wb-entry-out">默认产出：0 条草稿（勾选才转）</span>
+              <span className="wb-entry-disabled">暂不可用：P1，文档对账链路尚未实现</span>
             </article>
-            <article className="wb-entry-card" role="listitem">
+            <article className="wb-entry-card wb-entry-card-p1" role="listitem" aria-disabled="true">
               <div className="wb-entry-top">
                 <h3 className="wb-entry-name">CI 流水线失败</h3>
                 <span className="badge b-cv">P1 · 规划中</span>
@@ -2189,6 +2257,7 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
                 匹配已有用例 → 复现 → 归因四选一 → 断言提案 diff。
               </p>
               <span className="wb-entry-out">默认产出：0 条新用例</span>
+              <span className="wb-entry-disabled">暂不可用：P1，CI 复现与归因链路尚未实现</span>
             </article>
           </div>
           <div className="callout wb-entry-scope-note" role="note">
@@ -2199,6 +2268,17 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
           </div>
         </div>
       </section>
+
+      {/* ------------------------------------------------------------ 生成任务列表 / 新建（B3） */}
+      <WorkbenchTaskBoard
+        projectId={projectId}
+        selectedTaskId={taskId}
+        refreshKey={reloadToken}
+        mockEnabled={mockEnabled}
+        createRequest={createRequest}
+        createEntry={createEntry}
+        onSelectTask={(id) => setTaskIdInput(id)}
+      />
 
       {/* ------------------------------------------------------------ 1 拆解 */}
       <section className="card" aria-labelledby="wb-sec-decompose">
@@ -2242,7 +2322,9 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
                 onChange={(event) => setTaskIdInput(event.target.value)}
                 placeholder="TASK-261226-001"
               />
-              <span className="wb-hint">格式 TASK-YYMMDD-NNN；非空时在下方「关联任务状态」回读任务。</span>
+              <span className="wb-hint">
+                格式 TASK-YYMMDD-NNN；可在上方「生成任务」列表点击选中，也可手填。非空时在下方「任务详情」回读任务与阶段产物。
+              </span>
             </label>
             <div className="wb-field wb-field-action">
               <span className="wb-label">&nbsp;</span>
@@ -2259,7 +2341,7 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
           {sourcesQ.data && sourcesQ.data.items.length === 0 && !sourcesQ.loading && (
             <div className="wb-empty">
               项目 <span className="mono">{projectId}</span> 下还没有来源。请到「数据源」页创建 PRD 来源，或在右上角打开{' '}
-              <b>mock 模式</b> 用内置示例来源演示完整流程。
+              <b>mock 模式</b> 用内置示例来源演示完整流程。新建任务后可先在上方选中它，再回来选择来源拆解。
             </div>
           )}
           <FeedbackView value={feedback.decompose} />
@@ -3829,19 +3911,21 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
         </div>
       </section>
 
-      {/* ------------------------------------------------------------ 5 关联任务状态 */}
+      {/* ------------------------------------------------------------ 5 任务详情 / 阶段产物 */}
       <section className="card" aria-labelledby="wb-sec-task">
         <div className="card-h">
           <div>
             <h2 className="card-title" id="wb-sec-task">
-              <span className="wb-step-num">5</span>关联任务状态
+              <span className="wb-step-num">5</span>任务详情与阶段产物
             </h2>
             <p className="card-sub">
-              GET /api/tasks/{'{task_id}'}：草稿保存（重置下游）与入库 / 回滚后回读任务状态（waiting_human /
-              succeeded / failed）
+              GET /api/tasks/{'{task_id}'}：任务 + stages / runs / artifacts / events / report；只渲染真实返回内容
             </p>
           </div>
           <div className="more wb-inline-row">
+            {taskDetail && TASK_POLL_STATUSES.has(taskDetail.task.status) && (
+              <span className="tagx">自动轮询 · {TASK_POLL_INTERVAL_MS / 1000}s</span>
+            )}
             <span className="tagx mono">{taskId || '未设置 task_id'}</span>
             <button
               type="button"
@@ -3849,15 +3933,15 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
               onClick={taskQ.reload}
               disabled={!taskIdValid || taskQ.loading}
             >
-              刷新任务
+              {taskQ.loading ? '刷新中…' : '刷新任务'}
             </button>
           </div>
         </div>
         <div className="card-b wb-stack">
           {!taskId && (
             <div className="wb-empty">
-              未关联任务：在步骤 1 的「关联任务 task_id」填入 TASK-YYMMDD-NNN（mock 模式默认 TASK-261226-001）后拆解，
-              本卡片会自动回读任务。
+              未关联任务：点击上方「生成任务」列表中的任务，或在步骤 1 的「关联任务 task_id」手填 TASK-YYMMDD-NNN（mock
+              模式默认 TASK-261226-001）后拆解，本卡片会自动回读任务详情。
             </div>
           )}
           {taskId && !taskIdValid && (
@@ -3866,59 +3950,74 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
             </div>
           )}
           {taskIdValid && taskQ.error && <QueryError info={taskQ.error} onRetry={taskQ.reload} />}
-          {taskIdValid && taskQ.loading && !taskQ.data && <div className="muted">加载任务状态…</div>}
-          {taskIdValid && (taskQ.error || taskQ.data) && (
+          {taskIdValid && taskQ.loading && !taskDetail && <div className="muted">加载任务详情…</div>}
+          {taskIdValid && taskDetail && (
             <div className="wb-task">
-              {taskQ.data && (
-                <>
-                  <div className="wb-kv-row">
-                    <span className={`badge ${taskStatusBadge(taskQ.data.status)}`}>
-                      {TASK_STATUS_LABEL[taskQ.data.status] ?? taskQ.data.status}（{taskQ.data.status}）
+              <div className="wb-kv-row">
+                <span className={`badge ${taskStatusBadge(taskDetail.task.status)}`}>
+                  {TASK_STATUS_LABEL[taskDetail.task.status] ?? taskDetail.task.status}（{taskDetail.task.status}）
+                </span>
+                <span className="tagx">type {taskDetail.task.type}</span>
+                <span className="tagx">entry {taskDetail.task.entry ?? '—'}</span>
+                <span className="tagx">stage {taskDetail.task.current_stage ?? '—'}</span>
+                <span className="tagx">priority {taskDetail.task.priority}</span>
+                <span className="tagx">env {taskDetail.task.env}</span>
+                <span className="tagx">by {taskDetail.task.created_by}</span>
+              </div>
+              <div className="wb-task-grid">
+                <div>
+                  <span className="wb-label">goal</span>
+                  <div>{taskDetail.task.goal}</div>
+                </div>
+                <div>
+                  <span className="wb-label">项目 / 时间</span>
+                  <div className="muted wb-small">
+                    <span className="mono">{taskDetail.task.project_id}</span> · created{' '}
+                    {fmtTime(taskDetail.task.created_at)} · updated {fmtTime(taskDetail.task.updated_at)} · ended{' '}
+                    {fmtTime(taskDetail.task.ended_at)}
+                  </div>
+                </div>
+                {taskDetail.task.error && (
+                  <div className="wb-feedback fail" role="alert">
+                    <span className="wb-feedback-mark" aria-hidden="true">
+                      ×
                     </span>
-                    <span className="tagx">type {taskQ.data.type}</span>
-                    <span className="tagx">entry {taskQ.data.entry ?? '—'}</span>
-                    <span className="tagx">stage {taskQ.data.current_stage ?? '—'}</span>
-                    <span className="tagx">priority {taskQ.data.priority}</span>
-                    <span className="tagx">env {taskQ.data.env}</span>
-                    <span className="tagx">by {taskQ.data.created_by}</span>
-                  </div>
-                  <div className="wb-task-grid">
-                    <div>
-                      <span className="wb-label">goal</span>
-                      <div>{taskQ.data.goal}</div>
-                    </div>
-                    <div>
-                      <span className="wb-label">项目 / 时间</span>
-                      <div className="muted wb-small">
-                        <span className="mono">{taskQ.data.project_id}</span> · created {fmtTime(taskQ.data.created_at)}{' '}
-                        · ended {fmtTime(taskQ.data.ended_at)}
+                    <div className="wb-feedback-main">
+                      <div className="wb-feedback-title">
+                        {taskDetail.task.error.code}：{taskDetail.task.error.message}
                       </div>
-                    </div>
-                    {taskQ.data.error && (
-                      <div className="wb-feedback fail" role="alert">
-                        <span className="wb-feedback-mark" aria-hidden="true">
-                          ×
-                        </span>
-                        <div className="wb-feedback-main">
-                          <div className="wb-feedback-title">
-                            {taskQ.data.error.code}：{taskQ.data.error.message}
-                          </div>
-                          <div className="wb-feedback-meta">
-                            <span className="tagx">retryable: {String(taskQ.data.error.retryable)}</span>
-                          </div>
-                          <pre className="wb-pre wb-pre-sm">{jsonPretty(taskQ.data.error.details)}</pre>
-                        </div>
+                      <div className="wb-feedback-meta">
+                        <span className="tagx">retryable: {String(taskDetail.task.error.retryable)}</span>
                       </div>
-                    )}
+                      <pre className="wb-pre wb-pre-sm">{jsonPretty(taskDetail.task.error.details)}</pre>
+                    </div>
                   </div>
-                </>
-              )}
+                )}
+              </div>
+              <div className="wb-kv-row">
+                <span className="tagx">stages {taskDetail.stages.length}</span>
+                <span className="tagx">runs {taskDetail.runs.length}</span>
+                <span className="tagx">artifacts {taskDetail.artifacts.length}</span>
+                <span className="tagx">events {taskDetail.events.length}</span>
+                <span className="tagx">report {taskDetail.report ? '已返回' : '无'}</span>
+              </div>
+              <TaskStagePanel detail={taskDetail} />
+              <div className="wb-detail-grid">
+                <ExploreTrajectoryPanel detail={taskDetail} />
+                <AiPreReviewPanel detail={taskDetail} />
+              </div>
+              <CompileArtifactsPanel
+                detail={taskDetail}
+                currentCompile={currentCompile}
+                currentDryRun={currentDryRun}
+              />
             </div>
           )}
           <div className="wb-hint">
-            状态语义：waiting_human = 等待人工确认 / 修订；queued / running = 执行中；succeeded = 已完成；failed =
-            终态（budget_exceeded 时 error.details.blocked=true）。mock 下入库成功把任务置 succeeded，保存新草稿或回滚后
-            回 waiting_human。
+            状态语义：waiting_human = 等待人工确认 / 修订；pending_execution / queued / running = 执行中（每{' '}
+            {TASK_POLL_INTERVAL_MS / 1000}s 轮询任务详情，终态或等待人工时停止）；succeeded = 已完成；failed =
+            终态（budget_exceeded 时 error.details.blocked=true）。AI 预审（pre_review）为 P1，未接入真实执行器，此处不展示
+            任何伪造结果。
           </div>
         </div>
       </section>

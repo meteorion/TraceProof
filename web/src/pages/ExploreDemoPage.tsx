@@ -80,6 +80,7 @@ function ScreenshotCard({ shot, index }: { shot: ExploreResultScreenshot; index:
 export function ExploreDemoPage() {
   const [model, setModel] = useState<ExploreDemoModel | null>(null)
   const [defaultTask, setDefaultTask] = useState('')
+  const [allowedDomains, setAllowedDomains] = useState<string[]>([])
   const [modelError, setModelError] = useState<string | null>(null)
 
   const [task, setTask] = useState('')
@@ -103,6 +104,7 @@ export function ExploreDemoPage() {
       .then(response => {
         setModel(response.model)
         setDefaultTask(response.default_task)
+        setAllowedDomains(response.allowed_domains ?? [])
         setModelError(null)
       })
       .catch(error => {
@@ -257,7 +259,10 @@ export function ExploreDemoPage() {
               <h2 className="card-title" id="ed-launch-title">
                 启动一次 UI 自动化探索
               </h2>
-              <span className="card-sub">有界执行：步数 / 时间预算 + 仅允许 demo SUT 入口</span>
+              <span className="card-sub">
+                有界执行：步数 / 时间预算 + demo SUT
+                {allowedDomains.length > 0 ? ` + 白名单（${allowedDomains.join('、')}）` : ''}
+              </span>
               <div className="more">
                 {headless ? (
                   <span className="badge b-plain">无头模式（无可见窗口）</span>
@@ -289,7 +294,11 @@ export function ExploreDemoPage() {
                       type="text"
                       value={targetUrl}
                       disabled={running || submitting}
-                      placeholder="留空 = runner.demo_base_url/login"
+                      placeholder={
+                        allowedDomains.length > 0
+                          ? `留空 = runner.demo_base_url/login；也可填 ${allowedDomains.join(' / ')}`
+                          : '留空 = runner.demo_base_url/login'
+                      }
                       onChange={event => setTargetUrl(event.target.value)}
                     />
                   </label>
@@ -611,7 +620,11 @@ export function ExploreDemoPage() {
                 <p className="ed-muted">正在读取模型配置…</p>
               )}
               <p className="ed-note">
-                演示入口仅允许 demo SUT 同源地址；模型密钥由控制进程环境变量提供，本页不回显、不保存
+                演示入口仅允许 demo SUT 同源地址
+                {allowedDomains.length > 0
+                  ? ` 或白名单域名（${allowedDomains.join('、')}，含子域）`
+                  : ''}
+                ；模型密钥由控制进程环境变量提供，本页不回显、不保存
                 密钥内容。
               </p>
             </div>

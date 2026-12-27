@@ -67,7 +67,7 @@ pnpm --dir web build
 make e2e   # 需启动控制进程并具备带证据+判定的试点数据
 ```
 
-### 阶段 B：原型能力补齐（阶段 A 已验收，下一阶段）
+### 阶段 B：原型能力补齐（B1/B2/B3/B5 已交付，B4 延后）
 
 按依赖排序，先补「后端已有、页面缺失」，再补「需新契约/新模型」：
 
@@ -76,6 +76,8 @@ make e2e   # 需启动控制进程并具备带证据+判定的试点数据
 3. **B3 生成工作台补齐**：任务列表、五入口状态、AI 预审、探索轨迹与编译产物预览（依赖后端事件/产物契约）。
 4. **B4 PR/评审页**：先确定 PR 数据源与模型（平台 PR API/仓库集成/手工导入），再决定是否上线 `#/prs`。
 5. **B5 交互细节**：原型中的导航徽标、空态/错误态、可点击旅程、深链、可访问性回归。
+
+> 交付状态（2026-12-27）：B1、B2、B3、B5 已实现并通过验证；B4 按 §3 决策延后，未新增 `#/prs`。验收证据见 §5。
 
 ### 阶段 C：Phase 1 工程与质量（与 B 并行但独立门禁）
 
@@ -89,6 +91,13 @@ make e2e   # 需启动控制进程并具备带证据+判定的试点数据
 - **Eval 为平台级基准**：`EvalRunRow` 无 `project_id`，MS5 契约定义评测为 `seed-demo` 平台级只读视图。阶段 A 不伪造项目过滤，不新增迁移；页面只显示当前项目上下文并标注「平台级基准，不随项目隔离」。这是相对最初设想的**已记录偏差**。
 - **mock 仅显式启用**：默认数据源为真实 API；`?mock=1`（或 `?mock=true`）仅用于演示，优先只读；真实请求失败必须展示错误和重试，不得自动切换。
 - **无接口能力不假装**：删除用例、批量导入、集合级基线、PR 页等在后端契约/数据模型就绪前保持禁用或隐藏，并给出清晰说明。
+- **B4 PR/评审页延后（调研结论）**：当前没有 PR 实体、PR API 或可运行的 `PR_ISSUE` 入口（`CreateTaskRequest.type` 仅 `generate|regression|eval`）；原型中的 PR 列表/差异/评论/一键生成与 PRD 的 L3 线索语义（PR 号必填、默认 0 草稿、只重测既有用例或进入候选池）也不一致。阶段 B 不新增 `#/prs`，保留 `#/explore`；如后续确需 PR 信息，先由产品确认数据源（手工链接 / 本地评审记录 / GitHub/GitLab 集成）与边界，再设计契约。不得用假数据占位。
+- **B4 最低风险方案（基于现有数据模型）**：
+  - 现状约束（已核对）：`TaskType.DIAGNOSE`、`Entry.PR_ISSUE`、`SourceType.PR_ISSUE` 已在 `backend/traceproof/core/contracts/enums.py` 声明（`ALLOWED_ENTRIES[Diagnose] = {pr_issue, ci_failure}`），但可运行路径被关闭——`CreateTaskRequest.type` 仅允许 `generate|regression|eval`（`backend/traceproof/api/task_routes.py:34`），`ensure_supported` 仅放行 `PHASE0_TASK_TYPES`（`backend/traceproof/orchestrator/planner.py:97-100`），`SourceKind` 仅 `prd|dictation|upload|manual|url`（`backend/traceproof/core/contracts/ms3.py:36`），无 PR 实体/表/API。
+  - **方案 0（当前采用，风险最低）**：不上线 `#/prs`；PR 线索仅通过现有任务 `source` 自由文本（如 `PR-88`）或来源 `meta` 留存；工作台 PR/文档/CI 入口保持 P1 禁用并给出说明。不新增表/迁移/契约，不造假。
+  - **方案 1（若产品确认需要 PR 页面）**：先做只读「PR 线索」视图——在来源模型中新增 `pr_issue` 类型（或约定 `meta.kind=pr_issue` + `meta.url/ref`，字段先由产品确认，需新增迁移/契约版本/测试），`GET /api/...` 只读列出线索及其关联任务/最近报告；`#/prs` 只渲染这些真实记录。不承载评论/差异抓取/一键生成；`diagnose` 任务的阶段模板与去向（`STAGE_TEMPLATES`/`_CONFIRM_TARGET` 尚未覆盖）待作为独立里程碑，不随该页面启用。
+  - **方案 2（平台集成）**：GitHub/GitLab PR API 拉取标题/差异/评论并回写状态，需要凭证管理、网络权限与真实仓库，成本/风险最高，不进入 Phase 1。
+  - 推荐：保持方案 0；若试点确实需要 PR 上下文，先按方案 1 立项只读线索。
 - **不覆盖历史发布记录**：`docs/release/v0.1.0.md` 保留 Phase 0 事实；Phase 1 的新计划、偏差与验证结果记录在本文件及 README 状态中。
 
 ## 4. 风险与依赖
@@ -96,7 +105,7 @@ make e2e   # 需启动控制进程并具备带证据+判定的试点数据
 | 风险/依赖 | 影响 | 应对 |
 |---|---|---|
 | 真实模型质量不足 | 生成工作台仍依赖人工修整候选 | 阶段 C 单独做黄金集与候选完整度验收，不用 UI 掩盖 |
-| PR/文档/CI 入口缺后端模型 | 原型 5 入口无法全部真实化 | 阶段 B4 先补契约与数据源，再上线页面 |
+| PR/文档/CI 入口缺后端模型 | 原型 5 入口无法全部真实化 | B4 已延后；待产品确认 PR 数据源与 L3 语义边界后再补契约，其余入口保持诚实说明 |
 | 真实环境/账号未就绪 | 真实环境开关无法验证 | 阶段 A 只解决 demo 路径真实性；真实环境按阶段 C 门禁推进 |
 | E2E 依赖试点数据 | 无证据+判定数据时 e2e 会按设计失败 | 运行前先 `make pilot-setup` 与试点旅程；CI 中准备最小 fixture |
 | 多页并行修改 | 共享 API 类型/导出冲突 | 阶段 A 按文件所有权拆分；合并后统一 `typecheck`/`build`/review |
@@ -109,3 +118,7 @@ make e2e   # 需启动控制进程并具备带证据+判定的试点数据
 | 2026-12-27 | 阶段 A 实现 | A1 新增 `GET /api/runs` 与 Exec 真实链路；A2 用例库真实读写/运行接线；A3 项目上下文贯穿与 Report 深链；A4 E2E 去除 `/api/runs` 404 豁免；A5 文档同步 |
 | 2026-12-27 | 阶段 A 验证（通过） | `ruff check`/`format --check` 通过（224 files）；unit/contract/golden **1259 passed**（224.61s）；integration **150 passed**（331.42s）；契约新鲜度校验通过（13 contracts）；`pnpm typecheck`/`build` 通过；E2E PASS：project=`traceproof`、task=`TASK-261227-009`、run=`RUN-261227-007`、routes=8、elapsed=3.09s（项目切换、`GET /api/runs?project_id=` 200、报告 `runId` 深链、证据截图与人工确认面板） |
 | 2026-12-27 | 环境备注与偏差 | 当前 Windows 会话无 `make` 命令，按 Makefile 等价命令逐项执行；旧 14:02 启动的 8765 控制进程已重启以加载新代码。Eval 仍为平台级基准（无 `project_id`，不伪造过滤）；阶段 B/C 尚未启动。 |
+| 2026-12-27 | 阶段 B 启动与 B4 决策 | 并行调研 B1–B5；B4 结论为延后 `#/prs`（无 PR 模型/接口，原型与 PRD 语义冲突），保留 `#/explore`，待产品确认 PR 数据源后再评估；其他 B 项进入实现。 |
+| 2026-12-27 | 阶段 B 实现（B1/B2/B3/B5） | B1：运行 summary 的 run 级 `verdicts`/`verdict` 与用例状态规范化（API `pending→queued`/`pass→passed`/`fail→failed`），报告 run/task 深链、JUnit/打印、`case` 定位；B2：总览就绪检查与人工队列直达、真实来源连通性说明、`deleteCredential` 路径修复；B3：工作台任务列表/新建拆解/探索与编译元数据时间线（AI 预审标为待契约，不伪造）；B4：延后并给出基于现有数据模型的最低风险方案（§3）；B5：顶栏去原始 hash、Report `case` 与 Library `journey` 深链、Overview 旅程链接、通用对话框焦点陷阱/Esc/ARIA。 |
+| 2026-12-27 | 阶段 B 验证（通过） | `ruff check` 通过、`ruff format --check` 通过（224 files）；unit/contract/golden **1259 passed**（250.10s）；integration **156 passed**（360.72s）；契约新鲜度校验通过（13 contracts）；`pnpm typecheck`/`build` 通过；E2E PASS：`routes=8`、`checks=12`、3.15s（项目切换、Exec 真实运行列表、报告证据/人工确认、`runId`、`case` 定位、`journey` 空态、顶栏无原始 hash）。 |
+| 2026-12-27 | 阶段 B 环境与边界 | 重启 8765 控制进程以加载新后端（旧进程为增量实现前的版本）；B4 仍未上线；无数据库迁移；阶段 C 未启动；阶段 B 改动尚未提交。 |

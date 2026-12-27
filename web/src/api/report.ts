@@ -128,6 +128,57 @@ export interface RunManifestInfo {
   created_at: string
 }
 
+/** 运行级五态判定计数（新契约；旧后端缺失时由页面按 case_results 推导）。 */
+export interface RunVerdictCounts {
+  pass: number
+  fail: number
+  error: number
+  blocked: number
+  cannot_verify: number
+}
+
+/**
+ * 运行级汇总。`/api/runs`、`/api/runs/{id}` 与任务报告的 `runs[].summary`
+ * 均保留六项用例计数（total / passed / failed / error / blocked / cannot_verify），
+ * 新后端追加 verdicts（五态判定数）与 verdict（单用例运行的当前判定）；
+ * 任务报告另追加 effective_pass_rate / assertion_evidence。
+ */
+export interface RunSummary {
+  total: number
+  passed: number
+  failed: number
+  error: number
+  blocked: number
+  cannot_verify: number
+  verdicts?: RunVerdictCounts | null
+  verdict?: string | null
+  /** 任务报告附加字段：有效通过率（旧后端缺失时为 undefined）。 */
+  effective_pass_rate?: number | null
+  /** 任务报告附加字段：断言级证据覆盖。 */
+  assertion_evidence?: AssertionEvidenceSummary | null
+  flaky?: number
+  [key: string]: unknown
+}
+
+/** 任务报告 `runs[].case_results[]`（单用例/多用例粒度一致，字段可能为 null）。 */
+export interface RunCaseResult {
+  case_execution_id?: string | null
+  case_id: string
+  case_version: number
+  case_version_id?: string | null
+  status: string
+  flaky: boolean
+  priority?: string | null
+  cost_usd?: number | null
+  duration_ms?: number | null
+  verdict?: Verdict | null
+  verdict_history?: VerdictHistoryItem[] | null
+  evaluations?: Evaluation[] | null
+  evidence_pack?: EvidencePack | null
+  raw_result?: Record<string, unknown> | null
+  confirmations?: AuditRecord[] | null
+}
+
 export interface RunReport {
   run_id: string
   status: string
@@ -135,7 +186,7 @@ export interface RunReport {
   manifest_id: string | null
   manifest: RunManifestInfo | null
   cost_usd: number | null
-  summary: Record<string, unknown> | null
+  summary: RunSummary | null
   created_at: string | null
   ended_at: string | null
   verdict: Verdict | null
@@ -144,10 +195,13 @@ export interface RunReport {
   evidence_pack: EvidencePack | null
   raw_result: Record<string, unknown> | null
   confirmations: AuditRecord[]
+  /** 逐用例执行结果（新契约；旧后端/运行未解析用例时可能缺失）。 */
+  case_results?: RunCaseResult[] | null
 }
 
 export interface Issue {
   run_id: string
+  case_execution_id?: string | null
   verdict_id: string | null
   outcome: VerdictOutcome
   case_id: string
@@ -160,13 +214,19 @@ export interface Issue {
 
 export interface HumanTaskSummary {
   id: string
+  /** 所属任务；`/api/human-tasks` 列表项包含，任务报告内嵌项可能缺省。 */
+  task_id?: string
+  /** 流程阶段；列表与报告内嵌项均由后端返回，旧数据可能缺省。 */
+  stage_id?: string | null
   status: string
   kind: string
   title: string
+  assignee?: string | null
   options: unknown[]
   payload: Record<string, unknown>
   decision: string | null
   comment: string | null
+  evidence_hash?: string | null
   created_at: string | null
   resolved_at: string | null
   resolved_by: string | null
@@ -254,6 +314,39 @@ export function listTasks(options: ListTasksOptions = {}): Promise<TaskListRespo
       status,
       limit,
     },
+  })
+}
+
+/** `/api/human-tasks` 列表项：始终带上所属任务 id，便于页面直接生成报告深链。 */
+export interface HumanTaskListItem extends HumanTaskSummary {
+  task_id: string
+}
+
+export interface HumanTaskListResponse {
+  human_tasks: HumanTaskListItem[]
+  /** 过滤后、limit 之前的总数；KPI 计数使用该值，而不是当前页长度。 */
+  total: number
+}
+
+export interface ListHumanTasksOptions {
+  /** 项目过滤（经任务归属）；常规页面必须传当前项目。 */
+  project_id?: string
+  status?: string
+  limit?: number
+}
+
+/**
+ * `GET /api/human-tasks`：项目级人工待办队列（支持 project_id / status / limit）。
+ * `total` 为过滤后的总数，不受 limit 影响；列表按创建时间倒序。
+ */
+export function listHumanTasks(
+  options: ListHumanTasksOptions = {},
+  requestOptions: { signal?: AbortSignal } = {},
+): Promise<HumanTaskListResponse> {
+  const { project_id, status, limit = 100 } = options
+  return api.get<HumanTaskListResponse>('/api/human-tasks', {
+    query: { project_id, status, limit },
+    signal: requestOptions.signal,
   })
 }
 

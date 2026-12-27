@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # ruff: noqa: E501
-"""TraceProof 端到端冒烟（make e2e）：真实浏览器检查 7+ 页面路由与报告/证据主链。
+"""TraceProof 端到端冒烟（make e2e）：真实浏览器检查 7+ 页面路由、报告/证据主链与深链。
 
 前置：控制进程已启动（默认 http://127.0.0.1:8765），且已执行过 G6-1/G6-2 试点
 （存在至少一个带证据包与 Verdict 的回归任务；例如 `make pilot-setup` + 试点旅程）。
 脚本只读：不会提交人工确认或修改业务数据；只打开/取消确认面板。
 同时验证项目上下文过滤（tasks/runs 按项目查询）、Exec 页真实运行列表加载与
-报告页 `runId` 入口别名。
+报告页 `runId` 入口别名、报告 `case` 定位深链、用例库 `journey` 筛选深链与
+顶栏不显示原始 hash 路由。
 
 用法（仓库根）：
     uv run --directory backend --group runner python ../scripts/e2e_smoke.py
@@ -95,7 +96,9 @@ def _verify_active_project(base: str, project_id: str, task_id: str, run_id: str
     )
 
 
-def _run_browser(base: str, project_id: str, task_id: str, run_id: str, timeout_ms: int) -> list[str]:
+def _run_browser(
+    base: str, project_id: str, task_id: str, run_id: str, case_id: str, timeout_ms: int
+) -> list[str]:
     from playwright.sync_api import sync_playwright
 
     console_errors: list[str] = []
@@ -166,6 +169,8 @@ def _run_browser(base: str, project_id: str, task_id: str, run_id: str, timeout_
                 f"项目上下文未切到目标项目 {project_id}",
             )
             headings.append(f"project:{project_id}")
+            topbar_text = page.locator("header.topbar").inner_text()
+            _assert("#/" not in topbar_text, f"顶栏不应显示原始 hash 路由：{topbar_text!r}")
 
             for route in ROUTES:
                 link = page.locator(f'nav[aria-label="主导航"] a[data-route="{route}"]')
@@ -209,6 +214,37 @@ def _run_browser(base: str, project_id: str, task_id: str, run_id: str, timeout_
                 state="hidden", timeout=timeout_ms
             )
             headings.append(f"report:{task_id}/{run_id}:evidence+confirm-panel")
+
+            # 报告 case 定位深链：只读校验高亮行与 URL 保留 case 参数。
+            if case_id:
+                page.goto(
+                    f"{base}/#/report?task={task_id}&run={run_id}&case={quote(case_id, safe='')}",
+                    wait_until="domcontentloaded",
+                    timeout=timeout_ms,
+                )
+                page.wait_for_selector(".case-row-target", timeout=timeout_ms)
+                _assert(
+                    f"case={quote(case_id, safe='')}" in page.url,
+                    "报告 case 深链未在 URL 保留 case 参数",
+                )
+                headings.append(f"report:case={case_id}")
+
+            # 用例库 journey 筛选深链：不存在的旅程必须展示诚实空态并保留筛选标签。
+            synthetic_journey = "__e2e_no_such_journey__"
+            page.goto(
+                f"{base}/#/library?journey={quote(synthetic_journey, safe='')}",
+                wait_until="domcontentloaded",
+                timeout=timeout_ms,
+            )
+            page.wait_for_selector(".lib-journey-filter", timeout=timeout_ms)
+            _assert(
+                page.locator(".lib-journey-filter b").inner_text().strip() == synthetic_journey,
+                "用例库未应用 journey 深链筛选",
+            )
+            page.get_by_text(f"当前旅程「{synthetic_journey}」下没有对应用例", exact=False).first.wait_for(
+                state="visible", timeout=timeout_ms
+            )
+            headings.append(f"library:journey={synthetic_journey}")
         finally:
             browser.close()
 
@@ -231,11 +267,19 @@ def main(argv: Iterable[str] | None = None) -> int:
     task_id, project_id, report, run = _find_report(base)
     run_id = str(run.get("run_id") or "")
     _assert(bool(run_id), "报告中的运行缺少 run_id")
+    case_id = next(
+        (
+            str(case.get("case_id"))
+            for case in run.get("case_results", [])
+            if isinstance(case, dict) and case.get("case_id")
+        ),
+        "",
+    )
     _verify_active_project(base, project_id, task_id, run_id)
-    headings = _run_browser(base, project_id, task_id, run_id, args.timeout_ms)
+    headings = _run_browser(base, project_id, task_id, run_id, case_id, args.timeout_ms)
     print(
         f"[e2e] PASS version={health.get('version')} project={project_id} task={task_id} run={run_id} "
-        f"routes={len(headings) - 2} elapsed={time.perf_counter() - started:.2f}s",
+        f"routes={len(ROUTES)} checks={len(headings)} elapsed={time.perf_counter() - started:.2f}s",
         flush=True,
     )
     for item in headings:

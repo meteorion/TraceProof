@@ -95,6 +95,17 @@ function Shell() {
 
   return (
     <div className="app">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          // 路由使用 hash，不能把 #main-content 写入地址栏；改为直接聚焦主内容。
+          event.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
+      >
+        跳到主内容
+      </a>
       <Sidebar route={route} health={health} />
       <div className="main">
         <Topbar
@@ -106,7 +117,7 @@ function Shell() {
           onToggleTheme={appearance.toggleTheme}
           onToggleDensity={appearance.toggleDensity}
         />
-        <main className="pagewrap" id="main-content">
+        <main className="pagewrap" id="main-content" tabIndex={-1}>
           <PageForRoute route={route} health={health} refresh={refresh} />
         </main>
       </div>

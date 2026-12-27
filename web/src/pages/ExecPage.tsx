@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react'
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { useToast } from '../components/Toast'
+import { useDialogBehavior } from '../hooks/useDialogBehavior'
 import { useEventStream } from '../api/sse'
 import type { SseEvent } from '../api/sse'
 import { listTasks } from '../api/report'
@@ -237,6 +238,11 @@ interface RunStats {
   evidence: number
 }
 
+/** 真实 API 的 attempt 不返回 timed_out；超时仅由 error_code 体现。 */
+function isTimeoutAttempt(attempt: AttemptOut): boolean {
+  return /timeout/i.test(attempt.error_code ?? '')
+}
+
 function computeRunStats(run: RunOut): RunStats {
   const stats: RunStats = { attempts: 0, retries: 0, flaky: 0, timeouts: 0, evidence: 0 }
   for (const cex of run.case_executions ?? []) {
@@ -244,7 +250,7 @@ function computeRunStats(run: RunOut): RunStats {
     for (const attempt of cex.attempts ?? []) {
       stats.attempts += 1
       if (attempt.trigger !== 'initial') stats.retries += 1
-      if (attempt.timed_out === true || /timeout/i.test(attempt.error_code ?? '')) stats.timeouts += 1
+      if (isTimeoutAttempt(attempt)) stats.timeouts += 1
       if (attempt.evidence_pack_id) stats.evidence += 1
     }
   }
@@ -256,9 +262,8 @@ function failureReason(cex: CaseExecutionOut): string | null {
   for (let index = cex.attempts.length - 1; index >= 0; index -= 1) {
     const attempt = cex.attempts[index]
     if (attempt.status === 'passed' || attempt.status === 'running') continue
-    if (attempt.error_message) return attempt.error_message
     if (attempt.error_code) return attempt.error_code
-    if (attempt.timed_out) return '执行超时'
+    // 真实 API 不返回 error_message / timed_out；缺失时回退到中性的状态文案。
     return ATTEMPT_STATUS_LABEL[attempt.status]
   }
   return cex.status === 'cannot_verify' ? '证据不足，无法验证' : CASE_STATUS_LABEL[cex.status]
@@ -268,7 +273,7 @@ function retryChain(cex: CaseExecutionOut): string {
   return cex.attempts
     .map(attempt => {
       const trigger = attempt.trigger === 'initial' ? '' : `（${TRIGGER_LABEL[attempt.trigger]}）`
-      const timeout = attempt.timed_out || /timeout/i.test(attempt.error_code ?? '') ? ' 超时' : ''
+      const timeout = isTimeoutAttempt(attempt) ? ' 超时' : ''
       return `#${attempt.attempt_no} ${ATTEMPT_STATUS_LABEL[attempt.status]}${trigger}${timeout}`
     })
     .join(' → ')
@@ -338,85 +343,6 @@ function lineToneOf(eventName: string, text: string): '' | 'w' | 'e' {
   if (/(failed|error|cannot_verify|blocked)/i.test(eventName) || /失败|错误|超时|fail/i.test(text)) return 'e'
   if (/(warn|flaky|degrad|retry|降级|重试)/i.test(eventName) || /warn|降级|flaky|重试/i.test(text)) return 'w'
   return ''
-}
-
-// ------------------------------------------------------------------ 对话框无障碍行为（焦点环 + Esc）
-
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  'summary',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ')
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(element => {
-    if (element.hasAttribute('hidden')) return false
-    if (element.getAttribute('aria-hidden') === 'true') return false
-    return element.getClientRects().length > 0
-  })
-}
-
-function useDialogBehavior(active: boolean, onClose: () => void): { containerRef: RefObject<HTMLDivElement | null> } {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const onCloseRef = useRef(onClose)
-  useEffect(() => {
-    onCloseRef.current = onClose
-  }, [onClose])
-
-  useEffect(() => {
-    if (!active) return undefined
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const focusTimer = window.setTimeout(() => {
-      const container = containerRef.current
-      if (!container) return
-      const preferred = container.querySelector<HTMLElement>('[data-autofocus]')
-      const target = preferred ?? getFocusableElements(container)[0] ?? container
-      target.focus({ preventScroll: true })
-    }, 0)
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onCloseRef.current()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const container = containerRef.current
-      if (!container) return
-      const focusable = getFocusableElements(container)
-      if (focusable.length === 0) {
-        event.preventDefault()
-        container.focus({ preventScroll: true })
-        return
-      }
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      const activeElement = document.activeElement
-      if (event.shiftKey && (activeElement === first || !container.contains(activeElement))) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.clearTimeout(focusTimer)
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
-      if (previousFocus && document.contains(previousFocus)) previousFocus.focus({ preventScroll: true })
-    }
-  }, [active])
-
-  return { containerRef }
 }
 
 // ------------------------------------------------------------------ 差异视图
@@ -631,7 +557,7 @@ function AttemptChip({ attempt }: { attempt: AttemptOut }) {
           ? 'is-blocked'
           : 'is-run'
   const trigger = attempt.trigger === 'initial' ? '' : ` · ${TRIGGER_LABEL[attempt.trigger]}`
-  const timeout = attempt.timed_out || /timeout/i.test(attempt.error_code ?? '') ? ' · 超时' : ''
+  const timeout = isTimeoutAttempt(attempt) ? ' · 超时' : ''
   return (
     <span
       className={`exec-att ${tone}`}
@@ -678,7 +604,7 @@ function CaseExecutionsTable({ run, nowMs, onOpenReport, onCopyEvidence }: CaseE
           {cases.map(cex => {
             const attempts = cex.attempts ?? []
             const retryCount = attempts.filter(attempt => attempt.trigger !== 'initial').length
-            const timedOut = attempts.some(attempt => attempt.timed_out === true || /timeout/i.test(attempt.error_code ?? ''))
+            const timedOut = attempts.some(isTimeoutAttempt)
             const retryAfterTimeout = timedOut && retryCount > 0
             const evidenceIds = attempts
               .map(attempt => attempt.evidence_pack_id)
@@ -693,7 +619,6 @@ function CaseExecutionsTable({ run, nowMs, onOpenReport, onCopyEvidence }: CaseE
                     <span className="exec-ver">v{cex.case_version}</span>
                     {cex.priority ? <span className="tagx">{cex.priority}</span> : null}
                   </div>
-                  {cex.title ? <div className="sub">{cex.title}</div> : null}
                   {cex.case_version_id ? <div className="sub mono">{cex.case_version_id}</div> : null}
                 </td>
                 <td>
@@ -728,7 +653,7 @@ function CaseExecutionsTable({ run, nowMs, onOpenReport, onCopyEvidence }: CaseE
                                   #{attempt.attempt_no} {TRIGGER_LABEL[attempt.trigger]}
                                 </span>
                                 <span className={`badge ${ATTEMPT_STATUS_BADGE[attempt.status]}`}>{ATTEMPT_STATUS_LABEL[attempt.status]}</span>
-                                {attempt.timed_out || /timeout/i.test(attempt.error_code ?? '') ? (
+                                {isTimeoutAttempt(attempt) ? (
                                   <span className="badge b-cv">超时</span>
                                 ) : null}
                                 {attempt.transient_error ? <span className="badge b-flaky">瞬时错误</span> : null}
@@ -743,7 +668,6 @@ function CaseExecutionsTable({ run, nowMs, onOpenReport, onCopyEvidence }: CaseE
                                   </span>
                                 ) : null}
                               </div>
-                              {attempt.error_message ? <div className="sub">{attempt.error_message}</div> : null}
                             </li>
                           ))}
                         </ol>
@@ -798,7 +722,10 @@ function CaseExecutionsTable({ run, nowMs, onOpenReport, onCopyEvidence }: CaseE
                     </button>
                   </div>
                 </td>
-                <td className="num">{formatCost(cex.cost_usd)}</td>
+                <td className="num">
+                  {formatCost(cex.cost_usd)}
+                  <div className="sub">耗时 {formatDuration(cex.duration_ms)}</div>
+                </td>
               </tr>
             )
           })}

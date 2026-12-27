@@ -3,8 +3,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { errorMessage } from '../api/client'
 import { fetchCases } from '../api/library'
 import type { CaseEntity } from '../api/library'
-import { getTaskReport, listTasks } from '../api/report'
-import type { RunReport, TaskListEntry, TaskReport } from '../api/report'
+import { getTaskReport, listHumanTasks, listTasks } from '../api/report'
+import type {
+  HumanTaskListItem,
+  RunReport,
+  TaskListEntry,
+  TaskReport,
+} from '../api/report'
 import {
   listApplications,
   listCredentials,
@@ -27,8 +32,23 @@ interface OverviewPageProps {
   onRefresh: () => void
 }
 
+interface OverviewLoadFlags {
+  cases: boolean
+  tasks: boolean
+  sources: boolean
+  credentials: boolean
+  applications: boolean
+  environments: boolean
+}
+
 interface ProjectOverviewData {
   cases: CaseEntity[]
+  /** 服务端 `total`：即使只加载了前若干页，也保留项目真实总数用于提示截断范围。 */
+  casesTotal: number
+  casesTruncated: boolean
+  /** 最近任务报告中加载失败（非“无报告”）的数量；用于就绪检查如实标注。 */
+  reportFailures: number
+  load: OverviewLoadFlags
   tasks: TaskListEntry[]
   reports: { task: TaskListEntry; report: TaskReport }[]
   applications: ApplicationOut[]
@@ -37,8 +57,21 @@ interface ProjectOverviewData {
   credentials: CredentialRefOut[]
 }
 
+const EMPTY_LOAD: OverviewLoadFlags = {
+  cases: false,
+  tasks: false,
+  sources: false,
+  credentials: false,
+  applications: false,
+  environments: false,
+}
+
 const EMPTY_DATA: ProjectOverviewData = {
   cases: [],
+  casesTotal: 0,
+  casesTruncated: false,
+  reportFailures: 0,
+  load: EMPTY_LOAD,
   tasks: [],
   reports: [],
   applications: [],
@@ -51,6 +84,7 @@ const PAGE_LIMIT = 200
 const MAX_CASE_PAGES = 10
 const RECENT_TASK_LIMIT = 5
 const RECENT_RUN_LIMIT = 5
+const HUMAN_TASK_LIMIT = 5
 
 const OUTCOMES = ['pass', 'fail', 'cannot_verify', 'blocked', 'error'] as const
 type OutcomeKey = (typeof OUTCOMES)[number]
@@ -103,6 +137,77 @@ const SOURCE_KIND_LABEL: Record<string, string> = {
   url: 'URL',
 }
 
+const UNGROUPED_JOURNEY = '未分组'
+
+const HUMAN_KIND_LABEL: Record<string, string> = {
+  confirm_cards: '确认拆解卡',
+  review_spec: '评审规格',
+  confirm_verdict: '确认判定',
+  triage: '分诊',
+  assertion_diff: '断言差异',
+  reconcile_review: '对账复核',
+  to_draft: '转草稿',
+  eval_review: '评测复核',
+}
+
+type ReadinessState = 'ready' | 'not-ready' | 'unchecked' | 'no-data'
+
+const READINESS_LABEL: Record<ReadinessState, string> = {
+  ready: '已就绪',
+  'not-ready': '未就绪',
+  unchecked: '未检查',
+  'no-data': '暂无数据',
+}
+
+const READINESS_BADGE: Record<ReadinessState, string> = {
+  ready: 'b-pass',
+  'not-ready': 'b-cv',
+  unchecked: 'b-draft',
+  'no-data': 'b-draft',
+}
+
+const READINESS_ICON: Record<ReadinessState, { tone: 'ok' | 'warn' | 'idle'; glyph: string }> = {
+  ready: { tone: 'ok', glyph: '✓' },
+  'not-ready': { tone: 'warn', glyph: '!' },
+  unchecked: { tone: 'idle', glyph: '·' },
+  'no-data': { tone: 'idle', glyph: '–' },
+}
+
+interface ReadinessCheck {
+  key: string
+  label: string
+  scope: string
+  state: ReadinessState
+  detail: string
+  href: string
+}
+
+interface PendingHumanTasksState {
+  status: 'idle' | 'loading' | 'ok' | 'error'
+  tasks: HumanTaskListItem[]
+  total: number | null
+  error: string | null
+}
+
+const EMPTY_HUMAN_TASKS: PendingHumanTasksState = {
+  status: 'idle',
+  tasks: [],
+  total: null,
+  error: null,
+}
+
+function describeEnvironmentHealth(environment: EnvironmentOut): {
+  label: string
+  tone: 'ok' | 'warn' | 'idle'
+} {
+  // health_checked_at 为空说明从未真正执行过健康检查，不能展示为“健康”或“未检查”以外的状态。
+  if (!environment.health_checked_at) return { label: '未检查', tone: 'idle' }
+  const status = environment.health_status
+  if (status === 'ok') return { label: '健康', tone: 'ok' }
+  if (status === 'unknown') return { label: '未知', tone: 'warn' }
+  return { label: HEALTH_LABEL[status] ?? status, tone: 'warn' }
+}
+
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—'
   const date = new Date(value)
@@ -139,14 +244,22 @@ function normalizeOutcome(value: unknown): OutcomeKey | null {
     : null
 }
 
-async function loadAllCases(projectId: string): Promise<CaseEntity[]> {
-  const all: CaseEntity[] = []
+interface CaseLoadResult {
+  items: CaseEntity[]
+  total: number
+  truncated: boolean
+}
+
+async function loadAllCases(projectId: string): Promise<CaseLoadResult> {
+  const items: CaseEntity[] = []
+  let total = 0
   for (let page = 0; page < MAX_CASE_PAGES; page += 1) {
     const response = await fetchCases({ project_id: projectId, limit: PAGE_LIMIT, offset: page * PAGE_LIMIT })
-    all.push(...response.items)
-    if (response.items.length < PAGE_LIMIT || all.length >= response.total) break
+    total = response.total
+    items.push(...response.items)
+    if (response.items.length < PAGE_LIMIT || items.length >= response.total) break
   }
-  return all
+  return { items, total, truncated: items.length < total }
 }
 
 function sortTasks(tasks: TaskListEntry[]): TaskListEntry[] {
@@ -163,13 +276,50 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
+  const [humanTasks, setHumanTasks] = useState<PendingHumanTasksState>(EMPTY_HUMAN_TASKS)
 
   const projectId = currentProject?.id ?? null
 
   // 切换项目时先清空上一项目的数据，避免旧项目数字残留到新项目。
   useEffect(() => {
     setData(EMPTY_DATA)
+    setHumanTasks(EMPTY_HUMAN_TASKS)
   }, [projectId])
+
+  // 项目级待人工队列：独立请求，只取 pending，limit=5，total 才是 KPI 计数。
+  useEffect(() => {
+    if (!projectId) {
+      setHumanTasks(EMPTY_HUMAN_TASKS)
+      return
+    }
+    let cancelled = false
+    const controller = new AbortController()
+    setHumanTasks({ status: 'loading', tasks: [], total: null, error: null })
+    void listHumanTasks(
+      { project_id: projectId, status: 'pending', limit: HUMAN_TASK_LIMIT },
+      { signal: controller.signal },
+    )
+      .then((response) => {
+        if (cancelled) return
+        setHumanTasks({
+          status: 'ok',
+          tasks: response.human_tasks,
+          total:
+            typeof response.total === 'number' && Number.isFinite(response.total)
+              ? response.total
+              : response.human_tasks.length,
+          error: null,
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled || controller.signal.aborted) return
+        setHumanTasks({ status: 'error', tasks: [], total: null, error: errorMessage(err) })
+      })
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
+  }, [projectId, reloadTick])
 
   useEffect(() => {
     if (!projectId) {
@@ -204,7 +354,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
       if (sourcesRes.status === 'rejected') warnings.push(`数据源加载失败：${errorMessage(sourcesRes.reason)}`)
       if (credsRes.status === 'rejected') warnings.push(`密钥引用加载失败：${errorMessage(credsRes.reason)}`)
 
-      const cases = casesRes.status === 'fulfilled' ? casesRes.value : []
+      const cases = casesRes.status === 'fulfilled' ? casesRes.value : null
       const allTasks = tasksRes.status === 'fulfilled' ? tasksRes.value.tasks : []
       const tasks = sortTasks(allTasks.filter((task) => !projectId || task.project_id === projectId))
       const applications = appsRes.status === 'fulfilled' ? appsRes.value.items : []
@@ -217,20 +367,35 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
         if (result.status === 'fulfilled') environments.push(...result.value.items)
         else warnings.push(`环境列表加载失败：${errorMessage(result.reason)}`)
       }
+      const applicationsLoaded = appsRes.status === 'fulfilled'
+      const environmentsLoaded =
+        applicationsLoaded && environmentLists.every((result) => result.status === 'fulfilled')
 
       const recentTasks = tasks.slice(0, RECENT_TASK_LIMIT)
       const reportResults = await Promise.allSettled(
         recentTasks.map((task) => getTaskReport(task.id)),
       )
       const reports: { task: TaskListEntry; report: TaskReport }[] = []
+      let reportFailures = 0
       reportResults.forEach((result, index) => {
         if (result.status === 'fulfilled') reports.push({ task: recentTasks[index], report: result.value })
-        // 任务可能尚未生成报告，404 属正常空态，不打扰用户。
+        else reportFailures += 1
       })
 
       if (cancelled) return
       setData({
-        cases,
+        cases: cases?.items ?? [],
+        casesTotal: cases?.total ?? 0,
+        casesTruncated: cases?.truncated ?? false,
+        reportFailures,
+        load: {
+          cases: cases !== null,
+          tasks: tasksRes.status === 'fulfilled',
+          sources: sourcesRes.status === 'fulfilled',
+          credentials: credsRes.status === 'fulfilled',
+          applications: applicationsLoaded,
+          environments: environmentsLoaded,
+        },
         tasks,
         reports,
         applications,
@@ -330,7 +495,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
   const journeys = useMemo(() => {
     const groups = new Map<string, CaseEntity[]>()
     for (const item of data.cases) {
-      const journey = item.journey?.trim() || '未分组'
+      const journey = item.journey?.trim() || UNGROUPED_JOURNEY
       const list = groups.get(journey)
       if (list) list.push(item)
       else groups.set(journey, [item])
@@ -383,6 +548,376 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
 
   const hasProject = Boolean(currentProject)
 
+  const sourceKindSummary = sourceKinds
+    .map(([kind, count]) => `${SOURCE_KIND_LABEL[kind] ?? kind} ${count}`)
+    .join(' / ')
+  const anchorTotal = data.sources.reduce((sum, source) => sum + (source.anchor_count ?? 0), 0)
+  const checkedEnvironments = environments.filter((environment) => Boolean(environment.health_checked_at))
+  const unhealthyEnvironments = checkedEnvironments.filter(
+    (environment) => environment.health_status !== 'ok',
+  )
+  const uncheckedEnvironmentCount = environments.length - checkedEnvironments.length
+  const pendingHumanTotal = humanTasks.status === 'ok' ? humanTasks.total : null
+
+  const readinessChecks: ReadinessCheck[] = [
+    {
+      key: 'control-plane',
+      label: '控制面连接',
+      scope: '平台级',
+      state:
+        health.status === 'online'
+          ? 'ready'
+          : health.status === 'checking'
+            ? 'unchecked'
+            : 'not-ready',
+      detail:
+        health.status === 'online'
+          ? `控制进程在线${health.health?.version ? ` · v${health.health.version}` : ''}`
+          : health.status === 'checking'
+            ? '正在检查控制进程健康状态…'
+            : health.error
+              ? `控制进程不可达：${health.error}`
+              : '控制进程不可达',
+      href: '#/overview',
+    },
+  ]
+
+  if (!projectId) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'no-data',
+      detail: '尚未创建或选择项目',
+      href: '#/sources',
+    })
+  } else if (loading && !data.load.applications) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: '正在加载应用与环境配置…',
+      href: '#/sources',
+    })
+  } else if (!data.load.applications) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: '应用列表加载失败，暂无法确认项目配置',
+      href: '#/sources',
+    })
+  } else if (data.applications.length === 0) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'not-ready',
+      detail: '当前项目尚未创建应用',
+      href: '#/sources',
+    })
+  } else if (loading && !data.load.environments) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: `已配置 ${data.applications.length} 个应用；正在加载环境…`,
+      href: '#/sources',
+    })
+  } else if (!data.load.environments) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: `已配置 ${data.applications.length} 个应用；环境列表加载失败`,
+      href: '#/sources',
+    })
+  } else if (environments.length === 0) {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'not-ready',
+      detail: `已配置 ${data.applications.length} 个应用，但尚未配置应用环境`,
+      href: '#/sources',
+    })
+  } else {
+    readinessChecks.push({
+      key: 'project-config',
+      label: '项目与应用配置',
+      scope: '项目级',
+      state: 'ready',
+      detail: `已配置 ${data.applications.length} 个应用 · ${environments.length} 个环境`,
+      href: '#/sources',
+    })
+  }
+
+  if (!projectId) {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'no-data',
+      detail: '尚未创建或选择项目',
+      href: '#/sources',
+    })
+  } else if (loading && !data.load.environments) {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'unchecked',
+      detail: '正在加载环境…',
+      href: '#/sources',
+    })
+  } else if (!data.load.environments) {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'unchecked',
+      detail: '环境列表加载失败，连通性状态未知',
+      href: '#/sources',
+    })
+  } else if (environments.length === 0) {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'no-data',
+      detail: '尚未配置应用环境，无法检查连通性',
+      href: '#/sources',
+    })
+  } else if (unhealthyEnvironments.length > 0) {
+    const names = unhealthyEnvironments
+      .slice(0, 3)
+      .map((environment) => `${environment.name}（${describeEnvironmentHealth(environment).label}）`)
+      .join('、')
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'not-ready',
+      detail: `${unhealthyEnvironments.length} 个环境异常：${names}${
+        unhealthyEnvironments.length > 3 ? ' 等' : ''
+      }${
+        uncheckedEnvironmentCount > 0 ? `；另有 ${uncheckedEnvironmentCount} 个未检查` : ''
+      }`,
+      href: '#/sources',
+    })
+  } else if (checkedEnvironments.length === 0) {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'unchecked',
+      detail: `${environments.length} 个环境均未执行健康检查（health_checked_at 为空）`,
+      href: '#/sources',
+    })
+  } else if (uncheckedEnvironmentCount > 0) {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'unchecked',
+      detail: `${checkedEnvironments.length} 个环境已检查且健康 · ${uncheckedEnvironmentCount} 个未检查`,
+      href: '#/sources',
+    })
+  } else {
+    readinessChecks.push({
+      key: 'environment-health',
+      label: '环境连通性检查',
+      scope: '环境级',
+      state: 'ready',
+      detail: `${environments.length} 个环境最近一次健康检查均为健康`,
+      href: '#/sources',
+    })
+  }
+
+  if (!projectId) {
+    readinessChecks.push({
+      key: 'sources',
+      label: '数据源文档',
+      scope: '项目级',
+      state: 'no-data',
+      detail: '尚未创建或选择项目',
+      href: '#/sources',
+    })
+  } else if (loading && !data.load.sources) {
+    readinessChecks.push({
+      key: 'sources',
+      label: '数据源文档',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: '正在加载数据源…',
+      href: '#/sources',
+    })
+  } else if (!data.load.sources) {
+    readinessChecks.push({
+      key: 'sources',
+      label: '数据源文档',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: '数据源列表加载失败，暂无法确认来源',
+      href: '#/sources',
+    })
+  } else if (data.sources.length === 0) {
+    readinessChecks.push({
+      key: 'sources',
+      label: '数据源文档',
+      scope: '项目级',
+      state: 'not-ready',
+      detail: '尚未配置数据源文档',
+      href: '#/sources',
+    })
+  } else {
+    readinessChecks.push({
+      key: 'sources',
+      label: '数据源文档',
+      scope: '项目级',
+      state: 'ready',
+      detail: `已存储 ${data.sources.length} 个来源文档${
+        sourceKindSummary ? `（${sourceKindSummary}）` : ''
+      }`,
+      href: '#/sources',
+    })
+  }
+
+  if (!projectId) {
+    readinessChecks.push({
+      key: 'cases',
+      label: '基线用例',
+      scope: '项目级',
+      state: 'no-data',
+      detail: '尚未创建或选择项目',
+      href: '#/library',
+    })
+  } else if (loading && !data.load.cases) {
+    readinessChecks.push({
+      key: 'cases',
+      label: '基线用例',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: '正在加载用例…',
+      href: '#/library',
+    })
+  } else if (!data.load.cases) {
+    readinessChecks.push({
+      key: 'cases',
+      label: '基线用例',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: '用例列表加载失败，暂无法确认 active 用例',
+      href: '#/library',
+    })
+  } else if (caseCounts.active > 0) {
+    readinessChecks.push({
+      key: 'cases',
+      label: '基线用例',
+      scope: '项目级',
+      state: 'ready',
+      detail: data.casesTruncated
+        ? `已加载 ${caseCounts.total} / 共 ${data.casesTotal} 条（仅取前 ${MAX_CASE_PAGES} 页）· 其中 active ${caseCounts.active} 条`
+        : `active ${caseCounts.active} 条 · 共 ${data.casesTotal} 条`,
+      href: '#/library',
+    })
+  } else if (data.casesTruncated) {
+    readinessChecks.push({
+      key: 'cases',
+      label: '基线用例',
+      scope: '项目级',
+      state: 'unchecked',
+      detail: `已加载 ${caseCounts.total} / 共 ${data.casesTotal} 条（仅取前 ${MAX_CASE_PAGES} 页），未加载范围可能有 active 用例`,
+      href: '#/library',
+    })
+  } else {
+    readinessChecks.push({
+      key: 'cases',
+      label: '基线用例',
+      scope: '项目级',
+      state: 'not-ready',
+      detail: `当前项目暂无 active 用例（共 ${data.casesTotal} 条）`,
+      href: '#/library',
+    })
+  }
+
+  if (!projectId) {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'no-data',
+      detail: '尚未创建或选择项目',
+      href: '#/report',
+    })
+  } else if (loading && !data.load.tasks) {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'unchecked',
+      detail: '正在加载任务与报告…',
+      href: '#/report',
+    })
+  } else if (!data.load.tasks) {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'unchecked',
+      detail: '任务列表加载失败，暂无法确认最近报告',
+      href: '#/report',
+    })
+  } else if (latestReport) {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'ready',
+      detail: `任务 ${latestReport.task.id} 的报告${
+        latestReport.report.generated_at
+          ? ` · 生成于 ${formatDateTime(latestReport.report.generated_at)}`
+          : ''
+      }${
+        data.reportFailures > 0
+          ? `（另有 ${data.reportFailures} 个最近任务报告加载失败）`
+          : ''
+      }`,
+      href: `#/report?task=${encodeURIComponent(latestReport.task.id)}`,
+    })
+  } else if (data.reportFailures > 0) {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'unchecked',
+      detail: `已检查最近 ${Math.min(data.tasks.length, RECENT_TASK_LIMIT)} 个任务，其中 ${data.reportFailures} 个报告加载失败，暂无法确认最近报告`,
+      href: '#/report',
+    })
+  } else if (data.tasks.length === 0) {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'not-ready',
+      detail: '当前项目暂无任务，尚无报告',
+      href: '#/report',
+    })
+  } else {
+    readinessChecks.push({
+      key: 'latest-report',
+      label: '最近报告',
+      scope: `任务级 · 最近 ${RECENT_TASK_LIMIT} 个任务`,
+      state: 'not-ready',
+      detail: `已检查最近 ${Math.min(data.tasks.length, RECENT_TASK_LIMIT)} 个任务（共 ${data.tasks.length} 个），均未生成报告`,
+      href: '#/report',
+    })
+  }
+
   return (
     <div className="overview-page">
       <header className="page-head">
@@ -409,13 +944,13 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
       </header>
 
       {!hasProject && projectStatus === 'ready' && (
-        <div className="ov-warn-box">尚未创建项目。可在左侧项目切换器中新建项目后查看总览。</div>
+        <div className="ov-warn-box" role="status">尚未创建项目。可在左侧项目切换器中新建项目后查看总览。</div>
       )}
       {projectStatus === 'error' && projectError && (
-        <div className="ov-warn-box">项目列表加载失败：{projectError}</div>
+        <div className="ov-warn-box" role="alert">项目列表加载失败：{projectError}</div>
       )}
       {health.status === 'offline' && (
-        <div className="ov-warn-box">
+        <div className="ov-warn-box" role="alert">
           控制进程不可达：{health.error ?? '请检查服务状态'}
           <button type="button" className="linkbtn" onClick={onRefresh}>
             重新检查
@@ -423,7 +958,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
         </div>
       )}
       {error && (
-        <div className="ov-warn-box">
+        <div className="ov-warn-box" role="alert">
           {error}
           <button type="button" className="linkbtn" onClick={() => setReloadTick((value) => value + 1)}>
             重试
@@ -435,11 +970,32 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
         <div className="kpi">
           <div className="kpi-label">基线用例</div>
           <div className="kpi-value">
-            {caseCounts.active} <small>active</small>
+            {data.load.cases ? (
+              <>
+                {caseCounts.active} <small>active</small>
+              </>
+            ) : (
+              '—'
+            )}
           </div>
           <div className="kpi-note">
-            共 {caseCounts.total} 条 · draft {caseCounts.draft} / reviewed {caseCounts.reviewed} / deprecated{' '}
-            {caseCounts.deprecated}
+            {!data.load.cases ? (
+              loading ? (
+                '正在加载用例…'
+              ) : (
+                '用例列表加载失败，暂无法统计 active 用例'
+              )
+            ) : data.casesTruncated ? (
+              <>
+                已加载 {caseCounts.total} / 共 {data.casesTotal} 条（仅前 {MAX_CASE_PAGES} 页）· active{' '}
+                {caseCounts.active}
+              </>
+            ) : (
+              <>
+                共 {caseCounts.total} 条 · draft {caseCounts.draft} / reviewed {caseCounts.reviewed} /
+                deprecated {caseCounts.deprecated}
+              </>
+            )}
           </div>
         </div>
 
@@ -456,6 +1012,10 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
                 <br />
                 口径：pass ÷ (pass + fail + cannot_verify + blocked + error)
               </>
+            ) : !data.load.tasks ? (
+              '任务列表加载失败，暂无报告判定数据'
+            ) : data.reportFailures > 0 ? (
+              `最近 ${Math.min(data.tasks.length, RECENT_TASK_LIMIT)} 个任务中 ${data.reportFailures} 个报告加载失败，暂无报告判定数据`
             ) : (
               '暂无报告判定数据 · 产生运行并生成报告后显示'
             )}
@@ -480,21 +1040,31 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
                 {Math.max(0, assertionEvidence.required - assertionEvidence.satisfied)} 条 → cannot_verify
               </>
             ) : (
-              '后端未返回断言级证据统计'
+              !data.load.tasks
+                ? '任务列表加载失败，暂无法显示断言级证据统计'
+                : data.reportFailures > 0
+                  ? `最近 ${Math.min(data.tasks.length, RECENT_TASK_LIMIT)} 个任务中 ${data.reportFailures} 个报告加载失败，暂无法显示断言级证据统计`
+                  : latestReportSummary
+                    ? '后端未返回断言级证据统计'
+                    : '暂无报告数据 · 产生运行并生成报告后显示'
             )}
           </div>
         </div>
 
         <div className="kpi">
-          <div className="kpi-label">待人工确认</div>
+          <div className="kpi-label">待人工任务（本项目）</div>
           <div className="kpi-value">
-            {latestReportSummary ? latestReportSummary.human_tasks_pending : '—'}
-            {latestReportSummary && <small>待处理</small>}
+            {pendingHumanTotal !== null ? pendingHumanTotal : '—'}
+            {pendingHumanTotal !== null && <small>待处理</small>}
           </div>
           <div className="kpi-note">
-            {latestReportSummary
-              ? `确认 ${countOf(latestReportSummary.confirmations, 'verdict.confirm')} / 否决 ${countOf(latestReportSummary.confirmations, 'verdict.reject')} / 改判 ${countOf(latestReportSummary.confirmations, 'verdict.override')}`
-              : '暂无报告确认记录'}
+            {!projectId
+              ? '未选择项目'
+              : humanTasks.status === 'error'
+                ? `待人工任务加载失败：${humanTasks.error ?? '未知错误'}`
+                : humanTasks.status === 'loading' || humanTasks.status === 'idle'
+                  ? '正在加载本项目 pending 人工任务…'
+                  : `项目级 status=pending 计数（列表仅取前 ${HUMAN_TASK_LIMIT} 条）· 无确认/否决操作`}
           </div>
         </div>
       </div>
@@ -519,7 +1089,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
             </div>
             <div className="card-b flush">
               {journeys.length === 0 ? (
-                <div className="ov-empty">
+                <div className="ov-empty" role="status">
                   {loading ? '正在加载用例…' : hasProject ? '当前项目暂无带旅程的用例。' : '请先选择项目。'}
                 </div>
               ) : (
@@ -536,7 +1106,19 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
                   <tbody>
                     {journeys.map((journey) => (
                       <tr key={journey.name}>
-                        <td className="ttl">{journey.name}</td>
+                        <td className="ttl">
+                          {journey.name === UNGROUPED_JOURNEY ? (
+                            journey.name
+                          ) : (
+                            <a
+                              className="ov-journey-link"
+                              href={`#/library?journey=${encodeURIComponent(journey.name)}`}
+                              title={`在用例库查看旅程「${journey.name}」的用例`}
+                            >
+                              {journey.name}
+                            </a>
+                          )}
+                        </td>
                         <td className="num">{journey.cases}</td>
                         <td style={{ minWidth: 150 }}>
                           {journey.hasVerdicts && journey.total > 0 ? (
@@ -626,7 +1208,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
             </div>
             <div className="card-b flush">
               {latestRuns.length === 0 ? (
-                <div className="ov-empty">
+                <div className="ov-empty" role="status">
                   {loading ? '正在加载运行…' : '最近任务暂无运行记录。'}
                 </div>
               ) : (
@@ -661,7 +1243,11 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
                         >
                           <td className="id">{run.run_id}</td>
                           <td>{taskLabel(taskId)}</td>
-                          <td>手动</td>
+                          <td>
+                            <span className="ov-muted" title="当前报告接口未提供触发来源字段">
+                              —
+                            </span>
+                          </td>
                           <td>
                             {outcome ? (
                               <span className={`badge ${OUTCOME_BADGE[outcome]}`}>
@@ -691,79 +1277,172 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
           <section className="card" aria-labelledby="ov-sources-title">
             <div className="card-h">
               <h2 className="card-title" id="ov-sources-title">
-                数据源健康
+                数据源概览
               </h2>
               <a className="more" href="#/sources">
                 配置 →
               </a>
             </div>
             <div className="card-b ov-card-b">
-              {data.sources.length === 0 && data.credentials.length === 0 ? (
-                <div className="ov-empty">{loading ? '正在加载数据源…' : '当前项目尚未配置数据源。'}</div>
+              {!data.load.sources || !data.load.credentials ? (
+                loading ? (
+                  <div className="ov-empty">正在加载数据源…</div>
+                ) : (
+                  <div className="ov-empty">数据源或密钥引用加载失败，暂无法显示计数。</div>
+                )
+              ) : data.sources.length === 0 && data.credentials.length === 0 ? (
+                <div className="ov-empty">当前项目尚未配置数据源。</div>
               ) : (
                 <>
                   {sourceKinds.map(([kind, count]) => (
                     <div className="ov-lrow" key={kind}>
-                      <span className="ov-ico ov-ico-ok">✓</span>
                       <span className="name">{SOURCE_KIND_LABEL[kind] ?? kind}</span>
-                      <span className="meta">{count} 个来源</span>
+                      <span className="meta">{count} 个来源文档</span>
                     </div>
                   ))}
                   <div className="ov-lrow">
-                    <span className="ov-ico ov-ico-ok">✓</span>
                     <span className="name">密钥引用</span>
                     <span className="meta">{data.credentials.length} 个 · 只写不读</span>
                   </div>
                   <div className="ov-lrow">
-                    <span className="ov-ico ov-ico-ok">✓</span>
                     <span className="name">解析锚点</span>
-                    <span className="meta">
-                      {data.sources.reduce((sum, source) => sum + (source.anchor_count ?? 0), 0)} 个
-                    </span>
+                    <span className="meta">{anchorTotal} 个</span>
                   </div>
                 </>
               )}
+              <p className="ov-note">
+                PRD、口述、上传、手动与 URL 来源均为已存储文档；当前没有独立的来源连通性探测，
+                以上仅为配置与内容计数，不代表来源“健康”。
+              </p>
             </div>
           </section>
 
-          <section className="card" aria-labelledby="ov-env-title">
+          <section className="card mt" aria-labelledby="ov-human-title">
             <div className="card-h">
-              <h2 className="card-title" id="ov-env-title">
-                环境就绪检查
+              <div>
+                <h2 className="card-title" id="ov-human-title">
+                  待人工任务
+                </h2>
+                <p className="card-sub">本项目 · pending · 只读直达报告</p>
+              </div>
+              <span className="more">
+                {pendingHumanTotal !== null ? `共 ${pendingHumanTotal} 条` : '—'}
+              </span>
+            </div>
+            <div className="card-b ov-card-b" style={{ paddingTop: 6 }}>
+              {!projectId ? (
+                <div className="ov-empty">请先选择项目。</div>
+              ) : humanTasks.status === 'error' ? (
+                <div className="ov-warn-box" role="alert">
+                  待人工任务加载失败：{humanTasks.error ?? '未知错误'}
+                  <button
+                    type="button"
+                    className="linkbtn"
+                    onClick={() => setReloadTick((value) => value + 1)}
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : humanTasks.status === 'loading' || humanTasks.status === 'idle' ? (
+                <div className="ov-empty" role="status">正在加载待人工任务…</div>
+              ) : humanTasks.tasks.length === 0 ? (
+                <div className="ov-empty">当前项目没有 pending 待人工任务。</div>
+              ) : (
+                humanTasks.tasks.slice(0, HUMAN_TASK_LIMIT).map((task) => (
+                  <a
+                    key={task.id}
+                    className="ov-mini"
+                    href={`#/report?task=${encodeURIComponent(task.task_id)}&human=${encodeURIComponent(task.id)}`}
+                  >
+                    <span className="badge b-cv">待处理</span>
+                    <span className="ov-mini-body">
+                      <span className="ov-mini-t">{task.title || task.id}</span>
+                      <span className="ov-mini-s">
+                        {task.id} · 任务 {task.task_id} ·{' '}
+                        {HUMAN_KIND_LABEL[task.kind] ?? task.kind} · {formatDateTime(task.created_at)}
+                      </span>
+                    </span>
+                  </a>
+                ))
+              )}
+              {humanTasks.status === 'ok' &&
+                pendingHumanTotal !== null &&
+                pendingHumanTotal > humanTasks.tasks.length && (
+                  <p className="ov-note">
+                    仅显示前 {humanTasks.tasks.length} 条；共 {pendingHumanTotal} 条 pending 待人工任务。
+                  </p>
+                )}
+            </div>
+          </section>
+
+          <section className="card mt" aria-labelledby="ov-ready-title">
+            <div className="card-h">
+              <h2 className="card-title" id="ov-ready-title">
+                项目就绪检查
               </h2>
               <span className="more">{primaryEnv ? primaryEnv.name : '未配置环境'}</span>
             </div>
             <div className="card-b ov-card-b">
+              {readinessChecks.map((check) => {
+                const icon = READINESS_ICON[check.state]
+                return (
+                  <a className="ov-check" href={check.href} key={check.key}>
+                    <span className={`ov-ico ov-ico-${icon.tone}`} aria-hidden="true">
+                      {icon.glyph}
+                    </span>
+                    <span className="ov-check-body">
+                      <span className="ov-check-title">
+                        {check.label}
+                        <span className="ov-scope">{check.scope}</span>
+                      </span>
+                      <span className="ov-check-detail">{check.detail}</span>
+                    </span>
+                    <span className={`badge ${READINESS_BADGE[check.state]}`}>
+                      {READINESS_LABEL[check.state]}
+                    </span>
+                  </a>
+                )
+              })}
+              <h3 className="ov-subhead">环境连通性（逐环境最近一次检查）</h3>
               {environments.length === 0 ? (
                 <div className="ov-empty">
-                  {loading ? '正在加载环境…' : '当前项目尚未配置应用环境。'}
+                  {!data.load.environments && loading
+                    ? '正在加载环境…'
+                    : !projectId
+                      ? '请先选择项目。'
+                      : !data.load.applications
+                        ? '应用列表加载失败，暂无法显示环境。'
+                        : !data.load.environments
+                          ? '环境列表加载失败，暂无法显示环境。'
+                          : '当前项目尚未配置应用环境。'}
                 </div>
               ) : (
                 environments.slice(0, 5).map((environment) => {
-                  const tone =
-                    environment.health_status === 'ok'
-                      ? 'ok'
-                      : environment.health_status === 'unknown'
-                        ? 'idle'
-                        : 'warn'
+                  const health = describeEnvironmentHealth(environment)
                   return (
                     <div className="ov-lrow" key={environment.id}>
-                      <span className={`ov-ico ov-ico-${tone}`}>
-                        {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '·'}
+                      <span className={`ov-ico ov-ico-${health.tone}`} aria-hidden="true">
+                        {health.tone === 'ok' ? '✓' : health.tone === 'warn' ? '!' : '·'}
                       </span>
                       <span className="name">
                         {environment.name}
                         <span className="ov-env-url">{environment.base_url}</span>
                       </span>
                       <span className="meta">
-                        {HEALTH_LABEL[environment.health_status] ?? environment.health_status}
+                        {health.label}
                         {environment.health_checked_at
                           ? ` · ${formatDateTime(environment.health_checked_at)}`
-                          : ''}
+                          : ' · 尚未执行健康检查'}
                       </span>
                     </div>
                   )
                 })
+              )}
+              {environments.length > 0 && !data.load.environments && (
+                <p className="ov-note">部分应用的环境列表加载失败，以上仅显示已加载的环境。</p>
+              )}
+              {environments.length > 5 && (
+                <p className="ov-note">仅显示前 5 个环境，共 {environments.length} 个。</p>
               )}
             </div>
           </section>

@@ -77,11 +77,17 @@ def test_defaults_match_plan_table() -> None:
 def test_repo_config_matches_defaults() -> None:
     cfg = load_config(REPO_ROOT / "config.toml", env={})
     defaults = AppConfig()
-    # [model] 允许仓库本地指定提供方（密钥本体仍只经环境变量）；其余段必须与计划默认一致。
+    # [model] 允许仓库本地指定提供方（密钥本体仍只经环境变量）；
+    # [runner].explore_allowed_domains 是本机探索白名单（默认留空，仓库配置可按需放开外域）。
+    # 其余段必须与计划默认一致。
     assert cfg.model.base_url.startswith("https://")
     assert cfg.model.model
     assert cfg.model.api_key_env
-    assert cfg.model_dump(exclude={"model"}) == defaults.model_dump(exclude={"model"})
+    actual = cfg.model_dump(exclude={"model"})
+    actual["runner"].pop("explore_allowed_domains", None)
+    expected = defaults.model_dump(exclude={"model"})
+    expected["runner"].pop("explore_allowed_domains", None)
+    assert actual == expected
 
 
 def test_file_override_keeps_other_defaults(tmp_path: Path) -> None:

@@ -13,19 +13,32 @@ import time
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from traceproof.api.app import create_app
+from traceproof.db.models import CaseExecutionRow, RunRow
 
 pytestmark = pytest.mark.integration
 
 PASS_CASE = "TC-RUN-PASS"
 FAIL_CASE = "TC-RUN-FAIL"
-SUMMARY_KEYS = {"total", "passed", "failed", "error", "blocked", "cannot_verify"}
+SUMMARY_KEYS = {
+    "total",
+    "passed",
+    "failed",
+    "error",
+    "blocked",
+    "cannot_verify",
+    "verdicts",
+    "verdict",
+}
+VERDICT_KEYS = {"pass", "fail", "error", "blocked", "cannot_verify"}
 
 
 # ------------------------------------------------------------------ 演示 SUT / 客户端
@@ -272,13 +285,18 @@ def test_run_from_set_executes_and_writes_back(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 0, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": None,
         }
         pending = queued_body["case_executions"]
         assert len(pending) == 1
         assert pending[0]["case_id"] == PASS_CASE
         assert pending[0]["case_version"] == 1
-        assert pending[0]["status"] == "pending"
+        assert pending[0]["case_version_id"] and pending[0]["case_version_id"].startswith("CV-")
+        assert pending[0]["status"] == "queued"
         assert pending[0]["flaky"] is False
+        assert pending[0]["cost_usd"] == 0.0
+        assert pending[0]["duration_ms"] == 0
         assert pending[0]["attempts"] == []
         assert pending[0]["verdict_id"] is None
 
@@ -294,13 +312,19 @@ def test_run_from_set_executes_and_writes_back(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 1, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": "pass",
         }
+        assert set(done["summary"]["verdicts"]) == VERDICT_KEYS
         assert done["started_at"] and done["ended_at"]
         assert set(done["summary"]) == SUMMARY_KEYS
 
         case = done["case_executions"][0]
-        assert case["status"] == "pass"
+        assert case["case_version_id"] and case["case_version_id"].startswith("CV-")
+        assert case["status"] == "passed"
         assert case["flaky"] is False
+        assert isinstance(case["cost_usd"], float)
+        assert isinstance(case["duration_ms"], int) and case["duration_ms"] >= 0
         assert case["verdict_id"] and case["verdict_id"].startswith("VRD-")
         assert len(case["attempts"]) == 1
         attempt = case["attempts"][0]
@@ -502,8 +526,8 @@ def test_single_regression_task_aggregates_multiple_runs(
         assert passed["summary"]["failed"] == 0
         assert failed["summary"]["failed"] == 1
         assert failed["summary"]["passed"] == 0
-        assert passed["case_executions"][0]["status"] == "pass"
-        assert failed["case_executions"][0]["status"] == "fail"
+        assert passed["case_executions"][0]["status"] == "passed"
+        assert failed["case_executions"][0]["status"] == "failed"
         assert failed["case_executions"][0]["verdict_id"]
         assert passed["manifest_id"] != failed["manifest_id"]
 
@@ -558,8 +582,19 @@ def test_task_report_aggregates_multi_case_run(
 
         queued = client.get(f"/api/runs/{run_id}")
         assert queued.status_code == 200, queued.text
-        assert queued.json()["summary"]["total"] == 2
-        assert len(queued.json()["case_executions"]) == 2
+        queued_body = queued.json()
+        assert queued_body["summary"] == {
+            "total": 2,
+            "passed": 0,
+            "failed": 0,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+            "verdicts": {"pass": 0, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": None,
+        }
+        assert len(queued_body["case_executions"]) == 2
+        assert {item["status"] for item in queued_body["case_executions"]} == {"queued"}
 
         started = client.post(f"/api/tasks/{task_id}/start")
         assert started.status_code == 202, started.text
@@ -573,11 +608,17 @@ def test_task_report_aggregates_multi_case_run(
             "error": 0,
             "blocked": 0,
             "cannot_verify": 0,
+            "verdicts": {"pass": 1, "fail": 1, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": None,
         }
         executions = {item["case_id"]: item for item in done["case_executions"]}
-        assert executions[PASS_CASE]["status"] == "pass"
-        assert executions[FAIL_CASE]["status"] == "fail"
+        assert executions[PASS_CASE]["status"] == "passed"
+        assert executions[FAIL_CASE]["status"] == "failed"
         assert executions[PASS_CASE]["verdict_id"] != executions[FAIL_CASE]["verdict_id"]
+        for execution in executions.values():
+            assert execution["case_version_id"] and execution["case_version_id"].startswith("CV-")
+            assert isinstance(execution["cost_usd"], float)
+            assert isinstance(execution["duration_ms"], int)
 
         _wait_task(client, task_id, {"waiting_human", "succeeded"})
         report_response = client.get(f"/api/tasks/{task_id}/report")
@@ -590,11 +631,11 @@ def test_task_report_aggregates_multi_case_run(
         assert entry["verdict"] is None
         case_results = {item["case_id"]: item for item in entry["case_results"]}
         assert set(case_results) == {PASS_CASE, FAIL_CASE}
-        assert case_results[PASS_CASE]["status"] == "pass"
+        assert case_results[PASS_CASE]["status"] == "passed"
         assert case_results[PASS_CASE]["verdict"]["outcome"] == "pass"
         assert case_results[PASS_CASE]["verdict"]["id"] == executions[PASS_CASE]["verdict_id"]
         assert case_results[PASS_CASE]["evidence_pack"]["items"]
-        assert case_results[FAIL_CASE]["status"] == "fail"
+        assert case_results[FAIL_CASE]["status"] == "failed"
         assert case_results[FAIL_CASE]["verdict"]["outcome"] == "fail"
         assert case_results[FAIL_CASE]["verdict"]["id"] == executions[FAIL_CASE]["verdict_id"]
         assert case_results[FAIL_CASE]["evidence_pack"]["items"]
@@ -612,6 +653,227 @@ def test_task_report_aggregates_multi_case_run(
         focus = client.get(f"/api/runs/{run_id}/report")
         assert focus.status_code == 200, focus.text
         assert focus.json()["focus_run_id"] == run_id
+
+
+# ------------------------------------------------------------------ 场景 5b：改判一致性
+
+
+def test_override_verdict_keeps_case_execution_and_aggregates_consistent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, demo_sut_url: str
+) -> None:
+    _set_defects(demo_sut_url, [])
+    _reset_demo(demo_sut_url)
+    with _client(tmp_path, monkeypatch, demo_sut_url) as client:
+        _setup_project(client)
+        _create_active_case(client, FAIL_CASE, expected="¥1.00")
+        created = client.post("/api/runs", json={"case_ids": [FAIL_CASE], "env": "demo"})
+        assert created.status_code == 202, created.text
+        run_id = created.json()["run_id"]
+        task_id = created.json()["task_id"]
+
+        started = client.post(f"/api/tasks/{task_id}/start")
+        assert started.status_code == 202, started.text
+        done = _wait_run(client, run_id, {"completed", "failed"})
+        assert done["status"] == "completed", done
+        assert done["summary"]["verdict"] == "fail"
+        assert done["summary"]["verdicts"] == {
+            "pass": 0,
+            "fail": 1,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+        }
+        execution = done["case_executions"][0]
+        old_verdict_id = execution["verdict_id"]
+        assert old_verdict_id and old_verdict_id.startswith("VRD-")
+
+        _wait_task(client, task_id, {"waiting_human", "succeeded"})
+        report_before = client.get(f"/api/tasks/{task_id}/report")
+        assert report_before.status_code == 200, report_before.text
+        assert report_before.json()["summary"]["by_outcome"]["fail"] == 1
+
+        overridden = client.post(
+            f"/api/verdicts/{old_verdict_id}/override",
+            json={"outcome": "cannot_verify", "comment": "人工复核：先转待查", "actor": "qa"},
+        )
+        assert overridden.status_code == 200, overridden.text
+        override_body = overridden.json()
+        new_verdict_id = override_body["verdict_id"]
+        assert new_verdict_id != old_verdict_id
+        assert override_body["outcome"] == "cannot_verify"
+        assert override_body["supersedes_id"] == old_verdict_id
+
+        run_after = client.get(f"/api/runs/{run_id}")
+        assert run_after.status_code == 200, run_after.text
+        run_after_body = run_after.json()
+        updated_execution = run_after_body["case_executions"][0]
+        assert updated_execution["id"] == execution["id"]
+        assert updated_execution["verdict_id"] == new_verdict_id
+        assert updated_execution["status"] == "cannot_verify"
+        assert run_after_body["summary"] == {
+            "total": 1,
+            "passed": 0,
+            "failed": 0,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 1,
+            "verdicts": {
+                "pass": 0,
+                "fail": 0,
+                "error": 0,
+                "blocked": 0,
+                "cannot_verify": 1,
+            },
+            "verdict": "cannot_verify",
+        }
+
+        listed = client.get("/api/runs")
+        assert listed.status_code == 200, listed.text
+        item = next(entry for entry in listed.json()["items"] if entry["run_id"] == run_id)
+        assert item == run_after_body
+
+        old_verdict = client.get(f"/api/verdicts/{old_verdict_id}")
+        assert old_verdict.status_code == 200, old_verdict.text
+        assert old_verdict.json()["outcome"] == "fail"
+
+        report_after = client.get(f"/api/tasks/{task_id}/report")
+        assert report_after.status_code == 200, report_after.text
+        report_after_body = report_after.json()
+        assert report_after_body["summary"]["by_outcome"] == {
+            "pass": 0,
+            "fail": 0,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 1,
+        }
+        assert report_after_body["summary"]["total_verdicts"] == 1
+        entry = report_after_body["runs"][0]
+        assert entry["verdict"]["id"] == new_verdict_id
+        assert entry["verdict"]["outcome"] == "cannot_verify"
+        assert entry["case_results"][0]["case_execution_id"] == execution["id"]
+        assert entry["case_results"][0]["status"] == "cannot_verify"
+        assert entry["case_results"][0]["verdict"]["id"] == new_verdict_id
+        assert entry["summary"]["failed"] == 0
+        assert entry["summary"]["cannot_verify"] == 1
+        assert entry["summary"]["verdicts"] == run_after_body["summary"]["verdicts"]
+
+        confirmed = client.post(
+            f"/api/verdicts/{new_verdict_id}/confirm", json={"comment": "确认改判", "actor": "qa"}
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        rejected = client.post(
+            f"/api/verdicts/{new_verdict_id}/reject", json={"comment": "保留人工结论", "actor": "qa"}
+        )
+        assert rejected.status_code == 200, rejected.text
+        after_decisions = client.get(f"/api/runs/{run_id}").json()
+        assert after_decisions["case_executions"][0]["verdict_id"] == new_verdict_id
+        assert after_decisions["case_executions"][0]["status"] == "cannot_verify"
+        assert after_decisions["summary"] == run_after_body["summary"]
+        report_decided = client.get(f"/api/tasks/{task_id}/report").json()
+        assert report_decided["summary"]["by_outcome"] == report_after_body["summary"]["by_outcome"]
+
+        fail_override = client.post(
+            f"/api/verdicts/{new_verdict_id}/override",
+            json={"outcome": "fail", "comment": "复核后改判失败", "actor": "qa"},
+        )
+        assert fail_override.status_code == 200, fail_override.text
+        fail_verdict_id = fail_override.json()["verdict_id"]
+        with Session(client.app.state.store.engine) as session:
+            row = session.get(CaseExecutionRow, execution["id"])
+            assert row is not None
+            assert row.verdict_id == fail_verdict_id
+            assert row.status == "fail"
+        run_failed = client.get(f"/api/runs/{run_id}").json()
+        assert run_failed["case_executions"][0]["status"] == "failed"
+        assert run_failed["summary"] == {
+            "total": 1,
+            "passed": 0,
+            "failed": 1,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+            "verdicts": {"pass": 0, "fail": 1, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": "fail",
+        }
+        report_failed = client.get(f"/api/tasks/{task_id}/report").json()
+        assert report_failed["summary"]["by_outcome"]["fail"] == 1
+
+        pass_override = client.post(
+            f"/api/verdicts/{fail_verdict_id}/override",
+            json={"outcome": "pass", "comment": "复核后改判通过", "actor": "qa"},
+        )
+        assert pass_override.status_code == 200, pass_override.text
+        pass_verdict_id = pass_override.json()["verdict_id"]
+        with Session(client.app.state.store.engine) as session:
+            row = session.get(CaseExecutionRow, execution["id"])
+            assert row is not None
+            assert row.verdict_id == pass_verdict_id
+            assert row.status == "pass"
+        run_passed = client.get(f"/api/runs/{run_id}").json()
+        assert run_passed["case_executions"][0]["status"] == "passed"
+        assert run_passed["summary"] == {
+            "total": 1,
+            "passed": 1,
+            "failed": 0,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+            "verdicts": {"pass": 1, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": "pass",
+        }
+        report_passed = client.get(f"/api/tasks/{task_id}/report").json()
+        assert report_passed["summary"]["by_outcome"]["pass"] == 1
+
+
+def test_run_without_case_executions_uses_stored_summary_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, demo_sut_url: str
+) -> None:
+    _set_defects(demo_sut_url, [])
+    with _client(tmp_path, monkeypatch, demo_sut_url) as client:
+        store = client.app.state.store
+        at = datetime(2026, 12, 26, tzinfo=UTC)
+        with Session(store.engine) as session, session.begin():
+            session.add(
+                RunRow(
+                    id="RUN-261226-LEGACY",
+                    task_id=None,
+                    manifest_id=None,
+                    env="demo",
+                    status="completed",
+                    summary_json=json.dumps(
+                        {
+                            "total": 2,
+                            "passed": 1,
+                            "failed": 1,
+                            "error": 0,
+                            "blocked": 0,
+                            "cannot_verify": 0,
+                        }
+                    ),
+                    cost_usd=0.5,
+                    created_at=at,
+                    ended_at=at,
+                )
+            )
+
+        response = client.get("/api/runs/RUN-261226-LEGACY")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["case_executions"] == []
+        assert body["summary"] == {
+            "total": 2,
+            "passed": 1,
+            "failed": 1,
+            "error": 0,
+            "blocked": 0,
+            "cannot_verify": 0,
+            "verdicts": {"pass": 0, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+            "verdict": None,
+        }
+        listed = client.get("/api/runs")
+        assert listed.status_code == 200, listed.text
+        items = [item for item in listed.json()["items"] if item["run_id"] == "RUN-261226-LEGACY"]
+        assert items == [body]
 
 
 # ------------------------------------------------------------------ 场景 6：运行列表（项目 / 状态过滤）

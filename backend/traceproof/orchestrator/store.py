@@ -974,20 +974,42 @@ class OrchestrationStore(EvidenceReportMixin):
     # ------------------------------------------------------------ 查询
 
     def list_human_tasks(
-        self, *, status: HumanTaskStatus | str | None = None, limit: int = 100
+        self,
+        *,
+        status: HumanTaskStatus | str | None = None,
+        project_id: str | None = None,
+        limit: int = 100,
     ) -> list[dict[str, Any]]:
         with self._session() as session:
             stmt = select(HumanTaskRow).order_by(HumanTaskRow.created_at.desc(), HumanTaskRow.id.desc())
             if status is not None:
                 stmt = stmt.where(HumanTaskRow.status == HumanTaskStatus(status).value)
+            if project_id:
+                stmt = stmt.join(TaskRow, TaskRow.id == HumanTaskRow.task_id).where(
+                    TaskRow.project_id == project_id
+                )
             stmt = stmt.limit(limit)
             return [_human_to_dict(row) for row in session.scalars(stmt)]
+
+    def count_human_tasks(
+        self, *, status: HumanTaskStatus | str | None = None, project_id: str | None = None
+    ) -> int:
+        with self._session() as session:
+            stmt = select(func.count()).select_from(HumanTaskRow)
+            if status is not None:
+                stmt = stmt.where(HumanTaskRow.status == HumanTaskStatus(status).value)
+            if project_id:
+                stmt = stmt.join(TaskRow, TaskRow.id == HumanTaskRow.task_id).where(
+                    TaskRow.project_id == project_id
+                )
+            return int(session.scalar(stmt) or 0)
 
     def list_tasks(
         self,
         *,
         status: TaskStatus | str | None = None,
         project_id: str | None = None,
+        task_type: TaskType | str | None = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         with self._session() as session:
@@ -996,6 +1018,9 @@ class OrchestrationStore(EvidenceReportMixin):
                 stmt = stmt.where(TaskRow.status == TaskStatus(status).value)
             if project_id:
                 stmt = stmt.where(TaskRow.project_id == project_id)
+            if task_type is not None:
+                type_value = task_type.value if isinstance(task_type, TaskType) else task_type
+                stmt = stmt.where(TaskRow.type == type_value)
             rows = list(session.scalars(stmt.limit(limit)))
             out: list[dict[str, Any]] = []
             for row in rows:

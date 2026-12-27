@@ -13,6 +13,7 @@ export interface ExploreDemoModel {
 export interface ExploreDemoModelResponse {
   model: ExploreDemoModel
   default_task: string
+  allowed_domains: string[]
 }
 
 export interface ExploreResultStep {

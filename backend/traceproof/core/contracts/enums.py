@@ -68,6 +68,33 @@ class CaseStatus(StrEnum):
     DEPRECATED = "deprecated"
 
 
+class CaseExecutionApiStatus(StrEnum):
+    """`case_executions[].status` / `case_results[].status` 的 API 输出状态枚举。"""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    PASSED = "passed"
+    FAILED = "failed"
+    ERROR = "error"
+    BLOCKED = "blocked"
+    CANNOT_VERIFY = "cannot_verify"
+
+
+#: `CaseExecutionRow.status` 内部值 → API 契约状态值。
+_CASE_EXECUTION_STATUS_TO_API: dict[str, str] = {
+    "pending": CaseExecutionApiStatus.QUEUED.value,
+    "pass": CaseExecutionApiStatus.PASSED.value,
+    "fail": CaseExecutionApiStatus.FAILED.value,
+}
+
+
+def to_api_case_execution_status(status: str | None) -> str | None:
+    """把 DB 内部用例执行状态规范为 API 契约状态；`None` 与未知值保持原样。"""
+    if status is None:
+        return None
+    return _CASE_EXECUTION_STATUS_TO_API.get(status, status)
+
+
 class AssertionKind(StrEnum):
     """断言类型。"""
 

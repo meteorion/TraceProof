@@ -75,6 +75,24 @@
   font-weight: 500;
 }
 
+/* 核心旅程 → 用例库 journey 深链 */
+.overview-page .ov-journey-link {
+  color: var(--brand-ink, var(--brand));
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+
+.overview-page .ov-journey-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.overview-page .ov-journey-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .overview-page .ov-tbl tbody tr.click {
   cursor: pointer;
 }
@@ -202,6 +220,82 @@
   color: var(--muted);
   font-size: 11.5px;
   white-space: nowrap;
+}
+
+.overview-page .ov-note {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* 就绪检查项：整行语义链接，状态徽标在右侧，scope 标注口径 */
+.overview-page .ov-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  font-size: 12.5px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.overview-page .ov-check:last-of-type {
+  border-bottom: 0;
+}
+
+.overview-page .ov-check:hover .ov-check-title {
+  color: var(--brand-ink);
+}
+
+.overview-page .ov-check:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.overview-page .ov-check-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.overview-page .ov-check-title {
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.overview-page .ov-scope {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.overview-page .ov-check-detail {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.overview-page .ov-check .badge {
+  flex: 0 0 auto;
+}
+
+.overview-page .ov-subhead {
+  margin: 10px 0 2px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 .overview-page .ov-env-url {

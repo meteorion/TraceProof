@@ -19,6 +19,7 @@ max_retries = 1             # 仅瞬时错误自动重试次数；断言失败�
 allow_real_env = false      # 仅 V8 沙箱验收通过后才可置 true
 cases_dir = "examples/cases"  # 手写 / 编译用例目录（先按 cwd，再按仓库根）
 demo_base_url = "http://127.0.0.1:8790"  # Phase 0 唯一允许运行的 demo SUT 地址
+explore_allowed_domains = "baidu.com"  # UI 自动化探索额外允许的外部域名（逗号分隔，支持子域；如 "baidu.com"）
 
 [sandbox]
 enabled = false                     # true 时生产 RegressionExecutor 经每任务 Docker 沙箱执行；allow_real_env=true 强制沙箱

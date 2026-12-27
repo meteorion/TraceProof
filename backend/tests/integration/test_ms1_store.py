@@ -650,6 +650,62 @@ def test_waiting_human_task_survives_worker_restart(tmp_path: Path) -> None:
         store2.close()
 
 
+def test_human_tasks_store_filter_by_project_before_limit(tmp_path: Path) -> None:
+    store = _open(tmp_path, "human-filter.db")
+    try:
+        worker = OrchestratorWorker(store, executor=FakeExecutor(), owner="w1", lease_ttl=5.0)
+        task_ids: dict[str, list[str]] = {"demo": [], "other": []}
+        for project_id in ("demo", "other", "demo"):
+            created = store.create_task(task_type="regression", env="demo", project_id=project_id)
+            task_ids[project_id].append(created.task.id)
+            store.start_task(created.task.id)
+        assert asyncio.run(worker.run_until_idle()) == 3
+
+        demo = store.list_human_tasks(project_id="demo", status="pending")
+        other = store.list_human_tasks(project_id="other", status="pending")
+        assert {item["task_id"] for item in demo} == set(task_ids["demo"])
+        assert {item["task_id"] for item in other} == set(task_ids["other"])
+        assert store.count_human_tasks(project_id="demo", status="pending") == 2
+        assert store.count_human_tasks(project_id="other", status="pending") == 1
+        assert store.count_human_tasks(status="pending") == 3
+        assert len(store.list_human_tasks(project_id="demo", limit=1)) == 1
+        assert store.list_human_tasks(project_id="ghost") == []
+        assert store.count_human_tasks(project_id="ghost") == 0
+        assert len(store.list_human_tasks()) == 3
+    finally:
+        store.close()
+
+
+def test_list_tasks_filter_by_type_before_limit(tmp_path: Path) -> None:
+    store = _open(tmp_path, "task-type-filter.db")
+    try:
+        generate = store.create_task(task_type="generate", entry="prd", env="demo", project_id="demo")
+        regression_a = store.create_task(task_type="regression", env="demo", project_id="demo")
+        regression_b = store.create_task(task_type="regression", env="demo", project_id="other")
+        eval_task = store.create_task(task_type="eval", env="demo", project_id="demo")
+
+        assert {t["id"] for t in store.list_tasks(task_type="generate")} == {generate.task.id}
+        assert {t["id"] for t in store.list_tasks(task_type="regression")} == {
+            regression_a.task.id,
+            regression_b.task.id,
+        }
+        assert {t["id"] for t in store.list_tasks(task_type="regression", project_id="demo")} == {
+            regression_a.task.id
+        }
+        # 过滤先于 limit：即使更新的任务不匹配，也能返回匹配类型的任务
+        assert {t["id"] for t in store.list_tasks(task_type="generate", limit=1)} == {generate.task.id}
+        assert store.list_tasks(task_type="diagnose") == []
+        assert store.list_tasks(task_type="bogus") == []
+        assert {t["id"] for t in store.list_tasks()} == {
+            generate.task.id,
+            regression_a.task.id,
+            regression_b.task.id,
+            eval_task.task.id,
+        }
+    finally:
+        store.close()
+
+
 def test_generate_and_eval_stage_shapes(tmp_path: Path) -> None:
     store = _open(tmp_path, "shapes.db")
     try:

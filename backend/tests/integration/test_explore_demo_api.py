@@ -43,6 +43,8 @@ def demo_client(temp_storage: Any, monkeypatch: pytest.MonkeyPatch) -> TestClien
         )
 
     monkeypatch.setattr("traceproof.api.explore_demo_routes.run_browser_use_explore", fake_runner)
+    # 与仓库 config.toml 解耦：默认夹具不放开外部域名白名单。
+    monkeypatch.setenv("TRACEPROOF_RUNNER__EXPLORE_ALLOWED_DOMAINS", "")
     with TestClient(create_app()) as client:
         yield client
 
@@ -129,3 +131,44 @@ def test_explore_demo_run_lifecycle_and_screenshot(demo_client: TestClient) -> N
 def test_explore_demo_rejects_invalid_input(demo_client: TestClient, payload: dict[str, Any]) -> None:
     response = demo_client.post("/api/explore-demo/runs", json=payload)
     assert response.status_code in (400, 422), response.text
+
+
+def test_explore_demo_allowlisted_external_target_requires_task(
+    temp_storage: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fake_runner(plan: ExplorePlan, *, config: Any, run_dir: Path) -> ExploreResult:
+        return ExploreResult(status="ok", plan=plan, final_result="百度搜索成功")
+
+    monkeypatch.setenv("TRACEPROOF_RUNNER__EXPLORE_ALLOWED_DOMAINS", "baidu.com")
+    monkeypatch.setattr("traceproof.api.explore_demo_routes.run_browser_use_explore", fake_runner)
+    with TestClient(create_app()) as client:
+        model = client.get("/api/explore-demo/model")
+        assert model.status_code == 200
+        assert model.json()["allowed_domains"] == ["baidu.com"]
+
+        missing_task = client.post(
+            "/api/explore-demo/runs",
+            json={"target_url": "https://www.baidu.com/s?wd=traceproof", "headless": True},
+        )
+        assert missing_task.status_code == 422, missing_task.text
+        assert "需要填写任务说明" in missing_task.json()["error"]["message"]
+
+        created = client.post(
+            "/api/explore-demo/runs",
+            json={
+                "target_url": "https://www.baidu.com/s?wd=traceproof",
+                "task": "搜索 traceproof",
+                "headless": True,
+            },
+        )
+        assert created.status_code == 202, created.text
+        plan = created.json()["plan"]
+        assert plan["target_url"] == "https://www.baidu.com/s?wd=traceproof"
+        assert plan["task"] == "搜索 traceproof"
+        assert plan["domain_allowlist"] == ["www.baidu.com", "*.baidu.com"]
+
+        blocked = client.post(
+            "/api/explore-demo/runs",
+            json={"target_url": "https://evil.example/login", "task": "x"},
+        )
+        assert blocked.status_code in (400, 422), blocked.text

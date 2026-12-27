@@ -122,6 +122,12 @@ def create_task(
 def list_tasks(
     request: Request,
     status: str | None = Query(default=None, description="按状态过滤，如 pending_execution / running"),
+    task_type: str | None = Query(
+        default=None,
+        alias="type",
+        max_length=32,
+        description="按任务类型过滤，如 generate / regression / eval",
+    ),
     project_id: str | None = Query(default=None, max_length=40, description="按项目过滤"),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, Any]:
@@ -133,7 +139,7 @@ def list_tasks(
         except ValueError:
             allowed = ", ".join(item.value for item in TaskStatus)
             raise InvalidInputError(f"未知任务状态 {status!r}（可选：{allowed}）") from None
-    tasks = store.list_tasks(status=status_value, project_id=project_id, limit=limit)
+    tasks = store.list_tasks(status=status_value, project_id=project_id, task_type=task_type, limit=limit)
     return {"tasks": tasks, "total": len(tasks)}
 
 
@@ -164,13 +170,15 @@ def cancel_task(task_id: str, request: Request) -> dict[str, Any]:
 def list_human_tasks(
     request: Request,
     status: str | None = Query(default=None),
+    project_id: str | None = Query(default=None, max_length=40, description="按项目过滤（经任务归属）"),
     limit: int = Query(default=100, ge=1, le=200),
 ) -> dict[str, Any]:
     store = _store(request)
     if status is not None and status not in {"pending", "resolved", "cancelled", "expired"}:
         raise InvalidInputError(f"未知人工待办状态 {status!r}")
-    items = store.list_human_tasks(status=status, limit=limit)
-    return {"human_tasks": items, "total": len(items)}
+    items = store.list_human_tasks(status=status, project_id=project_id, limit=limit)
+    total = store.count_human_tasks(status=status, project_id=project_id)
+    return {"human_tasks": items, "total": total}
 
 
 @router.post("/human-tasks/{human_task_id}/resolve")

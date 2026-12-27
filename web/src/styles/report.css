@@ -828,6 +828,33 @@
   font-weight: 400;
 }
 
+/* case 深链定位：当前运行用例表 / 非 pass 问题表中的目标行 */
+.report-page .tbl tr.case-row-target {
+  scroll-margin-block: 96px;
+}
+
+.report-page .tbl tr.case-row-target td {
+  background: var(--brand-soft);
+}
+
+.report-page .tbl tr.case-row-target td:first-child {
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.report-page .case-target-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--brand-line);
+  border-radius: 999px;
+  color: var(--brand-ink);
+  background: var(--panel);
+  font-size: 10.5px;
+  line-height: 1.6;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 /* 待人工确认 */
 .report-page .human-row {
   display: flex;
@@ -844,6 +871,37 @@
 .report-page .human-row:last-child {
   border-bottom: 0;
   padding-bottom: 0;
+}
+
+.report-page .human-row-target {
+  margin: 4px -8px;
+  padding: 8px;
+  border-bottom-color: var(--brand-line);
+  border-radius: 6px;
+  background: var(--brand-soft);
+  box-shadow: inset 3px 0 0 var(--brand);
+  scroll-margin-block: 96px;
+}
+
+.report-page .human-row-target:first-child {
+  padding-top: 8px;
+}
+
+.report-page .human-row-target:last-child {
+  padding-bottom: 8px;
+}
+
+.report-page .human-target-tag {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 1px 6px;
+  border: 1px solid var(--brand-line);
+  border-radius: 999px;
+  color: var(--brand-ink);
+  background: var(--panel);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 .report-page .human-main {
@@ -1078,5 +1136,189 @@
 
   .report-page .summary-note {
     margin-left: 0;
+  }
+}
+
+/* ---------- PDF 导出（浏览器打印） ---------- */
+.report-page .print-modal {
+  width: 560px;
+}
+
+.report-page .print-tip {
+  margin: 0;
+  border-left-color: var(--brand);
+}
+
+.report-page .print-tip .k {
+  color: var(--brand-ink);
+}
+
+.report-page .print-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.report-page .print-steps li::marker {
+  color: var(--brand);
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* 隐藏导航、工具栏、弹窗与选择器 */
+  .sidebar,
+  .topbar,
+  .toasts,
+  .toast-wrap,
+  .modal-mask,
+  .drawer-mask,
+  .junit-mask {
+    display: none !important;
+  }
+
+  .app {
+    display: block !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  .main {
+    display: block !important;
+    min-width: 0 !important;
+  }
+
+  .pagewrap {
+    width: auto !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .report-page {
+    color: #111 !important;
+  }
+
+  .report-page .report-actions,
+  .report-page .report-field,
+  .report-page .report-select,
+  .report-page .btn,
+  .report-page .confirm-panel {
+    display: none !important;
+  }
+
+  /* 单栏打印布局 */
+  .report-page .report-layout {
+    display: block !important;
+  }
+
+  .report-page .report-issues {
+    position: static !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin-bottom: 14px;
+  }
+
+  .report-page .report-issues .mini.on {
+    background: transparent !important;
+    border-color: transparent !important;
+  }
+
+  .report-page .report-stack {
+    display: block !important;
+  }
+
+  .report-page .report-stack > * + * {
+    margin-top: 12px;
+  }
+
+  .report-page .card,
+  .report-page .kpi,
+  .report-page .report-summary {
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .report-page .card,
+  .report-page .card-b,
+  .report-page .card-h,
+  .report-page .ev-block,
+  .report-page .ev-pre {
+    background: #fff !important;
+  }
+
+  .report-page .kpi,
+  .report-page .report-summary,
+  .report-page .issue-list .mini,
+  .report-page .record-row,
+  .report-page .vbanner,
+  .report-page .shot,
+  .report-page .tbl tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .report-page .evid-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .report-page .evid-shots {
+    display: block !important;
+  }
+
+  .report-page .shot {
+    max-width: 100% !important;
+    overflow: visible !important;
+    margin-bottom: 12px;
+  }
+
+  .report-page .shot-link {
+    display: block !important;
+  }
+
+  .report-page .shot-link img {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: 100% !important;
+    max-height: 230mm !important;
+    margin: 0 auto !important;
+    object-fit: contain !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* 展开滚动容器，避免证据文本与截图被裁切 */
+  .report-page .ev-pre,
+  .report-page .console-list,
+  .report-page .tbl-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .report-page .ev-pre {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  .report-page .ev-details > summary {
+    display: none !important;
+  }
+
+  .report-page .tbl {
+    font-size: 10.5px !important;
   }
 }

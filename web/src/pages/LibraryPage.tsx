@@ -8,7 +8,8 @@
  * 用户能力：项目上下文过滤、搜索 / 状态 / 优先级 / 最近判定筛选、集合新建与编辑成员、
  * 新建用例与编辑 Spec、发起真实运行、版本 diff、引用反查。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useDialogBehavior } from '../hooks/useDialogBehavior'
 import { useToast } from '../components/Toast'
 import { useProject } from '../context/ProjectContext'
 import { createRun, listRunEnvironments } from '../api/exec'
@@ -79,6 +80,31 @@ interface CaseFilters {
 
 const ALL_SET = 'all'
 const EMPTY_FILTERS: CaseFilters = { status: 'all', priority: 'all', verdict: 'all', q: '' }
+
+/** 读取 `#/library?journey=<name>` 中的 journey 深链参数；非用例库路由或参数为空时返回 null。 */
+function readJourneyParam(): string | null {
+  if (typeof window === 'undefined') return null
+  const raw = window.location.hash.replace(/^#\/?/, '')
+  const queryIndex = raw.indexOf('?')
+  if (queryIndex < 0) return null
+  const journey = new URLSearchParams(raw.slice(queryIndex + 1)).get('journey')
+  return journey && journey.trim() ? journey : null
+}
+
+/** 回写/移除 journey 参数，保留 library 路由上的其他查询参数；仅当前路由为 library 时生效。 */
+function writeJourneyParam(value: string | null): void {
+  if (typeof window === 'undefined') return
+  const raw = window.location.hash.replace(/^#\/?/, '')
+  const queryIndex = raw.indexOf('?')
+  const pathPart = queryIndex < 0 ? raw : raw.slice(0, queryIndex)
+  if (pathPart !== 'library') return
+  const params = new URLSearchParams(queryIndex < 0 ? '' : raw.slice(queryIndex + 1))
+  if (value && value.trim()) params.set('journey', value)
+  else params.delete('journey')
+  const qs = params.toString()
+  const next = `#/library${qs ? `?${qs}` : ''}`
+  if (window.location.hash !== next) window.history.replaceState(null, '', next)
+}
 const CURRENT_SET_ID_RE = /^[a-z][a-z0-9_-]{1,39}$/
 const CASE_ID_RE = /^TC-[A-Z0-9][A-Z0-9-]{2,}$/
 const RULE_SAMPLE = '{"op":"filter","field":"tag","operator":"contains","values":["smoke"]}'
@@ -353,13 +379,8 @@ function ModalShell({
   footer: ReactNode
   children: ReactNode
 }) {
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  const titleId = useId()
+  const { containerRef } = useDialogBehavior<HTMLDivElement>(true, onClose)
 
   return (
     <div
@@ -368,9 +389,16 @@ function ModalShell({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className={`modal${narrow ? ' narrow' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        ref={containerRef}
+        tabIndex={-1}
+        className={`modal${narrow ? ' narrow' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <div className="modal-h">
-          <h3>{title}</h3>
+          <h3 id={titleId}>{title}</h3>
           <button type="button" className="x" onClick={onClose} aria-label="关闭">
             ×
           </button>
@@ -1541,7 +1569,12 @@ export function LibraryPage() {
   const [caseLoading, setCaseLoading] = useState(true)
   const [caseError, setCaseError] = useState<string | null>(null)
   const [caseReload, setCaseReload] = useState(0)
-  const [filters, setFilters] = useState<CaseFilters>(EMPTY_FILTERS)
+  const [journeyParam, setJourneyParam] = useState<string | null>(() => readJourneyParam())
+  const journeyParamRef = useRef<string | null>(journeyParam)
+  const [filters, setFilters] = useState<CaseFilters>(() => {
+    const journey = readJourneyParam()
+    return journey ? { ...EMPTY_FILTERS, q: journey } : EMPTY_FILTERS
+  })
   const [caseIndex, setCaseIndex] = useState<Record<string, CaseEntity>>({})
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null)
 
@@ -1666,6 +1699,9 @@ export function LibraryPage() {
     [diffBase, diffTarget],
   )
   const drawerOpen = selectedCaseId !== null
+  // 抽屉在模态框之上打开时让位于模态框，避免 Esc / Tab 被两层同时拦截。
+  const drawerDialogActive = drawerOpen && modal === null && caseModal === null
+  const { containerRef: drawerDialogRef } = useDialogBehavior<HTMLElement>(drawerDialogActive, handleCloseDrawer)
 
   const drawerSubtitle = (() => {
     if (!activeCase) return ''
@@ -1733,7 +1769,11 @@ export function LibraryPage() {
     setCaseError(null)
     setCaseLoading(false)
     setCaseIndex({})
-    setFilters(EMPTY_FILTERS)
+    // 项目切换后按当前 URL 重新应用 journey 深链，保证搜索框与地保持一致。
+    const journey = readJourneyParam()
+    journeyParamRef.current = journey
+    setJourneyParam(journey)
+    setFilters(journey ? { ...EMPTY_FILTERS, q: journey } : EMPTY_FILTERS)
     setSelectedSetId(ALL_SET)
     pendingSelectSetId.current = null
     setSelectedCaseId(null)
@@ -1874,15 +1914,26 @@ export function LibraryPage() {
     applyDraftFromSet(selectedSet)
   }, [selectedSet, applyDraftFromSet])
 
-  /* ---- Escape 关闭抽屉（模态框打开时由模态框独自处理） ---- */
+  /* ---- journey 深链：URL 变化时同步筛选；用户输入或清除搜索时回写 URL ---- */
   useEffect(() => {
-    if (selectedCaseId === null || modal !== null) return
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setSelectedCaseId(null)
+    journeyParamRef.current = journeyParam
+  }, [journeyParam])
+
+  useEffect(() => {
+    function syncJourneyFromUrl() {
+      const next = readJourneyParam()
+      const previous = journeyParamRef.current
+      journeyParamRef.current = next
+      setJourneyParam(next)
+      if (next) {
+        setFilters((prev) => (prev.q === next ? prev : { ...prev, q: next }))
+      } else if (previous) {
+        setFilters((prev) => (prev.q === previous ? { ...prev, q: '' } : prev))
+      }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedCaseId, modal])
+    window.addEventListener('hashchange', syncJourneyFromUrl)
+    return () => window.removeEventListener('hashchange', syncJourneyFromUrl)
+  }, [])
 
   /* ---- 操作 ---- */
   function handleSelectSet(setId: string) {
@@ -1911,10 +1962,31 @@ export function LibraryPage() {
 
   function updateFilter<K extends keyof CaseFilters>(key: K, value: CaseFilters[K]) {
     setFilters((previous) => ({ ...previous, [key]: value }))
+    // 用户改写搜索词后，journey 深链不再代表当前筛选，回写 URL 保持一致。
+    if (key === 'q' && journeyParamRef.current !== null && value !== journeyParamRef.current) {
+      journeyParamRef.current = null
+      setJourneyParam(null)
+      writeJourneyParam(null)
+    }
   }
 
   function resetFilters() {
     setFilters(EMPTY_FILTERS)
+    if (journeyParamRef.current !== null) {
+      journeyParamRef.current = null
+      setJourneyParam(null)
+      writeJourneyParam(null)
+    }
+  }
+
+  function clearJourneyFilter() {
+    const journey = journeyParamRef.current
+    journeyParamRef.current = null
+    setJourneyParam(null)
+    writeJourneyParam(null)
+    if (journey !== null) {
+      setFilters((previous) => (previous.q === journey ? { ...previous, q: '' } : previous))
+    }
   }
 
   function toggleDraftRef(caseId: string) {
@@ -2274,7 +2346,9 @@ export function LibraryPage() {
   const archivedNodes = tree.filter((node) => node.set.status === 'archived')
   const showAllBanner = selectedSetId === ALL_SET || selectedSet === null
   const emptyMessage = hasActiveFilters
-    ? '当前筛选下没有用例。'
+    ? journeyParam && filters.q === journeyParam
+      ? `当前旅程「${journeyParam}」下没有对应用例，可清除旅程筛选或重置筛选查看全部用例。`
+      : '当前筛选下没有用例。'
     : selectedSetId !== ALL_SET && selectedMemberCount === 0
       ? '当前测试集没有成员用例。'
       : '暂无用例数据。'
@@ -2740,6 +2814,20 @@ export function LibraryPage() {
                     </button>
                   ) : null}
                 </label>
+                {journeyParam ? (
+                  <div className="lib-journey-filter" role="group" aria-label="当前旅程筛选">
+                    <span className="lib-journey-label">旅程</span>
+                    <b title={journeyParam}>{journeyParam}</b>
+                    <button
+                      type="button"
+                      className="lib-journey-clear"
+                      onClick={clearJourneyFilter}
+                      aria-label={`清除旅程筛选：${journeyParam}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : null}
                 {STATUS_CHIPS.map((chip) => (
                   <button
                     key={chip.value}
@@ -2828,7 +2916,7 @@ export function LibraryPage() {
             if (event.target === event.currentTarget) handleCloseDrawer()
           }}
         >
-          <aside className="drawer" role="dialog" aria-modal="true" aria-label="用例详情">
+          <aside ref={drawerDialogRef} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-label="用例详情">
             <div className="drawer-h">
               <div className="grow">
                 <h3 className="card-title">

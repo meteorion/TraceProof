@@ -302,8 +302,8 @@ export function createCredential(projectId: Slug, body: CredentialCreate): Promi
   return api.post<CredentialRefOut>(`/projects/${seg(projectId)}/credentials`, body)
 }
 
-export function deleteCredential(credentialId: ResourceId): Promise<void> {
-  return api.del<void>(`/credentials/${seg(credentialId)}`)
+export function deleteCredential(projectId: Slug, credentialId: ResourceId): Promise<void> {
+  return api.del<void>(`/projects/${seg(projectId)}/credentials/${seg(credentialId)}`)
 }
 
 // 来源

@@ -1,6 +1,6 @@
 # MS4 API 契约（Slice C 管得住）
 
-> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）；Wave 4.3 报告指标扩展与 JUnit 导出 / 门禁修复（v1.2，2026-12-27）；阶段 A 运行列表与任务项目过滤（v1.3，2026-12-27）。适用于
+> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）；Wave 4.3 报告指标扩展与 JUnit 导出 / 门禁修复（v1.2，2026-12-27）；阶段 A 运行列表与任务项目过滤（v1.3，2026-12-27）；阶段 B1 运行 API 判定摘要与执行字段（v1.4，2026-12-27）；运行/报告用例执行状态 API 规范化（v1.5，2026-12-27）。适用于
 > G4-1 ~ G4-6 / V5 ~ V7。
 > 路由与契约字段以本文件 + `backend/traceproof/core/contracts/` 模型为准；若实现与本文冲突，
 > 先修正本文再合并代码。
@@ -272,21 +272,59 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
   "manifest_id": "MAN-261226-001",
   "env": "demo",
   "status": "queued",
-  "summary": {"total": 3, "passed": 0, "failed": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+  "summary": {
+    "total": 3,
+    "passed": 0,
+    "failed": 0,
+    "error": 0,
+    "blocked": 0,
+    "cannot_verify": 0,
+    "verdicts": {"pass": 0, "fail": 0, "error": 0, "blocked": 0, "cannot_verify": 0},
+    "verdict": null
+  },
   "cost_usd": 0.0,
   "case_executions": [
     {
       "id": "CEX-261226-001",
       "case_id": "TC-0142",
       "case_version": 2,
-      "status": "pending",
+      "case_version_id": "CV-261226-001",
+      "status": "queued",
       "flaky": false,
+      "cost_usd": 0.0,
+      "duration_ms": 0,
       "attempts": [],
       "verdict_id": null
     }
   ]
 }
 ```
+
+- 运行 `summary`（v1.4 追加，保持在既有 6 个键 `total/passed/failed/error/blocked/cannot_verify`
+  之上，不改名、不删除）：
+  - `verdicts`：五态判定计数，键固定为 `pass`、`fail`、`error`、`blocked`、`cannot_verify`
+    （`flaky` 是标签，不单独计为 outcome）。按每个 `case_execution` 的当前判定计数：优先取
+    `case_execution.verdict_id`，缺省回退该用例最新追加的 Verdict；同一用例的旧 verdict / override
+    历史不重复计数。即使 queued / 空 Run 也返回完整五个键（值为 0）。
+  - `verdict`：仅当 Run 恰好只有一个 `case_execution` 且其存在当前判定时，返回该当前判定的
+    `outcome` 字符串；多用例 Run、无当前判定或空 Run 返回 `null`，不制造整体判定。
+- `case_executions[]`（v1.4 追加）：`case_version_id`（清单钉住的版本行 ID，可为 `null`）、
+  `cost_usd`（number，缺省 `0.0`）、`duration_ms`（int，缺省 `0`）。
+- `case_executions[].status`（v1.5 统一 API 输出）：API 状态枚举为 `queued`、`running`、
+  `passed`、`failed`、`error`、`blocked`、`cannot_verify`。内部 `pending` 输出为 `queued`，
+  内部 `pass` 输出为 `passed`，内部 `fail` 输出为 `failed`；其余值原样输出（未知历史值
+  不报错）。`GET /api/runs` 列表项、`GET /api/runs/{run_id}` 详情与任务报告
+  `case_results[].status` 使用同一套 API 状态枚举与映射。
+- 无 `case_execution` 行的历史 Run 沿用已存 `summary_json` 字段作为兜底，并将 `verdicts`
+  归一为上述五个键（缺失补 0）、`verdict` 缺失补 `null`；`GET /api/runs` 列表项与
+  `GET /api/runs/{run_id}` 详情继续同形。
+- 改判一致性（v1.4）：`POST /api/verdicts/{verdict_id}/override` 追加新 Verdict 与审计/事件
+  （原判定仍不可修改）的同时，若被改判的判定是该用例当前判定，则同步更新对应
+  `case_execution.verdict_id` 为新判定、`status` 为新 outcome 对应的用例执行状态；API 输出
+  按 v1.5 统一规范化（`pass`→`passed`、`fail`→`failed`，`error` / `blocked` / `cannot_verify`
+  原样输出），
+  并刷新该 Run 已存摘要的 6 个状态计数与 `verdicts`；`confirm` / `reject` 仍只追加确认审计，
+  不改变当前判定指针或状态。
 
 执行语义（G4-5）：按清单并行分片（默认 `runner.parallel=2`）；单用例超时
 `runner.case_timeout_s`；仅瞬时错误自动重试（`runner.max_retries`），断言失败不重试；flaky
@@ -300,7 +338,8 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
 汇总为各 Run 之和；带 `run_id` 时仅返回该 Run）。聚合口径与扩展字段（向后兼容 MS2）：
 
 - 每个 `runs[]` 新增 `case_results[]`（每个 `case_execution` 一项）：`case_execution_id`、
-  `case_id`、`case_version`、`status`、`flaky`、`priority`、`cost_usd`、`duration_ms`、
+  `case_id`、`case_version`、`status`（API 状态枚举与映射同 v1.5 `case_executions[].status`）、
+  `flaky`、`priority`、`cost_usd`、`duration_ms`、
   `verdict`、`verdict_history`、`evaluations`、`evidence_pack`、`raw_result`、`confirmations`；
   当前判定优先取 `case_execution.verdict_id`，缺省取该用例最新追加的 Verdict。
 - 单用例 Run 的顶层 `verdict` / `verdict_history` / `evaluations` / `evidence_pack` /
@@ -312,10 +351,11 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
   `issues[]` 每个非 `pass` 当前判定一项，并带 `case_execution_id`。
 - 成本聚合：`summary.total_cost_usd` 与顶层 `total_cost_usd` 均为各 `runs[].cost_usd` 之和；
   `summary.total_runs` 为 `runs` 条数。
-- 任务列表过滤（阶段 A 修复）：`GET /api/tasks` 新增可选查询参数 `project_id`（≤40 字符），
-  在 `limit` 之前按 `TaskRow.project_id` 过滤；响应仍为 `{"tasks": [...], "total": N}`，
-  `total` 为本次返回条数；未知项目返回空列表。此前 `docs/contracts` 下无 `GET /api/tasks`
-  列表的契约条目，此处为阶段 A 的最小补充说明。
+- 任务列表过滤（阶段 A 修复）：`GET /api/tasks` 新增可选查询参数 `project_id`（≤40 字符）
+  与 `type`（任务类型，≤32 字符），在 `limit` 之前按 `TaskRow.project_id` / `TaskRow.type`
+  精确过滤（可组合）；响应仍为 `{"tasks": [...], "total": N}`，`total` 为本次返回条数；
+  未知项目或未知类型返回空列表（不返回 422）。此前 `docs/contracts` 下无
+  `GET /api/tasks` 列表的契约条目，此处为阶段 A 的最小补充说明。
 
 #### 报告指标扩展与 JUnit 导出（MS4 原型 v0.7）
 

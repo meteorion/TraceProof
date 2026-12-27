@@ -454,6 +454,55 @@ html[data-density='dense'] .library-page .set-tree {
   color: var(--ink);
 }
 
+/* journey 深链筛选标签（#/library?journey=<name>） */
+.library-page .lib-journey-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  height: 31px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--brand-line);
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 12px;
+}
+
+.library-page .lib-journey-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.library-page .lib-journey-filter b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.library-page .lib-journey-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--brand-ink);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.library-page .lib-journey-clear:hover {
+  background: var(--panel);
+}
+
 .library-page .fchip {
   display: inline-flex;
   align-items: center;

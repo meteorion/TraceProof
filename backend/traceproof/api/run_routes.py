@@ -33,7 +33,12 @@ from traceproof.assets.manifests import (
     create_manifest_from_set,
 )
 from traceproof.config import AppConfig, load_config
-from traceproof.core.contracts.enums import TaskStatus, TaskType, TestSetStatus
+from traceproof.core.contracts.enums import (
+    TaskStatus,
+    TaskType,
+    TestSetStatus,
+    to_api_case_execution_status,
+)
 from traceproof.core.contracts.manifest import RunManifest
 from traceproof.db.models import (
     AttemptRow,
@@ -44,6 +49,7 @@ from traceproof.db.models import (
     RunRow,
     TaskRow,
     TestSetRow,
+    VerdictRow,
 )
 from traceproof.orchestrator.errors import InvalidInputError, InvalidStateError, NotFoundError
 from traceproof.orchestrator.store import OrchestrationStore, _json, _loads, _next_id
@@ -72,6 +78,9 @@ _EMPTY_SUMMARY_KEYS: tuple[str, ...] = (
     "blocked",
     "cannot_verify",
 )
+
+#: Verdict.outcome 五态（flaky 是 label，不是 outcome）。
+_VERDICT_KEYS: tuple[str, ...] = ("pass", "fail", "error", "blocked", "cannot_verify")
 
 #: 运行状态合法值（与 `web/src/api/exec.ts` 的 `RunStatus` 及回归执行器写入值一致）。
 _RUN_STATUSES: tuple[str, ...] = ("queued", "running", "completed", "failed", "cancelled")
@@ -362,6 +371,40 @@ def _summarize_statuses(statuses: list[str | None]) -> dict[str, int]:
     return summary
 
 
+def _current_verdict(execution: CaseExecutionRow, case_verdicts: list[VerdictRow]) -> VerdictRow | None:
+    """当前判定：优先取 case_execution.verdict_id，缺省回退该用例最新追加的 Verdict。"""
+    if execution.verdict_id:
+        for verdict in case_verdicts:
+            if verdict.id == execution.verdict_id:
+                return verdict
+    return case_verdicts[-1] if case_verdicts else None
+
+
+def _verdicts_by_case(verdict_rows: list[VerdictRow]) -> dict[str, list[VerdictRow]]:
+    grouped: dict[str, list[VerdictRow]] = {}
+    for verdict in verdict_rows:
+        grouped.setdefault(verdict.case_id, []).append(verdict)
+    return grouped
+
+
+def _summarize_verdicts(
+    execution_rows: list[CaseExecutionRow], verdicts_by_case: dict[str, list[VerdictRow]]
+) -> dict[str, int]:
+    counts = {key: 0 for key in _VERDICT_KEYS}
+    for execution in execution_rows:
+        current = _current_verdict(execution, verdicts_by_case.get(execution.case_id, []))
+        if current is not None and current.outcome in counts:
+            counts[current.outcome] += 1
+    return counts
+
+
+def _summary_count(value: Any) -> int:
+    try:
+        return max(int(value or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _attempt_to_api(row: AttemptRow) -> dict[str, Any]:
     return {
         "id": row.id,
@@ -379,12 +422,17 @@ def _attempt_to_api(row: AttemptRow) -> dict[str, Any]:
 
 def _load_case_executions(
     session: Session, run_ids: list[str]
-) -> tuple[dict[str, list[CaseExecutionRow]], dict[str, list[AttemptRow]]]:
-    """批量加载若干 Run 的 case_execution 与 attempt，避免列表查询逐 Run N+1。"""
+) -> tuple[
+    dict[str, list[CaseExecutionRow]],
+    dict[str, list[AttemptRow]],
+    dict[str, list[VerdictRow]],
+]:
+    """批量加载若干 Run 的 case_execution / attempt / verdict，避免列表查询逐 Run N+1。"""
     executions_by_run: dict[str, list[CaseExecutionRow]] = {}
     attempts_by_execution: dict[str, list[AttemptRow]] = {}
+    verdicts_by_run: dict[str, list[VerdictRow]] = {}
     if not run_ids:
-        return executions_by_run, attempts_by_execution
+        return executions_by_run, attempts_by_execution, verdicts_by_run
     execution_rows = list(
         session.scalars(
             select(CaseExecutionRow).where(CaseExecutionRow.run_id.in_(run_ids)).order_by(CaseExecutionRow.id)
@@ -403,20 +451,40 @@ def _load_case_executions(
         )
         for attempt in attempts:
             attempts_by_execution.setdefault(attempt.case_execution_id, []).append(attempt)
-    return executions_by_run, attempts_by_execution
+        verdict_rows = list(
+            session.scalars(select(VerdictRow).where(VerdictRow.run_id.in_(run_ids)).order_by(VerdictRow.seq))
+        )
+        for verdict in verdict_rows:
+            verdicts_by_run.setdefault(verdict.run_id, []).append(verdict)
+    return executions_by_run, attempts_by_execution, verdicts_by_run
 
 
 def _run_to_api(
     run_row: RunRow,
     execution_rows: list[CaseExecutionRow],
     attempts_by_execution: dict[str, list[AttemptRow]],
+    verdict_rows: list[VerdictRow],
 ) -> dict[str, Any]:
     """把 RunRow + 其 case_execution / attempt 序列化为 API 对象（详情与列表共用）。"""
     if execution_rows:
         summary = _summarize_statuses([row.status for row in execution_rows])
+        grouped_verdicts = _verdicts_by_case(verdict_rows)
+        summary["verdicts"] = _summarize_verdicts(execution_rows, grouped_verdicts)
+        if len(execution_rows) == 1:
+            current = _current_verdict(execution_rows[0], grouped_verdicts.get(execution_rows[0].case_id, []))
+            summary["verdict"] = current.outcome if current is not None else None
+        else:
+            # 多用例 Run 不制造整体判定；顶层 verdict 仅报告端点按契约提供。
+            summary["verdict"] = None
     else:
         # 兼容 MS2 旧路径（无 CaseExecutionRow 的 Run）：沿用已存摘要。
-        summary = dict(_loads(run_row.summary_json, {}))
+        loaded = _loads(run_row.summary_json, {})
+        summary = dict(loaded) if isinstance(loaded, dict) else {}
+        stored_verdicts = summary.get("verdicts")
+        if not isinstance(stored_verdicts, dict):
+            stored_verdicts = {}
+        summary["verdicts"] = {key: _summary_count(stored_verdicts.get(key)) for key in _VERDICT_KEYS}
+        summary.setdefault("verdict", None)
 
     case_executions = []
     for execution in execution_rows:
@@ -426,9 +494,12 @@ def _run_to_api(
                 "id": execution.id,
                 "case_id": execution.case_id,
                 "case_version": execution.case_version,
+                "case_version_id": execution.case_version_id,
                 "priority": execution.priority,
-                "status": execution.status,
+                "status": to_api_case_execution_status(execution.status),
                 "flaky": bool(execution.flaky),
+                "cost_usd": float(execution.cost_usd or 0.0),
+                "duration_ms": int(execution.duration_ms or 0),
                 "attempts": [_attempt_to_api(attempt) for attempt in attempts],
                 "verdict_id": execution.verdict_id,
             }
@@ -553,8 +624,18 @@ def list_runs(
         if conditions:
             stmt = stmt.where(*conditions)
         rows = list(session.scalars(stmt.order_by(RunRow.created_at.desc(), RunRow.id.desc()).limit(limit)))
-        executions_by_run, attempts_by_execution = _load_case_executions(session, [row.id for row in rows])
-        items = [_run_to_api(row, executions_by_run.get(row.id, []), attempts_by_execution) for row in rows]
+        executions_by_run, attempts_by_execution, verdicts_by_run = _load_case_executions(
+            session, [row.id for row in rows]
+        )
+        items = [
+            _run_to_api(
+                row,
+                executions_by_run.get(row.id, []),
+                attempts_by_execution,
+                verdicts_by_run.get(row.id, []),
+            )
+            for row in rows
+        ]
     return {"items": items, "total": total}
 
 
@@ -566,5 +647,10 @@ def get_run(run_id: str, request: Request) -> dict[str, Any]:
         run_row = session.get(RunRow, run_id)
         if run_row is None:
             raise NotFoundError("run", run_id)
-        executions_by_run, attempts_by_execution = _load_case_executions(session, [run_id])
-        return _run_to_api(run_row, executions_by_run.get(run_id, []), attempts_by_execution)
+        executions_by_run, attempts_by_execution, verdicts_by_run = _load_case_executions(session, [run_id])
+        return _run_to_api(
+            run_row,
+            executions_by_run.get(run_id, []),
+            attempts_by_execution,
+            verdicts_by_run.get(run_id, []),
+        )

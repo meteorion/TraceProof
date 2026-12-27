@@ -5,25 +5,26 @@
  * - 五态判定横幅、非 pass 问题列表、断言结果表
  * - 证据包：截图、DOM、Network、Console、trace 下载
  * - 人工动作：确认 / 否决（仅审计，不改判定）与改判（追加新 Verdict，保留旧记录）
- * - 待人工确认任务（human_tasks）只读展示
+ * - 待人工确认任务（human_tasks）只读展示；支持 `human` 深链定位并高亮
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ApiError, apiUrl, errorMessage } from '../api/client'
+import { useDialogBehavior } from '../hooks/useDialogBehavior'
 import {
   confirmVerdict,
   fetchEvidenceJson,
   fetchEvidenceText,
   getRunJUnitReport,
   getRunRef,
-  getTaskJUnitReport,
   getTaskReport,
   listTasks,
   overrideVerdict,
   rejectVerdict,
 } from '../api/report'
 import type {
+  AssertionEvidenceSummary,
   AuditRecord,
   Evaluation,
   EvidenceItem,
@@ -56,6 +57,8 @@ const KIND_LABEL: Record<string, string> = {
 interface ReportQuery {
   task?: string
   run?: string
+  human?: string
+  case?: string
 }
 
 interface EvidenceContent {
@@ -71,8 +74,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * 解析报告页 hash query：兼容既有 `task` / `run`，并接受 `taskId` / `runId` 别名。
- * 写入时统一用 `task` / `run`（`writeReportQuery`），保持既有链接兼容。
+ * 解析报告页 hash query：兼容 `task` / `run` / `human` / `case`，
+ * 并接受 `taskId` / `runId` / `caseId` 别名。
+ * 写入时统一用 `task` / `run` / `human` / `case`（`writeReportQuery`），保持既有链接兼容。
  */
 function readReportQuery(): ReportQuery {
   if (typeof window === 'undefined') return {}
@@ -83,14 +87,18 @@ function readReportQuery(): ReportQuery {
   return {
     task: params.get('task') || params.get('taskId') || undefined,
     run: params.get('run') || params.get('runId') || undefined,
+    human: params.get('human') || undefined,
+    case: params.get('case') || params.get('caseId') || undefined,
   }
 }
 
-function writeReportQuery(task: string, run?: string): void {
+function writeReportQuery(task: string, run?: string, human?: string, caseId?: string): void {
   if (typeof window === 'undefined') return
   const params = new URLSearchParams()
   if (task) params.set('task', task)
   if (run) params.set('run', run)
+  if (human) params.set('human', human)
+  if (caseId) params.set('case', caseId)
   const qs = params.toString()
   window.history.replaceState(null, '', `#/report${qs ? `?${qs}` : ''}`)
 }
@@ -145,13 +153,121 @@ function outcomeTitle(outcome: string): string {
   }
 }
 
-function countOf(summary: Record<string, number>, key: string): number {
-  return summary[key] ?? 0
+function countOf(summary: Record<string, number> | null | undefined, key: string): number {
+  const value = summary?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
 function formatRate(rate: number | null | undefined): string {
   if (typeof rate !== 'number' || !Number.isFinite(rate)) return '—'
   return `${(rate * 100).toFixed(1)}%`
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** 运行级五态计数：优先 summary.verdicts，其次 case_results 当前判定，旧数据回退六项计数。 */
+function runOutcomeCounts(run: RunReport): Record<VerdictOutcome, number> | null {
+  const summary = run.summary
+  const verdicts = summary && isRecord(summary.verdicts) ? summary.verdicts : null
+  if (verdicts) {
+    return {
+      pass: finiteNumber(verdicts.pass) ?? 0,
+      fail: finiteNumber(verdicts.fail) ?? 0,
+      error: finiteNumber(verdicts.error) ?? 0,
+      blocked: finiteNumber(verdicts.blocked) ?? 0,
+      cannot_verify: finiteNumber(verdicts.cannot_verify) ?? 0,
+    }
+  }
+  const results = run.case_results ?? []
+  const derived: Record<VerdictOutcome, number> = {
+    pass: 0,
+    fail: 0,
+    error: 0,
+    blocked: 0,
+    cannot_verify: 0,
+  }
+  let sawVerdict = false
+  for (const result of results) {
+    const outcome = result.verdict?.outcome
+    if (outcome && outcome in derived) {
+      derived[outcome] += 1
+      sawVerdict = true
+    }
+  }
+  if (sawVerdict) return derived
+  if (!results.length && summary) {
+    const legacy = {
+      pass: finiteNumber(summary.passed),
+      fail: finiteNumber(summary.failed),
+      error: finiteNumber(summary.error),
+      blocked: finiteNumber(summary.blocked),
+      cannot_verify: finiteNumber(summary.cannot_verify),
+    }
+    if (Object.values(legacy).some((value) => value !== null)) {
+      return {
+        pass: legacy.pass ?? 0,
+        fail: legacy.fail ?? 0,
+        error: legacy.error ?? 0,
+        blocked: legacy.blocked ?? 0,
+        cannot_verify: legacy.cannot_verify ?? 0,
+      }
+    }
+  }
+  return results.length ? derived : null
+}
+
+/** 运行级断言证据：优先 summary.assertion_evidence，缺失时聚合 case_results/evaluations。 */
+function runAssertionEvidence(run: RunReport): AssertionEvidenceSummary | null {
+  const fromSummary = run.summary?.assertion_evidence
+  if (fromSummary && isRecord(fromSummary)) {
+    const required = finiteNumber(fromSummary.required) ?? 0
+    const satisfied = finiteNumber(fromSummary.satisfied) ?? 0
+    const rate =
+      finiteNumber(fromSummary.rate) ?? (required > 0 ? satisfied / required : null)
+    return { required, satisfied, rate }
+  }
+  const evaluations = run.case_results?.length
+    ? run.case_results.flatMap((result) => result.evaluations ?? [])
+    : run.evaluations ?? []
+  if (!evaluations.length) return null
+  let required = 0
+  let satisfied = 0
+  for (const evaluation of evaluations) {
+    if (Array.isArray(evaluation.required_evidence) && evaluation.required_evidence.length > 0) {
+      required += evaluation.required_evidence.length
+      satisfied += evaluation.required_evidence.filter((item) => item?.satisfied).length
+    } else {
+      required += finiteNumber(evaluation.evidence_required) ?? 0
+      satisfied += finiteNumber(evaluation.evidence_satisfied) ?? 0
+    }
+  }
+  return { required, satisfied, rate: required > 0 ? satisfied / required : null }
+}
+
+function runFlakyCount(run: RunReport): number | null {
+  const fromSummary = finiteNumber(run.summary?.flaky)
+  if (fromSummary !== null) return fromSummary
+  if (run.case_results) return run.case_results.filter((result) => result.flaky).length
+  return null
+}
+
+function runEvidenceCompleteness(run: RunReport): number | null {
+  const direct = finiteNumber(run.evidence_pack?.completeness)
+  if (direct !== null) return direct
+  const values = (run.case_results ?? [])
+    .map((result) => finiteNumber(result.evidence_pack?.completeness))
+    .filter((value): value is number => value !== null)
+  return values.length ? Math.min(...values) : null
+}
+
+function issueKey(issue: Issue): string {
+  return (
+    issue.case_execution_id ??
+    issue.verdict_id ??
+    `${issue.run_id}-${issue.case_id}-${issue.case_version}`
+  )
 }
 
 function formatBytes(size: number): string {
@@ -622,49 +738,115 @@ function VerdictHistory({ history }: { history: VerdictHistoryItem[] }) {
   )
 }
 
-function HumanTasksCard({ tasks }: { tasks: HumanTaskSummary[] }) {
+function HumanTasksCard({
+  tasks,
+  highlightId,
+}: {
+  tasks: HumanTaskSummary[]
+  highlightId?: string
+}) {
   const pending = tasks.filter((task) => task.status === 'pending')
   const resolved = tasks.filter((task) => task.status !== 'pending')
+  const ordered = [...pending, ...resolved]
+  const highlighted = Boolean(highlightId && tasks.some((task) => task.id === highlightId))
+  const highlightRef = useRef<HTMLDivElement | null>(null)
+
+  // `human` 深链：报告/卡片渲染完成后滚动到匹配的人工任务（尊重减少动效偏好）。
+  useEffect(() => {
+    if (!highlighted || !highlightRef.current) return
+    if (typeof highlightRef.current.scrollIntoView !== 'function') return
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    highlightRef.current.scrollIntoView({
+      block: 'center',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    })
+  }, [highlighted, highlightId])
+
   if (!tasks.length) return null
   return (
     <div className="card report-card">
       <div className="card-h">
         <div>
-          <h2 className="card-title">待人工确认</h2>
-          <p className="card-sub">人工确认节点聚合（由任务状态机产生，本页只读展示）</p>
+          <h2 className="card-title">待人工确认（任务级）</h2>
+          <p className="card-sub">任务级人工确认节点聚合（由任务状态机产生，不随运行选择变化，本页只读展示）</p>
         </div>
         <span className="more">
           {pending.length} 待处理 / {resolved.length} 已处理
         </span>
       </div>
       <div className="card-b">
-        {[...pending, ...resolved].map((task) => (
-          <div className="human-row" key={task.id}>
-            <span className={`badge ${task.status === 'pending' ? 'b-cv' : 'b-draft'}`}>{task.status}</span>
-            <div className="human-main">
-              <div className="human-title">{task.title}</div>
-              <div className="human-meta">
-                {task.kind} · {fmtTime(task.created_at)}
-                {task.resolved_by ? ` · ${task.resolved_by} · ${fmtTime(task.resolved_at)}` : ''}
-                {task.decision ? ` · 决定：${task.decision}` : ''}
+        {ordered.map((task) => {
+          const isTarget = Boolean(highlightId && task.id === highlightId)
+          return (
+            <div
+              className={`human-row${isTarget ? ' human-row-target' : ''}`}
+              key={task.id}
+              ref={isTarget ? highlightRef : undefined}
+              aria-current={isTarget ? 'true' : undefined}
+            >
+              <span className={`badge ${task.status === 'pending' ? 'b-cv' : 'b-draft'}`}>
+                {task.status}
+              </span>
+              <div className="human-main">
+                <div className="human-title">{task.title}</div>
+                <div className="human-meta">
+                  {task.kind} · {fmtTime(task.created_at)}
+                  {task.resolved_by ? ` · ${task.resolved_by} · ${fmtTime(task.resolved_at)}` : ''}
+                  {task.decision ? ` · 决定：${task.decision}` : ''}
+                </div>
+                {task.comment && <div className="human-comment">{task.comment}</div>}
               </div>
-              {task.comment && <div className="human-comment">{task.comment}</div>}
+              {isTarget && <span className="human-target-tag">当前定位</span>}
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )
 }
 
-function NonPassIssuesCard({ issues }: { issues: Issue[] }) {
+function NonPassIssuesCard({
+  issues,
+  runId,
+  highlightCaseId,
+}: {
+  issues: Issue[]
+  runId?: string | null
+  highlightCaseId?: string | null
+}) {
+  const highlightRef = useRef<HTMLTableRowElement | null>(null)
+  const hasTarget = Boolean(
+    highlightCaseId && issues.some((issue) => issue.case_id === highlightCaseId),
+  )
+
+  useEffect(() => {
+    if (!hasTarget || !highlightRef.current) return
+    if (typeof highlightRef.current.scrollIntoView !== 'function') return
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    highlightRef.current.scrollIntoView({
+      block: 'center',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    })
+  }, [hasTarget, highlightCaseId, runId])
+
   if (!issues.length) return null
+  const scopedToRun = Boolean(runId)
   return (
     <div className="card report-card">
       <div className="card-h">
         <div>
-          <h2 className="card-title">非 pass 运行汇总</h2>
-          <p className="card-sub">列出所有当前判定不是 pass 的运行（含 blocked / cannot_verify / error / fail）</p>
+          <h2 className="card-title">
+            {scopedToRun ? '当前运行非 pass 判定' : '非 pass 运行汇总（任务级）'}
+          </h2>
+          <p className="card-sub">
+            {scopedToRun
+              ? `仅列出运行 ${runId} 中当前判定不是 pass 的用例（含 blocked / cannot_verify / error / fail）`
+              : '任务级：列出所有运行中当前判定不是 pass 的用例（含 blocked / cannot_verify / error / fail）'}
+          </p>
         </div>
         <span className="more">{issues.length} 条</span>
       </div>
@@ -680,25 +862,115 @@ function NonPassIssuesCard({ issues }: { issues: Issue[] }) {
               </tr>
             </thead>
             <tbody>
-              {issues.map((issue) => (
-                <tr key={issue.run_id}>
-                  <td className="mono">{issue.run_id}</td>
-                  <td className="mono">
-                    {issue.case_id} <span className="muted">v{issue.case_version}</span>
-                  </td>
-                  <td>
-                    <span className={`badge ${outcomeClass(issue.outcome)}`}>{issue.outcome}</span>
-                  </td>
-                  <td className="cell-wrap">
-                    {issue.reason_codes.map((code) => (
-                      <code className="mono reason-code" key={code}>
-                        {code}
-                      </code>
-                    ))}
-                    {issue.summary && <span className="reason-text">{issue.summary}</span>}
-                  </td>
-                </tr>
-              ))}
+              {issues.map((issue) => {
+                const isTarget = Boolean(highlightCaseId && issue.case_id === highlightCaseId)
+                return (
+                  <tr
+                    key={issueKey(issue)}
+                    className={isTarget ? 'case-row-target' : undefined}
+                    aria-current={isTarget ? 'true' : undefined}
+                    ref={isTarget ? highlightRef : undefined}
+                  >
+                    <td className="mono">{issue.run_id}</td>
+                    <td className="mono">
+                      {issue.case_id} <span className="muted">v{issue.case_version}</span>
+                      {isTarget && <span className="case-target-tag">当前定位</span>}
+                    </td>
+                    <td>
+                      <span className={`badge ${outcomeClass(issue.outcome)}`}>{issue.outcome}</span>
+                    </td>
+                    <td className="cell-wrap">
+                      {(issue.reason_codes ?? []).map((code) => (
+                        <code className="mono reason-code" key={code}>
+                          {code}
+                        </code>
+                      ))}
+                      {issue.summary && <span className="reason-text">{issue.summary}</span>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 当前运行的用例结果（真实 `runs[].case_results`）。
+ * `case` 深链会滚动并高亮匹配行；无 case_results 时不渲染此卡，由非 pass 列表兜底高亮。
+ */
+function RunCasesCard({ run, highlightCaseId }: { run: RunReport; highlightCaseId?: string }) {
+  const results = run.case_results ?? []
+  const highlightRef = useRef<HTMLTableRowElement | null>(null)
+  const hasTarget = Boolean(
+    highlightCaseId && results.some((result) => result.case_id === highlightCaseId),
+  )
+
+  useEffect(() => {
+    if (!hasTarget || !highlightRef.current) return
+    if (typeof highlightRef.current.scrollIntoView !== 'function') return
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    highlightRef.current.scrollIntoView({
+      block: 'center',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    })
+  }, [hasTarget, highlightCaseId, run.run_id])
+
+  if (!results.length) return null
+  return (
+    <div className="card report-card">
+      <div className="card-h">
+        <div>
+          <h2 className="card-title">当前运行用例结果</h2>
+          <p className="card-sub">
+            运行 {run.run_id} 的 `case_results`（来自任务报告真实数据；仅展示，不修改判定）
+          </p>
+        </div>
+        <span className="more">{results.length} 条</span>
+      </div>
+      <div className="card-b">
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>用例</th>
+                <th>执行状态</th>
+                <th>判定</th>
+                <th>flaky</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((result) => {
+                const isTarget = Boolean(highlightCaseId && result.case_id === highlightCaseId)
+                const outcome = result.verdict?.outcome
+                return (
+                  <tr
+                    key={`${result.case_id}:${result.case_version}:${result.case_execution_id ?? ''}`}
+                    className={isTarget ? 'case-row-target' : undefined}
+                    aria-current={isTarget ? 'true' : undefined}
+                    ref={isTarget ? highlightRef : undefined}
+                  >
+                    <td className="mono">
+                      {result.case_id} <span className="muted">v{result.case_version}</span>
+                      {isTarget && <span className="case-target-tag">当前定位</span>}
+                    </td>
+                    <td>{result.status}</td>
+                    <td>
+                      {outcome ? (
+                        <span className={`badge ${outcomeClass(outcome)}`}>{outcome}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>{result.flaky ? '是' : '否'}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -756,6 +1028,7 @@ export function ReportPage() {
   const projectFailed = !currentProject && projectStatus === 'error'
 
   const [query, setQuery] = useState<ReportQuery>(() => readReportQuery())
+  const [caseNotice, setCaseNotice] = useState<string | null>(null)
   useEffect(() => {
     const sync = () => setQuery(readReportQuery())
     window.addEventListener('hashchange', sync)
@@ -770,6 +1043,7 @@ export function ReportPage() {
     if (!previous || previous === projectId) return
     writeReportQuery('')
     setQuery({})
+    setCaseNotice(null)
   }, [projectId])
 
   // 任务列表（按当前项目过滤；项目未就绪时不请求，绝不退化为全量任务）
@@ -924,6 +1198,14 @@ export function ReportPage() {
     setPickedRunId(null)
   }, [taskId])
   const runs = viewReport?.runs ?? []
+  // 仅 `case`（无 run）的深链：按 runs[].case_results 唯一匹配运行，匹配不唯一时不猜测。
+  const caseOnlyRun = useMemo<RunReport | null>(() => {
+    if (query.run || !query.case || !viewReport || loading) return null
+    const matches = runs.filter((run) =>
+      (run.case_results ?? []).some((item) => item.case_id === query.case),
+    )
+    return matches.length === 1 ? matches[0] : null
+  }, [query.run, query.case, viewReport, loading, runs])
   const selectedRun = useMemo<RunReport | null>(() => {
     if (!runs.length) return null
     if (query.run) {
@@ -932,6 +1214,7 @@ export function ReportPage() {
       // URL 明确指定了运行但该任务下没有：返回空，由页面给出真实空态，不静默换成其他运行。
       if (viewReport && !loading) return null
     }
+    if (caseOnlyRun) return caseOnlyRun
     if (pickedRunId) {
       const picked = runs.find((run) => run.run_id === pickedRunId)
       if (picked) return picked
@@ -946,16 +1229,107 @@ export function ReportPage() {
       if (byIssue) return byIssue
     }
     return runs[0]
-  }, [runs, pickedRunId, query.run, viewReport, loading])
+  }, [runs, pickedRunId, query.run, viewReport, loading, caseOnlyRun])
   const runParamMissing = Boolean(
     query.run && viewReport && !loading && !runs.some((run) => run.run_id === query.run),
   )
+
+  // 自动选中（任务自动选择、focus_run_id、首个问题运行、runs[0]）后把当前 task/run 持久化到 hash，
+  // 使用 replaceState 不新增历史记录。显式给出但不存在的 run 不会被静默替换，避免破坏无效深链空态。
+  // 同一任务内的 `human` / `case` 深链参数在规范化时保留；任务变化时丢弃，避免把旧任务/旧运行的定位带到新任务。
+  useEffect(() => {
+    if (!viewReport || !taskId || !selectedRun || loading) return
+    if (query.run && query.run !== selectedRun.run_id) return
+    const sameTask = query.task === taskId
+    const nextHuman = sameTask ? query.human : undefined
+    const nextCase = sameTask ? query.case : undefined
+    if (
+      sameTask &&
+      query.run === selectedRun.run_id &&
+      query.human === nextHuman &&
+      query.case === nextCase
+    ) {
+      return
+    }
+    const next = { task: taskId, run: selectedRun.run_id, human: nextHuman, case: nextCase }
+    writeReportQuery(next.task, next.run, next.human, next.case)
+    setQuery((prev) =>
+      prev.task === next.task &&
+      prev.run === next.run &&
+      prev.human === next.human &&
+      prev.case === next.case
+        ? prev
+        : next,
+    )
+  }, [viewReport, taskId, selectedRun, query.task, query.run, query.human, query.case, loading])
+
+  // `human` 深链校验：报告加载完成后，若 human 不在该任务的人工任务列表中，清掉 URL 中的 human
+  // （保留已确定的 task/run），避免悬空高亮或反复重试；存在时保留并由 HumanTasksCard 滚动定位。
+  useEffect(() => {
+    if (!query.human || !viewReport || loading) return
+    const exists = (viewReport.human_tasks ?? []).some((item) => item.id === query.human)
+    if (exists) return
+    const currentTaskId = taskId ?? viewReport.task.id
+    const currentRunId = query.run ?? selectedRun?.run_id
+    writeReportQuery(currentTaskId, currentRunId, undefined, query.case)
+    setQuery((prev) => ({
+      ...prev,
+      task: currentTaskId,
+      run: currentRunId,
+      human: undefined,
+    }))
+  }, [query.human, query.case, query.run, taskId, viewReport, loading, selectedRun?.run_id])
+
+  // `case` 深链校验：
+  // - 带 run：case 必须出现在当前运行（case_results 或该运行的非 pass issues）中；
+  // - 仅 case：必须由 runs[].case_results 唯一匹配到一个运行。
+  // 否则不编造高亮，移除无效 case 参数并给出诚实提示。无效 run 空态下暂不处理，避免干扰 B1。
+  useEffect(() => {
+    if (!query.case || !viewReport || loading) return
+    const caseId = query.case
+    const runHasCase = (run: RunReport) =>
+      (run.case_results ?? []).some((item) => item.case_id === caseId) ||
+      (viewReport.issues ?? []).some(
+        (issue) => issue.run_id === run.run_id && issue.case_id === caseId,
+      )
+    if (runParamMissing) return
+    let valid = false
+    if (selectedRun) {
+      if (query.run) {
+        valid = runHasCase(selectedRun)
+      } else {
+        const matches = runs.filter((run) =>
+          (run.case_results ?? []).some((item) => item.case_id === caseId),
+        )
+        valid = matches.length === 1 && matches[0].run_id === selectedRun.run_id
+      }
+    }
+    if (valid) {
+      setCaseNotice((previous) => (previous === null ? previous : null))
+      return
+    }
+    const currentTaskId = taskId ?? viewReport.task.id
+    const currentRunId = query.run ?? selectedRun?.run_id
+    writeReportQuery(currentTaskId, currentRunId, query.human)
+    setQuery((prev) => ({
+      ...prev,
+      task: currentTaskId,
+      run: currentRunId,
+      case: undefined,
+    }))
+    setCaseNotice(
+      query.run
+        ? `用例 ${caseId} 不属于运行 ${query.run} 的 case_results 或非 pass 列表，已移除 case 定位。`
+        : `用例 ${caseId} 未在当前任务的 case_results 中唯一匹配到运行，已移除 case 定位。`,
+    )
+  }, [query.case, query.run, query.human, taskId, viewReport, loading, selectedRun, runParamMissing, runs])
 
   const selectTask = (nextTaskId: string) => {
     if (!nextTaskId) return
     setPickedRunId(null)
     setReport(null)
     setError(null)
+    setCaseNotice(null)
     writeReportQuery(nextTaskId)
     setQuery({ task: nextTaskId })
   }
@@ -963,7 +1337,10 @@ export function ReportPage() {
   const selectRun = (runId: string) => {
     if (!taskId) return
     setPickedRunId(runId)
-    writeReportQuery(taskId, runId)
+    setCaseNotice(null)
+    // 人工任务属于任务级、case 属于运行级定位：同一任务内切换运行先保留两者，
+    // case 是否仍存在于新运行由校验 effect 决定（不存在时清理并提示）。
+    writeReportQuery(taskId, runId, query.human, query.case)
     setQuery((prev) => ({ ...prev, task: taskId, run: runId }))
   }
 
@@ -978,39 +1355,61 @@ export function ReportPage() {
     if (projectStatus === 'error') void reloadProjects()
   }
 
-  // JUnit 导出（按当前选中的 run；无 run 时按任务导出）
+  // JUnit 导出：仅支持按当前选中的 run 导出（无选中运行 / 无报告时禁用并说明）
   const [junit, setJunit] = useState<{
     xml: string
     filename: string
-    runId: string | null
+    runId: string
     taskId: string
   } | null>(null)
   const [junitLoading, setJunitLoading] = useState(false)
+  const { containerRef: junitDialogRef } = useDialogBehavior(junit !== null, () => setJunit(null))
 
   useEffect(() => {
     setJunit(null)
-  }, [taskId])
+  }, [taskId, selectedRun?.run_id])
 
   const openJUnit = async () => {
-    if (!taskId || junitLoading) return
+    if (!taskId || !selectedRun || junitLoading) return
     setJunitLoading(true)
-    const runId = selectedRun?.run_id ?? null
+    const runId = selectedRun.run_id
     try {
-      const xml = runId
-        ? await getRunJUnitReport(runId)
-        : await getTaskJUnitReport(taskId)
+      const xml = await getRunJUnitReport(runId)
       setJunit({
         xml,
-        filename: `traceproof-${runId ?? taskId}.xml`,
+        filename: `traceproof-${runId}.xml`,
         runId,
         taskId,
       })
-      toast('ok', `已获取 JUnit XML（${runId ?? taskId}）`)
+      toast('ok', `已获取 JUnit XML（${runId}）`)
     } catch (err) {
       toast('err', `JUnit 获取失败：${errorMessage(err)}`)
     } finally {
       setJunitLoading(false)
     }
+  }
+
+  // PDF 导出：与原型一致，用浏览器打印 / 另存为 PDF（无后端 PDF、无新依赖）。
+  const [printOpen, setPrintOpen] = useState(false)
+  const { containerRef: printDialogRef } = useDialogBehavior(printOpen, () => setPrintOpen(false))
+
+  const startPrint = () => {
+    setPrintOpen(false)
+    // 打印时展开证据折叠区，避免折叠的证据在 PDF 中丢失；打印结束后恢复原折叠状态。
+    const closedDetails = Array.from(
+      document.querySelectorAll<HTMLDetailsElement>('.report-page details:not([open])'),
+    )
+    for (const details of closedDetails) details.open = true
+    const restoreDetails = () => {
+      window.removeEventListener('afterprint', restoreDetails)
+      for (const details of closedDetails) details.open = false
+    }
+    window.addEventListener('afterprint', restoreDetails)
+    // 等待弹窗卸载后再触发打印，避免打印对话框打开时页面仍处于 modal 状态。
+    window.setTimeout(() => {
+      window.print()
+      window.setTimeout(restoreDetails, 200)
+    }, 80)
   }
 
   const downloadJUnit = () => {
@@ -1206,14 +1605,37 @@ export function ReportPage() {
 
   const summary = viewReport?.summary
   const byOutcome = summary?.by_outcome ?? {}
-  const passCount = countOf(byOutcome, 'pass')
+  const scopedByOutcome: Record<string, number> = selectedRun
+    ? runOutcomeCounts(selectedRun) ?? {}
+    : byOutcome
+  const passCount = countOf(scopedByOutcome, 'pass')
   const outcomeTotal = OUTCOMES.reduce(
-    (total, outcome) => total + countOf(byOutcome, outcome),
+    (total, outcome) => total + countOf(scopedByOutcome, outcome),
     0,
   )
-  const assertionEvidence = summary?.assertion_evidence ?? null
-  const flakyCount =
-    typeof summary?.flaky === 'number' && Number.isFinite(summary.flaky) ? summary.flaky : null
+  const effectivePassRate = selectedRun
+    ? finiteNumber(selectedRun.summary?.effective_pass_rate) ??
+      (outcomeTotal > 0 ? passCount / outcomeTotal : null)
+    : summary?.effective_pass_rate
+  const assertionEvidence = selectedRun
+    ? runAssertionEvidence(selectedRun)
+    : summary?.assertion_evidence ?? null
+  const flakyCount = selectedRun
+    ? runFlakyCount(selectedRun)
+    : finiteNumber(summary?.flaky)
+  const verdictTotal = selectedRun
+    ? outcomeTotal
+    : finiteNumber(summary?.total_verdicts) ?? 0
+  const evidenceCompleteness = selectedRun
+    ? runEvidenceCompleteness(selectedRun)
+    : finiteNumber(summary?.min_evidence_completeness)
+  const humanPending = finiteNumber(summary?.human_tasks_pending) ?? 0
+  const totalRuns = finiteNumber(summary?.total_runs) ?? 0
+  const completenessLabel =
+    evidenceCompleteness === null ? '—' : `${Math.round(evidenceCompleteness * 100)}%`
+  const scopedIssues = selectedRun
+    ? (viewReport?.issues ?? []).filter((issue) => issue.run_id === selectedRun.run_id)
+    : viewReport?.issues ?? []
   const runHeadline = selectedRun
     ? [
         selectedRun.run_id,
@@ -1283,10 +1705,27 @@ export function ReportPage() {
             className="btn sm"
             type="button"
             onClick={openJUnit}
-            disabled={junitLoading}
-            title="导出当前选定运行的 JUnit XML（走真实 API，不使用假 XML）"
+            disabled={junitLoading || !selectedRun || !viewReport}
+            title={
+              selectedRun && viewReport
+                ? `导出当前运行 ${selectedRun.run_id} 的 JUnit XML（走真实 API，按运行导出）`
+                : '当前没有已加载报告的可选运行；JUnit 仅支持按运行导出'
+            }
           >
             {junitLoading ? 'JUnit 获取中…' : 'JUnit 输出'}
+          </button>
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() => setPrintOpen(true)}
+            disabled={!viewReport}
+            title={
+              viewReport
+                ? '打开打印说明，通过浏览器打印 / 另存为 PDF'
+                : '当前没有可导出的报告'
+            }
+          >
+            导出 PDF
           </button>
         </div>
       </header>
@@ -1331,6 +1770,7 @@ export function ReportPage() {
                 onClick={() => {
                   writeReportQuery(taskId)
                   setPickedRunId(null)
+                  setCaseNotice(null)
                   setQuery({ task: taskId })
                 }}
               >
@@ -1341,24 +1781,36 @@ export function ReportPage() {
         </div>
       )}
 
+      {caseNotice && !loading && (
+        <div className="card report-state" role="status" aria-live="polite">
+          <div className="card-b">
+            <div className="warn-box">{caseNotice}</div>
+          </div>
+        </div>
+      )}
+
       {viewReport && summary && (
         <>
           {/* v0.7 KPI：有效通过率 / 断言级证据 / flaky 标签 / 待人工确认 */}
           <div className="grid g4 report-kpis">
             <div className="kpi">
-              <div className="kpi-label">有效通过率</div>
+              <div className="kpi-label">
+                {selectedRun ? '有效通过率 · 当前运行' : '有效通过率 · 任务级'}
+              </div>
               <div className="kpi-value">
-                {formatRate(summary.effective_pass_rate)}
+                {formatRate(effectivePassRate)}
                 <small>
                   （{passCount} / {outcomeTotal}）
                 </small>
               </div>
               <div className="kpi-note">
-                pass ÷ 五态判定之和（pass / fail / error / cannot_verify / blocked）
+                {selectedRun ? '当前运行：' : '任务级：'}pass ÷ 五态判定之和（pass / fail / error / cannot_verify / blocked）
               </div>
             </div>
             <div className="kpi">
-              <div className="kpi-label">断言级证据</div>
+              <div className="kpi-label">
+                {selectedRun ? '断言级证据 · 当前运行' : '断言级证据 · 任务级'}
+              </div>
               <div className="kpi-value">
                 {formatRate(assertionEvidence?.rate)}
                 {assertionEvidence && (
@@ -1369,20 +1821,26 @@ export function ReportPage() {
               </div>
               <div className="kpi-note">
                 {assertionEvidence
-                  ? `断言所需证据 ${assertionEvidence.required} 项，已满足 ${assertionEvidence.satisfied} 项`
-                  : '后端未返回断言级证据统计（旧数据缺失显示 —）'}
+                  ? `${selectedRun ? '当前运行' : '任务级'}：断言所需证据 ${assertionEvidence.required} 项，已满足 ${assertionEvidence.satisfied} 项`
+                  : selectedRun
+                    ? '当前运行未返回断言级证据统计（旧数据缺失显示 —）'
+                    : '后端未返回任务级断言证据统计（旧数据缺失显示 —）'}
               </div>
             </div>
             <div className="kpi">
-              <div className="kpi-label">flaky 标签</div>
+              <div className="kpi-label">
+                {selectedRun ? 'flaky 标签 · 当前运行' : 'flaky 标签 · 任务级'}
+              </div>
               <div className="kpi-value">{flakyCount === null ? '—' : flakyCount}</div>
-              <div className="kpi-note">重试通过仍打 flaky 标签；保留风险视图，不据此算作 pass</div>
+              <div className="kpi-note">
+                {selectedRun ? '当前运行：' : '任务级：'}重试通过仍打 flaky 标签；保留风险视图，不据此算作 pass
+              </div>
             </div>
             <div className="kpi">
-              <div className="kpi-label">待人工确认</div>
-              <div className="kpi-value">{summary.human_tasks_pending}</div>
+              <div className="kpi-label">待人工确认 · 任务级</div>
+              <div className="kpi-value">{humanPending}</div>
               <div className="kpi-note">
-                确认 {countOf(summary.confirmations, 'verdict.confirm')} / 否决{' '}
+                任务级：确认 {countOf(summary.confirmations, 'verdict.confirm')} / 否决{' '}
                 {countOf(summary.confirmations, 'verdict.reject')} / 改判{' '}
                 {countOf(summary.confirmations, 'verdict.override')}
               </div>
@@ -1395,35 +1853,36 @@ export function ReportPage() {
               <div className="summary-badges">
                 {OUTCOMES.map((outcome) => (
                   <span key={outcome} className={`badge ${outcomeClass(outcome)}`}>
-                    {outcome} {countOf(summary.by_outcome, outcome)}
+                    {outcome} {countOf(scopedByOutcome, outcome)}
                   </span>
                 ))}
-                {summary.flaky > 0 && <span className="badge b-flaky">flaky 标签 {summary.flaky}</span>}
+                {flakyCount !== null && flakyCount > 0 && (
+                  <span className="badge b-flaky">flaky 标签 {flakyCount}</span>
+                )}
                 <span className="summary-note">
-                  证据完整度{' '}
-                  {summary.min_evidence_completeness === null
-                    ? '—'
-                    : `${Math.round(summary.min_evidence_completeness * 100)}%`}{' '}
-                  · 运行 {summary.total_runs} · 判定 {summary.total_verdicts} · 确认{' '}
+                  {selectedRun ? `当前运行 ${selectedRun.run_id} · ` : '任务级 · '}
+                  证据完整度 {completenessLabel} · 判定 {verdictTotal}
+                  {selectedRun
+                    ? ` · 任务级：运行 ${totalRuns} · 确认 `
+                    : ` · 运行 ${totalRuns} · 确认 `}
                   {countOf(summary.confirmations, 'verdict.confirm')} / 否决{' '}
                   {countOf(summary.confirmations, 'verdict.reject')} / 改判{' '}
-                  {countOf(summary.confirmations, 'verdict.override')} · 待人工{' '}
-                  {summary.human_tasks_pending}
+                  {countOf(summary.confirmations, 'verdict.override')} · 待人工 {humanPending}
                 </span>
               </div>
               <div
                 className="meter"
                 role="img"
-                aria-label={`判定分布：${OUTCOMES.map((outcome) => `${outcome} ${countOf(summary.by_outcome, outcome)}`).join('，')}`}
+                aria-label={`判定分布：${OUTCOMES.map((outcome) => `${outcome} ${countOf(scopedByOutcome, outcome)}`).join('，')}`}
               >
-                {summary.total_verdicts > 0 ? (
-                  OUTCOMES.filter((outcome) => countOf(summary.by_outcome, outcome) > 0).map((outcome) => {
-                    const count = countOf(summary.by_outcome, outcome)
+                {verdictTotal > 0 ? (
+                  OUTCOMES.filter((outcome) => countOf(scopedByOutcome, outcome) > 0).map((outcome) => {
+                    const count = countOf(scopedByOutcome, outcome)
                     return (
                       <i
                         key={outcome}
                         className={`m-${outcome}`}
-                        style={{ width: `${(count / summary.total_verdicts) * 100}%` }}
+                        style={{ width: `${(count / verdictTotal) * 100}%` }}
                         title={`${outcome} ${count}`}
                       />
                     )
@@ -1450,18 +1909,26 @@ export function ReportPage() {
                 <div className="card-h">
                   <div>
                     <h2 className="card-title">失败与待确认</h2>
-                    <p className="card-sub">非 pass 运行优先展示</p>
+                    <p className="card-sub">
+                      {selectedRun
+                        ? `当前运行 ${selectedRun.run_id} 的非 pass 项`
+                        : '任务级：全部运行的非 pass 项'}
+                    </p>
                   </div>
-                  <span className="more">{viewReport.issues.length}</span>
+                  <span className="more">{scopedIssues.length}</span>
                 </div>
                 <div className="card-b">
-                  {viewReport.issues.length === 0 ? (
-                    <div className="empty">全部运行均为 pass，或无运行记录。</div>
+                  {scopedIssues.length === 0 ? (
+                    <div className="empty">
+                      {selectedRun
+                        ? '当前运行没有非 pass 判定项。'
+                        : '全部运行均为 pass，或无运行记录。'}
+                    </div>
                   ) : (
                     <div className="issue-list">
-                      {viewReport.issues.map((issue) => (
+                      {scopedIssues.map((issue) => (
                         <button
-                          key={issue.run_id}
+                          key={issueKey(issue)}
                           type="button"
                           className={selectedRun?.run_id === issue.run_id ? 'mini on' : 'mini'}
                           onClick={() => selectIssue(issue)}
@@ -1511,12 +1978,12 @@ export function ReportPage() {
                             </span>
                             <span className="badge b-draft">引擎 {selectedRun.verdict.engine_version}</span>
                             <span className="muted mono">{fmtTime(selectedRun.verdict.computed_at)}</span>
-                            {selectedRun.verdict.labels.map((label) => (
+                            {(selectedRun.verdict.labels ?? []).map((label) => (
                               <span className="badge b-info" key={label}>
                                 {label}
                               </span>
                             ))}
-                            {selectedRun.verdict.reason_codes.map((code) => (
+                            {(selectedRun.verdict.reason_codes ?? []).map((code) => (
                               <code className="mono reason-code" key={code}>
                                 {code}
                               </code>
@@ -1538,7 +2005,11 @@ export function ReportPage() {
                       </div>
                     )}
 
-                    <AssertionsTable evaluations={selectedRun.evaluations} />
+                    <AssertionsTable evaluations={selectedRun.evaluations ?? []} />
+
+                    {selectedRun.case_results?.length ? (
+                      <RunCasesCard run={selectedRun} highlightCaseId={query.case} />
+                    ) : null}
 
                     <div className="card report-card">
                       <div className="card-h">
@@ -1681,14 +2152,14 @@ export function ReportPage() {
                             </form>
                           )}
 
-                          <ConfirmRecords records={selectedRun.confirmations} />
+                          <ConfirmRecords records={selectedRun.confirmations ?? []} />
                         </div>
                       </div>
                     )}
 
-                    <VerdictHistory history={selectedRun.verdict_history} />
+                    <VerdictHistory history={selectedRun.verdict_history ?? []} />
 
-                    {selectedRun.verdict && selectedRun.verdict.reason_codes.length > 0 && (
+                    {selectedRun.verdict && (selectedRun.verdict.reason_codes?.length ?? 0) > 0 && (
                       <div className="card report-card">
                         <div className="card-h">
                           <h2 className="card-title">判定依据</h2>
@@ -1698,7 +2169,7 @@ export function ReportPage() {
                           <div className="basis-grid">
                             <span className="field-label">reason_codes</span>
                             <span>
-                              {selectedRun.verdict.reason_codes.map((code) => (
+                              {(selectedRun.verdict.reason_codes ?? []).map((code) => (
                                 <code className="mono reason-code" key={code}>
                                   {code}
                                 </code>
@@ -1709,8 +2180,8 @@ export function ReportPage() {
                             <span className="field-label">evidence_completeness</span>
                             <span>
                               {Math.round(selectedRun.verdict.evidence_completeness * 100)}%
-                              {selectedRun.verdict.labels.length > 0 &&
-                                ` · labels: ${selectedRun.verdict.labels.join(', ')}`}
+                              {(selectedRun.verdict.labels?.length ?? 0) > 0 &&
+                                ` · labels: ${(selectedRun.verdict.labels ?? []).join(', ')}`}
                             </span>
                           </div>
                         </div>
@@ -1722,8 +2193,18 @@ export function ReportPage() {
             </div>
           )}
 
-          <NonPassIssuesCard issues={viewReport.issues} />
-          <HumanTasksCard tasks={viewReport.human_tasks} />
+          <NonPassIssuesCard
+            issues={scopedIssues}
+            runId={selectedRun?.run_id ?? null}
+            highlightCaseId={
+              query.case &&
+              selectedRun &&
+              !(selectedRun.case_results ?? []).some((item) => item.case_id === query.case)
+                ? query.case
+                : null
+            }
+          />
+          <HumanTasksCard tasks={viewReport.human_tasks ?? []} highlightId={query.human} />
 
           <div className="report-foot">
             报告生成于 {fmtTime(viewReport.generated_at)} · 数据均来自任务存储只读聚合
@@ -1744,14 +2225,16 @@ export function ReportPage() {
             className="junit-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="JUnit 输出预览"
+            aria-labelledby="report-junit-title"
+            ref={junitDialogRef}
+            tabIndex={-1}
           >
             <div className="junit-head">
               <div>
-                <h3>JUnit 输出</h3>
+                <h3 id="report-junit-title">JUnit 输出</h3>
                 <p className="junit-sub">
-                  {junit.runId ? `运行 ${junit.runId}` : `任务 ${junit.taskId}`} · {junit.filename}{' '}
-                  · {junit.xml.length.toLocaleString()} 字符（真实 API 返回的 XML）
+                  运行 {junit.runId} · {junit.filename} ·{' '}
+                  {junit.xml.length.toLocaleString()} 字符（真实 API 返回的 XML）
                 </p>
               </div>
               <button type="button" className="btn sm" onClick={() => setJunit(null)}>
@@ -1773,6 +2256,57 @@ export function ReportPage() {
               </button>
               <button type="button" className="btn sm" onClick={copyJUnit}>
                 复制 XML
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {printOpen && (
+        <div
+          className="junit-mask print-mask"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPrintOpen(false)
+          }}
+        >
+          <div
+            className="junit-modal print-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-print-title"
+            ref={printDialogRef}
+            tabIndex={-1}
+          >
+            <div className="junit-head">
+              <div>
+                <h3 id="report-print-title">导出 PDF</h3>
+                <p className="junit-sub">
+                  {selectedRun ? `当前运行 ${selectedRun.run_id}` : `任务 ${taskId}`} · 浏览器打印
+                </p>
+              </div>
+              <button type="button" className="btn sm" onClick={() => setPrintOpen(false)}>
+                关闭
+              </button>
+            </div>
+            <div className="callout print-tip">
+              <span className="k">说明</span>
+              <span>
+                点击“打印 / 另存为 PDF”会打开浏览器打印对话框；在目标打印机中选择“另存为 PDF”即可导出。
+                无需后端生成 PDF，也不会上传数据。打印时页面会自动隐藏侧边栏、顶栏、选择器、按钮与弹窗，并展开证据区域、避免截图被裁切。
+              </span>
+            </div>
+            <ul className="print-steps">
+              <li>在打印对话框的“目标 / 打印机”中选择“另存为 PDF”。</li>
+              <li>建议使用 A4 纵向；截图较多时可改为横向或“适应页面”。</li>
+              <li>如浏览器未自动打开打印对话框，请检查是否被拦截后重试。</li>
+            </ul>
+            <div className="junit-foot">
+              <button type="button" className="btn sm" onClick={() => setPrintOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="btn sm primary" onClick={startPrint} data-autofocus>
+                打印 / 另存为 PDF
               </button>
             </div>
           </div>

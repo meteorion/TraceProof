@@ -140,6 +140,16 @@ export interface RunSummary {
   error: number
   blocked: number
   cannot_verify: number
+  /** 新契约：五态判定计数（旧后端缺失时列表/详情回退六项用例计数）。 */
+  verdicts?: {
+    pass: number
+    fail: number
+    error: number
+    blocked: number
+    cannot_verify: number
+  } | null
+  /** 新契约：单用例运行的当前判定（多用例运行为 null）。 */
+  verdict?: string | null
 }
 
 export interface AttemptOut {
@@ -167,16 +177,19 @@ export interface CaseExecutionOut {
   task_id?: string | null
   case_id: string
   case_version: number
+  /** 新契约返回的用例版本 ID；旧后端缺省时页面不展示。 */
   case_version_id?: string | null
   status: CaseExecutionStatus
   verdict_id: string | null
   flaky: boolean
   attempts: AttemptOut[]
-  /** 展示扩展（mock 提供）。 */
+  /** 真实 API 新契约返回；旧后端缺省时页面显示中性占位（—）。 */
   cost_usd?: number | null
   duration_ms?: number | null
-  title?: string | null
+  /** 真实 API 返回的用例优先级。 */
   priority?: string | null
+  /** 仅演示 mock 提供：真实 API 不返回用例标题。 */
+  title?: string | null
 }
 
 export interface RunOut {

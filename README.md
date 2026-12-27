@@ -2,7 +2,7 @@
 
 自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。
 
-当前仓库处于 **Phase 0 发布完成态（`v0.1.0`，带偏差发布，demo/本地单用户范围）**：MS0–MS6 的实现与 G0–G6 主要能力已落地，最终发布 tag 为本地 `v0.1.0`（最终提交见 `git describe --tags`）。发布版本号已同步为 `0.1.0`（`backend/pyproject.toml`、`traceproof/__init__.py`、`web/package.json`、打包清单与侧栏/健康显示），旧虚拟环境执行 `uv sync --frozen --directory backend` 后元数据同步刷新。真实新机 30 分钟冷启动未实测、Docker 控制面镜像构建未验证等偏差见已知限制；完整门禁证据与偏差记录见 [发布说明](./docs/release/v0.1.0.md#release-notes) 与 [project-execution-plan.md](./docs/plan/project-execution-plan.md)。Phase 1 遗留与排期见 [v0.1.0 复盘与 Phase 1 排期](./docs/release/v0.1.0.md#retrospective)；原型对齐全序见 [Phase 1 原型对齐与真实性计划](./docs/plan/phase1-prototype-alignment.md)（阶段 A 已完成：默认真实 API、无静默 mock、项目上下文贯穿与真实运行列表已联调并通过 E2E，验证记录见该计划 §5）。
+当前仓库处于 **Phase 0 发布完成态（`v0.1.0`，带偏差发布，demo/本地单用户范围）**：MS0–MS6 的实现与 G0–G6 主要能力已落地，最终发布 tag 为本地 `v0.1.0`（最终提交见 `git describe --tags`）。发布版本号已同步为 `0.1.0`（`backend/pyproject.toml`、`traceproof/__init__.py`、`web/package.json`、打包清单与侧栏/健康显示），旧虚拟环境执行 `uv sync --frozen --directory backend` 后元数据同步刷新。真实新机 30 分钟冷启动未实测、Docker 控制面镜像构建未验证等偏差见已知限制；完整门禁证据与偏差记录见 [发布说明](./docs/release/v0.1.0.md#release-notes) 与 [project-execution-plan.md](./docs/plan/project-execution-plan.md)。Phase 1 遗留与排期见 [v0.1.0 复盘与 Phase 1 排期](./docs/release/v0.1.0.md#retrospective)；原型对齐全序见 [Phase 1 原型对齐与真实性计划](./docs/plan/phase1-prototype-alignment.md)（阶段 A/B 已完成：默认真实 API、无静默 mock、项目上下文贯穿、真实运行列表、执行/报告与工作台补齐、可访问性与深链已联调并通过 E2E；B4 PR 页延后；验证记录见该计划 §5）。
 
 安全边界：单用户、仅绑定 `127.0.0.1`、无认证/RBAC/多租户；真实环境开关与 Docker 沙箱默认关闭，Phase 0 默认只对内置 demo SUT 执行。
 
@@ -191,7 +191,7 @@ uv run --directory backend traceproof contracts list
 
 ### `[runner]` 与 `[sandbox]`（默认仅 demo SUT；沙箱默认关闭）
 
-- `[runner]`：`parallel = 2`、`case_timeout_s = 120`、`max_retries = 1`（仅瞬时错误重试，断言失败不重试）、`allow_real_env = false`、`demo_base_url = "http://127.0.0.1:8790"`。Phase 0 默认唯一允许目标为 demo SUT；开启真实环境需先通过 V8 沙箱门禁并启用 Runner 沙箱。
+- `[runner]`：`parallel = 2`、`case_timeout_s = 120`、`max_retries = 1`（仅瞬时错误重试，断言失败不重试）、`allow_real_env = false`、`demo_base_url = "http://127.0.0.1:8790"`。Phase 0 默认唯一允许目标为 demo SUT；开启真实环境需先通过 V8 沙箱门禁并启用 Runner 沙箱。`explore_allowed_domains`（默认空）用于给 UI 自动化探索增加额外的外部域名（逗号分隔、支持子域，如 `"baidu.com"`），同时作为 `DomainGuard` 与 browser-use `allowed_domains` 的白名单；留空时仅允许 demo SUT 同源。
 - `[sandbox]`：`enabled = false`（默认关闭）；启用后生产回归经每任务 Docker 容器执行，`image = "traceproof-runner:local"`、只读根文件系统、tmpfs、CPU/内存/超时限制、出网白名单 `demo-sut`。`make test-v8` 校验 V8 测试且要求 **0 skipped**。Runner 镜像与版本锁定见 [browser-use-upgrade.md](./docs/operations/browser-use-upgrade.md)。
 
 ### `[evidence]`（保留策略与清理）
@@ -242,7 +242,7 @@ make e2e          # 对运行中的实例做 Playwright 冒烟（scripts/e2e_smo
 make clean        # 清理构建与缓存（保留 data/）
 ```
 
-> `make e2e` 已接线到 `scripts/e2e_smoke.py`（需控制进程运行且已有试点任务/证据与 Verdict；脚本只读业务数据，不提交人工确认）。Phase 1 阶段 A 已按等价命令实跑通过（2026-12-27：8 路由、项目切换、Exec 真实运行列表、报告 `runId` 深链、证据与人工确认；见 [Phase 1 计划 §5](./docs/plan/phase1-prototype-alignment.md#5-执行记录)）。
+> `make e2e` 已接线到 `scripts/e2e_smoke.py`（需控制进程运行且已有试点任务/证据与 Verdict；脚本只读业务数据，不提交人工确认）。Phase 1 阶段 A/B 已按等价命令实跑通过（2026-12-27：阶段 A 8 路由、项目切换、Exec 真实运行列表、报告 `runId` 深链、证据与人工确认；阶段 B 新增报告 `case` 定位与用例库 `journey` 深链/空态、顶栏无原始 hash；见 [Phase 1 计划 §5](./docs/plan/phase1-prototype-alignment.md#5-执行记录)）。
 
 ### 已记录的关键门禁证据（2026-12-27）
 
@@ -250,13 +250,14 @@ make clean        # 清理构建与缓存（保留 data/）
 - **G6-3 打包与运维**：见上文与 [operations.md](./docs/operations/operations.md)。
 - **MS5 门禁**：记录于 [project-execution-plan.md](./docs/plan/project-execution-plan.md) §5（定向 180 passed；全量 unit+contract+golden 1259 passed；integration 148 passed；V8/V9 等门禁逐项勾选）。该条为发布收口时记录，未重跑全量测试。
 - **Phase 1 阶段 A（2026-12-27）**：`ruff check`/`ruff format --check` 通过（224 files）；unit+contract+golden **1259 passed**（224.61s）；integration **150 passed**（331.42s）；契约新鲜度校验通过（13 contracts）；`pnpm typecheck`/`pnpm build` 通过；E2E PASS（3.09s，8 路由 + 项目切换 + `GET /api/runs` 真实运行列表 + 报告证据/人工确认）。
+- **Phase 1 阶段 B（2026-12-27）**：B1/B2/B3/B5 完成，B4 按计划延后；`ruff check`/`ruff format --check` 通过（224 files）；unit+contract+golden **1259 passed**（250.10s）；integration **156 passed**（360.72s）；13 contracts 通过；`pnpm typecheck`/`pnpm build` 通过；E2E PASS（3.15s：8 路由、12 项检查，覆盖 `case` 定位与 `journey` 空态）。
 
 ## 已知边界摘要（完整列表见 [已知限制](./docs/release/v0.1.0.md#known-limitations)）
 
 - 单用户、仅回环、无认证/RBAC/多租户；SQLite 单机单写；cases-repo 是本地 Git 目录、无远端同步；无内置服务守护与日志轮转。
 - 真实环境开关 `runner.allow_real_env=false`、沙箱 `sandbox.enabled=false` 默认关闭；Phase 0 只对 demo SUT 运行；真实业务应用接入、账号/域名验证与试点缺陷注入顺延 Phase 1。
-- browser-use 真实模型链路只用于演示页及可选的生成探索验收；**没有**独立 explore 任务路由；评测页只读。
-- 真实模型拆解候选质量不足（P1）；Docker 控制面镜像/compose 栈未构建运行验证（P1）；`GET /api/runs/{id}` 的 summary 缺 run 级 verdict/verdicts（P2）；试点两旅程为正路径验收，检出率/误报率引用 V9 基准。
+- browser-use 真实模型链路只用于演示页及可选的生成探索验收；**没有**独立 explore 任务路由；评测页只读；PR/评审页 `#/prs` 延后（当前无 PR 数据模型/接口，PR 仍按 PRD 的 L3 线索语义，待确认数据源后再设计）。
+- 真实模型拆解候选质量不足（P1）；Docker 控制面镜像/compose 栈未构建运行验证（P1）；试点两旅程为正路径验收，检出率/误报率引用 V9 基准。
 - Linux/macOS 包装脚本未实跑；新机 30 分钟目标基于热缓存干净副本，非真实冷启动新机。
 - 发布与收口：`v0.1.0` 为本地带偏差发布 tag（demo/本地单用户，G6 第 1/3 项保留未勾选）；T6-6 最终门禁已在最终 HEAD 复验（1259 unit/contract/golden、148 integration、84 V8、13 contracts、E2E PASS、audit 213/96 OK）；T6-5 复盘见 [v0.1.0 复盘与 Phase 1 排期](./docs/release/v0.1.0.md#retrospective)，剩余 P1/P2 与 Phase 1 路线见其 §5/§6。
 

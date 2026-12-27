@@ -59,6 +59,13 @@ class RunnerConfig(_Section):
     demo_base_url: str = Field(
         default="http://127.0.0.1:8790", min_length=1, description="Phase 0 唯一允许运行的 demo SUT 地址"
     )
+    explore_allowed_domains: str = Field(
+        default="",
+        description=(
+            "UI 自动化探索额外允许访问的域名白名单（逗号分隔，支持子域，如 baidu.com）；"
+            "留空时仅允许 demo_base_url 同源"
+        ),
+    )
 
 
 class SandboxConfig(_Section):
