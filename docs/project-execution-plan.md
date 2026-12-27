@@ -393,11 +393,13 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 
 **退出门禁 G5**（全部勾选才算通过）
 
-- [ ] V8：非白名单域名访问失败；宿主目录与密钥不可见；非 root、只读根；任务结束后容器销毁
-- [ ] 真实环境执行开关默认关闭，且仅在 V8 通过后可开（有测试断言默认值）
-- [ ] V9：种子缺陷检出率 ≥70%、误报率 ≤10%、证据完整率 100%，同条件重复执行结果一致
-- [ ] 版本锁定：`browser-use` 精确 patch + `uv.lock` + 镜像 digest；Adapter 契约测试通过
-- [ ] 证据分层保留（全量 30 天 / 摘要 180 天 / 哈希长期）与清理命令可用
+- [x] V8：非白名单域名访问失败；宿主目录与密钥不可见；非 root、只读根；任务结束后容器销毁
+- [x] 真实环境执行开关默认关闭，且仅在 V8 通过后可开（有测试断言默认值）
+- [x] V9：种子缺陷检出率 ≥70%、误报率 ≤10%、证据完整率 100%，同条件重复执行结果一致
+- [x] 版本锁定：`browser-use` 精确 patch + `uv.lock` + 镜像 digest；Adapter 契约测试通过
+- [x] 证据分层保留（全量 30 天 / 摘要 180 天 / 哈希长期）与清理命令可用
+
+> G5 验收证据（2026-12-27）：MS5 门禁定向测试 **180 passed**；`traceproof eval --benchmark seed-demo --start --repeat 2` → `EVAL-261227-004 status=completed`，`detection_rate=1.0 / false_positive_rate=0.0 / evidence_completeness=1.0 / repeat_consistency=1.0`，CLI 退出码 0；全量 unit+contract+golden 1259 passed、integration 148 passed。
 
 ### MS6 试点发布（5.5 人日，W15–W16）
 

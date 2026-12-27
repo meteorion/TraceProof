@@ -3,7 +3,7 @@ SHELL := /bin/sh
 DEMO_SUT_PORT ?= 8790
 BENCHMARK ?= seed-demo
 
-.PHONY: help install dev demo-sut check test test-int test-v8 contracts bench eval-golden golden-calibrate e2e clean
+.PHONY: help install dev demo-sut pilot-setup check test test-int test-v8 contracts bench eval-golden golden-calibrate e2e clean
 
 GOLDEN_SET ?= ../examples/golden/golden_set.json
 GOLDEN_RESULT ?= ../data/golden-generation.json
@@ -14,6 +14,7 @@ help:
 	@echo "  make install   uv sync (backend) + pnpm install (web)"
 	@echo "  make dev       control process (127.0.0.1:8765) + web dev server (127.0.0.1:5173)"
 	@echo "  make demo-sut  demo SUT settlement app with 8 defect switches (127.0.0.1:$${DEMO_SUT_PORT:-8790})"
+	@echo "  make pilot-setup  provision G6-1 pilot project/app/env/credential/PRD on the running control process"
 	@echo "  make check     backend ruff + unit/contract tests + schema freshness; web tsc --noEmit + vite build"
 	@echo "  make test-int  backend integration tests (tests/integration)"
 	@echo "  make test-v8   V8 真实 Docker 沙箱测试（integration + unit，要求 0 skipped）"
@@ -33,6 +34,9 @@ dev:
 
 demo-sut:
 	uv run --directory backend python ../examples/demo-sut/server.py --port $(DEMO_SUT_PORT)
+
+pilot-setup:
+	uv run --directory backend python ../examples/pilot/setup_pilot.py
 
 check:
 	uv run --directory backend ruff check .
