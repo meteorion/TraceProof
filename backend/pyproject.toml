@@ -1,6 +1,6 @@
 [project]
 name = "traceproof"
-version = "0.0.1"
+version = "0.1.0"
 description = "TraceProof — 自用 UI 测试用例生成与管控工具（Phase 0 工程骨架）"
 requires-python = ">=3.12,<3.13"
 dependencies = [

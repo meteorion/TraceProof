@@ -4,4 +4,4 @@
 generation / assets / gateway / db。当前仅 G0-1 骨架（可启动 + 健康检查）。
 """
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"

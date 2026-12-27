@@ -1,6 +1,6 @@
-# TraceProof 已知限制清单（G6-3 / T6-2 汇总）
+# TraceProof 已知限制清单（G6-3 / T6-2 汇总，T6-4 文档同步）
 
-2026-12-27 从代码、`config.toml`、README 与执行计划核对汇总。每条给出**依据 / 影响 / 缓解**；标注“未验证”的项不得当成已运行能力。安装与运维步骤见 `docs/operations.md`。
+2026-12-27 从代码、`config.toml`、README 与执行计划核对汇总（T6-4 同步后复查）。每条给出**依据 / 影响 / 缓解**；标注“未验证”的项不得当成已运行能力。安装与运维步骤见 `docs/operations.md`，发布边界见 `docs/release-notes-v0.1.0.md`，偏差登记见 `docs/architecture-deviations.md`。
 
 ## 1. 部署与安全边界
 
@@ -10,7 +10,7 @@
    - 缓解：只监听 `127.0.0.1`，远程访问走 SSH 隧道/VPN，不外露 8765/8790；共享主机上靠 OS 账号/文件权限隔离。公网化需要另行设计认证、授权与审计，超出当前版本。
 
 2. **真实环境默认关闭，默认只允许 demo SUT；沙箱默认关闭**
-   - 依据：`config.toml:19` `runner.allow_real_env = false`；`:21` `demo_base_url = "http://127.0.0.1:8790"`（Phase 0 唯一允许目标）；`:24` `sandbox.enabled = false`；`:32` 注释要求 V8 门禁通过前不得开启。
+   - 依据：`config.toml:19` `runner.allow_real_env = false`；`:21` `demo_base_url = "http://127.0.0.1:8790"`（Phase 0 唯一允许目标）；`:24` `sandbox.enabled = false`；V8 门禁通过前不得开启（配置注释与门禁记录）。
    - 影响：开箱即用只能对 demo/受控目标做演示；不能直接验证真实业务系统。
    - 缓解：按计划先过 V8 沙箱门禁；开启真实环境需同时启用并配置 runner 沙箱镜像（`docker/runner.Dockerfile`，本次未改），并走审批/白名单。
 
@@ -19,10 +19,10 @@
    - 影响：无密钥时 `doctor` 的 `model` 与真实生成/探索/评测会失败（本地 stub 除外）；不同网关兼容性与实际费用未在本任务验证。
    - 缓解：在运行环境设置 `AI_DASHSCOPE_API_KEY`（或改 `[model].api_key_env` 后设置新变量名），不要把密钥写进配置文件；成本敏感场景调整并关注 `[budget]`；离线演示使用本地 stub/demo 评测。
 
-4. **密钥依赖 OS keychain，容器/无桌面会话不可用；文档默认变量名不一致**
-   - 依据：`config.toml:61-64` `secrets.provider = "keyring"`、`service_name = "traceproof"`、`model_key_name = "model.default.api_key"`；`backend/traceproof/core/secrets.py`（keyring 失败抛 `SecretStoreError`，API 返回 HTTP 500）；`README.md:111` 写成 `TRACEPROOF_MODEL_API_KEY`，与 `config.toml:53` 的 `AI_DASHSCOPE_API_KEY` 不一致（`backend/traceproof/config.py:124` 代码默认是 `TRACEPROOF_MODEL_API_KEY`，但默认配置显式设置了 `AI_DASHSCOPE_API_KEY`，实际以配置字段为准）。
-   - 影响：无 keyring 的服务器/容器保存项目凭据失败；按 README 设置错误变量名会导致 `doctor` 仍报缺 key。
-   - 缓解：模型密钥优先用 `config.model.api_key_env` 指向的环境变量；`docs/operations.md` §5 给出 keyring 写入方法；Docker compose 同时透传 `TRACEPROOF_MODEL_API_KEY` 与 `AI_DASHSCOPE_API_KEY`。README 不一致项留给 G6-4 文档同步修复。
+4. **密钥依赖 OS keychain，容器/无桌面会话不可用；模型密钥变量名以配置字段为准**
+   - 依据：`config.toml:61-64` `secrets.provider = "keyring"`、`service_name = "traceproof"`、`model_key_name = "model.default.api_key"`；`backend/traceproof/core/secrets.py`（keyring 失败抛 `SecretStoreError`，API 返回 HTTP 500）；`config.toml` 的 `[model].api_key_env = "AI_DASHSCOPE_API_KEY"`（`backend/traceproof/config.py:124` 代码默认是 `TRACEPROOF_MODEL_API_KEY`，但默认配置显式设置了 `AI_DASHSCOPE_API_KEY`，实际以配置字段为准；README 已在 T6-4 同步，不再写成固定变量名）。
+   - 影响：无 keyring 的服务器/容器保存项目凭据失败；设置非 `api_key_env` 指向的变量名会导致 `doctor` 仍报缺 key。
+   - 缓解：模型密钥优先用 `config.model.api_key_env` 指向的环境变量；`docs/operations.md` §5 给出 keyring 写入方法；Docker compose 同时透传 `TRACEPROOF_MODEL_API_KEY` 与 `AI_DASHSCOPE_API_KEY`。
 
 5. **控制进程无内置服务守护、日志无文件落盘/轮转**
    - 依据：`scripts/start_local.py` 前台运行并等待子进程；`backend/traceproof/logging.py:63` 使用 `StreamHandler` 输出到 stderr；仓库没有 systemd unit / Windows 服务安装脚本；`docs/operations.md` §4。
@@ -32,14 +32,14 @@
 ## 2. 功能边界与文档偏差
 
 6. **生成阶段探索任务不独立；diagnose / reconcile 等未实现**
-   - 依据：`docs/project-execution-plan.md:85-88`、`:648`：生成阶段只以 `entry=prd` 为当前唯一入口；诊断/对账/独立 explore 属后续阶段。
-   - 影响：不能把当前版本当作完整的“独立探索任务”编排器。
-   - 缓解：按现有 `generate`（PRD 入口）→ `regression` → `report` 流程使用；README/路线图作为能力边界说明。
+   - 依据：`docs/project-execution-plan.md:85-88`、`:648`：生成阶段只以 `entry=prd` 为当前唯一入口；诊断/对账/独立 explore 属后续阶段。MS5 落地的真实 browser-use 链路仅用于 `ExploreDemoPage` / `/api/explore-demo/*` 演示页及生成验收中的可选探索入口，没有独立 `explore` 任务编排/路由。
+   - 影响：不能把当前版本当作完整的“独立探索任务”编排器；演示页跑通不等同于探索任务闭环/回流候选。
+   - 缓解：按现有 `generate`（PRD 入口）→ `regression` → `report` 流程使用；README 与 `docs/browser-use-upgrade.md` 已标明能力边界。
 
-7. **CLI 能力与文档存在不一致；评测 Web 页只读**
-   - 依据：`README.md:82` 将 `run`、`eval` 列为退出码 2 的骨架；但 `backend/traceproof/cli.py:757-778` 的 `eval` 已调用 `create_eval_run`（本次未重测 CLI eval）；`web/src/pages/EvalPage.tsx:1-4` 注明评测页只读，通过 API 触发。`run` 仍按 README 为后续里程碑骨架。
-   - 影响：按 README 操作可能误以为 CLI eval 不可用或反之；CLI 与 API 行为差异未完全验证。
-   - 缓解：当前以已验证的 API 流程为准（`POST /api/evals`、`GET /api/evals`，见 `docs/operations.md` §3）；CLI 差异由 G6-4 统一修订，使用前先 `--help`/预发验证。
+7. **评测 Web 页只读，评测需由 API/CLI 触发**
+   - 依据：`web/src/pages/EvalPage.tsx:1-4` 注明评测页只读，通过 API 触发；`traceproof eval --help` 与 `make bench` 已指向真实评测实现（`EVAL-261227-004` 记录）：`eval [--benchmark seed-demo] [--repeat N] [--start]` 创建并启动评测，报告/列表由 API/页面只读展示；CLI `run`/`report get`/`evidence` 在 T6-4 帮助核对时均已实现。
+   - 影响：不能在评测页点击发起评测；初次使用者可能误以为页面无功能而漏掉 CLI/API 入口。
+   - 缓解：按 `README.md` 或 `docs/operations.md` §3 用 `traceproof eval` / `make bench` / `POST /api/evals` 触发，页面仅作只读查看；T6-4 已同步文档消除旧“骨架”描述。
 
 8. **cases-repo 是本地 Git 目录，无远端同步/合并冲突处理；单写者**
    - 依据：`docs/architecture-optimization-v0.3.md`（cases-repo 本地 Git 单写者约定）；`config.toml` 无远端配置；`scripts/backup.py` 直接打包该目录（含 `.git`）。
@@ -47,12 +47,12 @@
    - 缓解：备份包含 `cases-repo/.git`；只允许单控制进程写入；多机协作需自行建远端、人工合并并遵守单写者。
 
 9. **SQLite 单机单写、Worker/并行度有限；无 PostgreSQL/Redis/横向扩展**
-   - 依据：`README.md:88,96`（WAL、`BEGIN IMMEDIATE`、单控制进程内嵌 asyncio worker）；`config.toml:12-19` 默认 `worker.concurrency = 1`、`runner.parallel = 2`；`docs/architecture-optimization-v0.3.md` 为单机部署设计。
+   - 依据：`config.toml:12-19` 默认 `worker.concurrency = 1`、`runner.parallel = 2`；`backend/traceproof/orchestrator/` 为单控制进程内嵌 worker；`docs/architecture-optimization-v0.3.md` ADR-20 为单机/单写者设计。
    - 影响：吞吐受单机/单写者限制；不能多实例共享同一 DB 扩缩容；同一 DB 多控制进程会争锁/写冲突（未做该场景压测）。
    - 缓解：保持单控制进程；长任务/高并发试点前评估队列与分片；备份用 `backup.py` 的在线 SQLite API 而非拷贝 WAL 文件。
 
 10. **前端单进程托管、Vite dev 仅开发用；Node 22 基线在本机未复现**
-    - 依据：`README.md:13-15` 要求 Node 22 + pnpm 9（仅构建期）；`web/dist` 由 `app.py:181-183` 静态托管；本次在 Node v24.15.0 / pnpm 9.14.4 上构建通过，`docker/control.Dockerfile` 固定 `node:22-slim` 但镜像未能构建（registry 不可达）。
+    - 依据：`README.md:38` 要求 Node 22 + pnpm 9（仅构建期）；`web/dist` 由 `app.py:181-183` 静态托管；本次在 Node v24.15.0 / pnpm 9.14.4 上构建通过，`docker/control.Dockerfile` 固定 `node:22-slim` 但镜像未能构建（registry 不可达）。
     - 影响：在非 Node 22 环境构建通过不能完全代表 Node 22；Docker 构建阶段的实际兼容性未验证。
     - 缓解：宿主构建使用 Node 22 LTS；CI/发布前在可访问 registry 的环境实际构建控制面镜像并在 Node 22 复跑 `pnpm build`。
 
@@ -101,5 +101,7 @@
 
 ## 5. G6-3 交付物边界与后续收口
 
-- 子代理 lane 未修改 `Makefile`、`README.md`、`backend/pyproject.toml`、`web/`；Integrator 已在合入 `python-multipart==0.0.37` 直接依赖后刷新 `uv.lock`，并移除 `scripts/setup.py`/Dockerfile 的临时补装。`README.md` 的运维章节合并、`make` 目标适配（含 `make install`）由 G6-4 / Integrator 回收口。
-- 两条试点旅程（J1/J2）的生成→回归→报告与连续 3 次一致性验证已完成（`docs/pilot-g6-2.md`）；本清单中仍标为未验证/边界的事项（Docker 控制面构建、真实新机冷启动、bash 脚本实跑等）保持如实标注。
+- G6-3 子代理 lane 未修改 `Makefile`、`README.md`、`backend/pyproject.toml`、`web/`；Integrator 已在合入 `python-multipart==0.0.37` 直接依赖后刷新 `uv.lock`，移除 `scripts/setup.py`/Dockerfile 的临时补装，并在 `720de3c` 增加 `setup`/`start`/`backup`/`restore`/`package` 运维目标。`README.md` 的最终合并、发布文档索引与 `make` 入口对齐已由 T6-4（G6-4）完成；本清单与 `docs/operations.md` 同步复查。
+- 两条试点旅程（J1/J2）的生成→回归→报告与连续 3 次一致性验证已完成（`docs/pilot-g6-2.md`：6 Run、3 轮 3/3 matched、证据完整度 1.0、audit 213/96）；检出/误报证据来自 `seed-demo` 基准 `EVAL-261227-004`，真实应用缺陷注入与真实环境试点未做，属 Phase 1。
+- 真实模型拆解实测 HTTP 200（约 26.09s）产出 3 个候选，但缺 `steps`、`suggested_expected`、有效锚点（P1，未用于入库）；试点 J1/J2 的 Spec 由脚本按 PRD 锚点构造后走完整评审/编译/dry-run/入库链路，不得表述为“真实模型自动生成通过”。G3-8 黄金集采纳率 5/14 = 35.7%，低于 PRD 建议的 60%，为 P1 改进项。
+- 本清单中仍标为未验证/边界的事项（Docker 控制面构建、真实新机冷启动、bash 脚本实跑、浏览器 trace/video、人工耗时统计、真实环境与沙箱默认关等）保持如实标注；`v0.1.0` 已由 Integrator 创建为本地带偏差发布 tag（demo/本地单用户范围，见 `docs/release-notes-v0.1.0.md` 与 `docs/retrospective-v0.1.md`），不表示上述事项已验证。

@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest = {
         "format": 1,
         "name": "traceproof",
-        "version": "0.0.1",
+        "version": "0.1.0",
         "commit": commit,
         "dirty": dirty,
         "requires": {"python": ">=3.12,<3.13", "node": "22", "pnpm": "9.14.4"},

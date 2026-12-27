@@ -6,8 +6,8 @@
 
 ## 0. 结论摘要
 
-- **当前基线**：MS0、MS1、MS2、MS3 均已提交并通过门禁。MS4 前置 `c4ca321`、Wave 4.1 `3dbb436`、Wave 4.2 `3ea5588`、Wave 4.3 `d1d5d66`、门禁与原型 v0.7–v0.9 UI 对齐提交 `76da85f` 已提交。**MS4 门禁 G4 全部勾选**：V5/V6/V7、集合求值（并/差/嵌套/空集/确定性）、引用反查与受影响集合、运行清单留存率 100%。**MS5 T5-P0 公共前置已提交**（`2767976`）：迁移 `0006_ms5_prep`、`eval_routes` 四路由 501 桩、`core/contracts/eval.py`、`docs/ms5-api-contract.md`、`examples/benchmark/` fixture、`[sandbox]` 与证据哈希保留配置、CLI `eval`/`evidence cleanup`、`make bench` 接线。全量校验：`ruff check`/`format --check` 通过（198 files）、contracts export 13 个通过、unit+contract+golden **1063 passed**、integration **133 passed**、web `typecheck`/`build` 通过；下一步进入 MS5 Wave 5.1（T5-1 ~ T5-4 并行）。
-- **剩余工作量**：MS5 6 + MS6 5.5 = **11.5 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
+- **当前基线（2026-12-27，T6-6 收口）**：MS0–MS6 全部实现并已提交；最终发布 commit 带本地 tag **`v0.1.0`**（带偏差发布，demo/本地单用户范围）。最终 HEAD 复验：`ruff check`/`format --check` 通过（224 files）、unit+contract+golden **1259 passed**、integration **148 passed**、V8 定向 **84 passed**（0 skipped）、contracts export check 13 项、web `typecheck`/`build` 通过、`e2e_smoke.py` PASS（`version=0.1.0`、8 路由）、`audit verify` 213/96 OK；`doctor` 带 `AI_DASHSCOPE_API_KEY` 时 7/7（独立校验 shell 未带该变量时 model 项 FAIL）。G0/G1/G2/G3/G4/G5 门禁已勾；G6 第 2/4/5 项已勾，第 1/3 项因新机冷启动未实测保留未勾。
+- **剩余工作量**：Phase 0 收口已完成并打带偏差 tag；剩余进入 Phase 1（真实新机/容器/CI 基线、真实环境接入、模型生成质量、缺陷注入与运维韧性），按 [retrospective-v0.1.md](./retrospective-v0.1.md) §5–§6 的 M0（发布收口已执行）/M1–M4 排期推进。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
   2. 里程碑内按“文件所有权互不重叠”的 lane 并发执行，同一消息并发派发；
@@ -33,9 +33,9 @@
 | Docs/Infra 代理 | 打包、运维/升级文档、发布文档 | high（格式化/整理可 low） |
 
 - 并发上限：同一波次 **≤ 6 个执行子代理**（系统上限 8，给 Integrator 和 review 留余量）。
-- 路由：`provider: ling-tuo` + `model: deepseek-v4.1-flash`；实现/审查/设计用 `reasoning_effort: high`，协调/检索/文档整理用 `low`，`max` 只给硬算法或疑难缺陷。
+- 路由（现行规则，2026-12-27 更新）：派发**默认不写** `provider`/`model`/`reasoning_effort`，继承当前模型与推理档位；仅在允许列表内确需切换模型时成对写 `provider` + `model`（可附 `reasoning_effort`：实现/审查/设计 high、协调/检索/文档 low、max 仅硬算法/疑难缺陷）。早期 `ling-tuo` + `deepseek-v4.1-flash` 写法作为历史记录保留。
 - **禁止 `wait_agent` 阻塞等待**：全部 lane 在同一条消息内并发派发后结束回合，完成通知作为新回合到来。
-- 子代理 brief 必须自包含（目标、当前基线、独占文件、只读文件、契约、验收命令、禁止事项、路由），参考 `~/.dsh/templates/subagent-brief.md` 骨架。
+- 子代理 brief 必须自包含（目标、当前基线、独占文件、只读文件、契约、验收命令、禁止事项、路由说明），参考 `~/.dsh/templates/subagent-brief.md` 骨架；默认继承模型，不写路由字段。
 - **门禁不可跳**：每个里程碑的全部门禁项必须当场演示或贴出命令输出，全部通过才开下一里程碑；本计划不改任何验收标准。
 - **审计与提交**：默认由 Integrator 集中提交（同目录执行时子代理不执行 `git commit`）；如需审计链，可按 lane 使用独立分支/worktree，但共享文件仍归 Integrator。
 - **修复循环上限 1 轮**：同一 review 意见两轮不收敛即停下报告卡点，不空转。
@@ -642,9 +642,8 @@ make e2e           # MS6 前接入（按 G6 计划）
 - <typecheck/build（如适用）>
 
 ### 路由
-- provider: ling-tuo
-- model: deepseek-v4.1-flash
-- reasoning_effort: high（实现/审查/设计）/ low（协调/文档整理）/ max（仅疑难缺陷）
+- 默认继承当前模型与推理档位（不写 provider/model/reasoning_effort）
+- 仅在允许列表内确需换模型时：`provider` + `model` 成对指定，可附 `reasoning_effort`（实现/审查/设计 high；协调/文档 low；max 仅硬算法/疑难缺陷）
 ```
 
 ---
@@ -673,3 +672,6 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-27 | MS5 T5-6 门禁 + MS6 G6-1 试点接入 | 提交 `8efaebc` 后续文档：`docs/project-execution-plan.md` G5 五项勾选并登记验收证据（MS5 定向 **180 passed**；`EVAL-261227-004` detection=1.0/false_positive=0.0/evidence=1.0/consistency=1.0；unit+contract+golden 1259 passed、integration 148 passed）；按用户指示试点项目采用当前开发项目 **TraceProof** 自身目标，复制并试点被测应用为内置 demo SUT（外部应用未就绪，按计划降级并顺延）：新增 `examples/pilot/setup_pilot.py`（幂等创建项目 `traceproof` / 应用 `demo-sut` / 环境 `demo` / 凭据引用 `CRD-000001` / PRD 源 `SRC-WE4EXZ9Y` 锚点 36；刷新 health check `ok`、HTTP 200、60ms；secret 仅 keyring 不回显）与 `docs/pilot-g6-1.md`，`Makefile` 新增 `pilot-setup`；浏览器刷新复核项目切换器/总览显示 `TraceProof · 本地 demo SUT`、数据源 1 个/锚点 36/密钥 1 个、环境健康。J1/J2 生成入口 `traceproof task create --type generate --project traceproof --env demo --entry prd --file examples/prd/settlement.md`，回归入口 `traceproof run --set <set> --env demo --start`（集合由用例库/API 创建） | T6-2/G6-3 打包运维、T6-3/G6-2 两条旅程生成→回归→报告连续 3 次一致、T6-4/T6-5/T6-6 尚未开始；试点外部真实应用/账号与真实域名按 `docs/pilot-g6-1.md` §5 顺延 |
 | 2026-12-27 | T6-2 G6-3 打包与运维 | 子代理完成 + Integrator 整合：新增 `docker/control.Dockerfile`（多阶段、非 root uid 10001、HEALTHCHECK、数据卷）、`docker/compose.yaml`、`docker/control.Dockerfile.dockerignore`、`docs/operations.md`、`docs/known-limitations.md`、`scripts/{setup,start_local,backup,restore,package}.py` 及 `install/start/backup/restore` 的 `.ps1`/`.sh` 包装；将 `python-multipart==0.0.37` 提升为 `backend/pyproject.toml` 直接依赖并刷新 `uv.lock`，移除 `scripts/setup.py` 与 Dockerfile 中临时补装。验证：脚本 `ruff check`/`py_compile` 通过；打包两次同 SHA-256（397 文件）；备份/恢复演练与坏归档错误码通过；热缓存干净临时副本 `install.ps1 --doctor-best-effort` 耗时 11.7s、doctor 7/7 PASS、启动+eval 10.59s | Docker build 因无法访问 Docker Hub 失败（镜像/容器未验证，P1 归档）；Linux/macOS bash 脚本未实际执行（无 bash/WSL）；「30 分钟新机」为热缓存临时副本，非真实新机；README 运维入口待 T6-4 合并 |
 | 2026-12-27 | T6-3 G6-2 试点运行与缺陷修复 | 提交 pilot 驱动脚本 `examples/pilot/pilot_journeys.py` 与报告 `docs/pilot-g6-2.md`；修复 P0：demo SUT `GET /__demo/reset` + 用例首步重置、集合回归 enqueue 后调用 `start`、J2 `scenario_type=exception`、spec 重跑逻辑、去掉 `POST /api/runs` 禁止字段；J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1` 经 PRD 锚点草稿→评审→编译→dry-run(2 attempts)→commit（cases-repo `6c94cc5` / `6698fc7`）；3 轮 6 次回归 `RUN-261227-002`~`007` 全部 `pass`、3/3 断言匹配、证据完整度 1.0、证据包 5 项；确认 verdict `VRD-261227-002`~`007`、解析人工待办 `HT-261227-002`~`007`，6 个任务 `succeeded`；`traceproof audit verify` 事件链 213 条/审计链 96 条 OK；`project-execution-plan.md` G6-2 门禁勾选 | 真实模型 `POST /api/generate/decompose` 返回 200（26.09s）生成 3 个候选，但标题冗长、steps 为空、无锚点，未采纳（质量 P1 归档）；试点两条旅程为正路径，检出/误报沿用 V9 `EVAL-261227-004`；run summary 缺 run 级 verdict 字段（P2）；模型候选质量、Docker 构建与试点缺陷注入列为 Phase 1 待办 |
+| 2026-12-27 | T6-4 G6-4 文档同步 | T6-4 子代理完成：新增发布说明、变更记录、PRD 追溯、架构偏差、编排决策；重写 README；同步 operations/known-limitations；Integrator 并行同步版本号 `0.1.0`、`e2e_smoke.py` 接线、WorkbenchPage 项目上下文 | 未 commit/tag；T6-4 只核对文档/CLI 帮助，测试与 E2E 由 Integrator 后续实跑；文档中待收口状态由 T6-6 更新 |
+| 2026-12-27 | T6-5 G6-5 复盘 | T6-5 子代理产出 `docs/retrospective-v0.1.md`：按部件指标 vs 门槛、风险 R-1–R-4 / I-1–I-6、P-1–P-4、K-1–K-18 归档，给 M0–M4 Phase 1 排期 | 未改代码/共享文件；未 commit/tag；不把未验证项写为通过 |
+| 2026-12-27 | T6-6 最终门禁与发布（Integrator） | 最终 HEAD 复验：`ruff check`/`format --check` 通过（224 files）、unit+contract+golden **1259 passed**、integration **148 passed**、V8 定向 **84 passed**（0 skipped）、contracts export check 13、web typecheck/build 通过、`audit verify` 事件链 213/审计链 96 OK、`e2e_smoke.py` PASS（version=0.1.0/8 routes）、打包清单 version=0.1.0/405 文件；版本号 0.1.0；创建本地 **带偏差发布 tag `v0.1.0`** | `doctor` 带 `AI_DASHSCOPE_API_KEY` 7/7，独立校验 shell 未带 key 时 model 项 FAIL；G6 第 1/3 项与 DoD 第 6 条（真实新机 30 分钟冷启动）保留未勾；Docker 控制面、bash 脚本、人工耗时、真实模型候选等偏差如实保留；本机无 `make`，用等价命令；Phase 1 遗留见复盘 |

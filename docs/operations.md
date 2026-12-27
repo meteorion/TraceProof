@@ -1,8 +1,8 @@
 # TraceProof 运维手册（安装 / 启动 / 升级 / 备份恢复 / 打包）
 
-适用版本：仓库当前 `main`（`0.0.1`，G6-3 / T6-2 交付，2026-12-27）。
+适用版本：`v0.1.0`（本地带偏差发布 tag，发布版本号 `0.1.0`；基于 `720de3c` + 发布收口提交；G6-3 / T6-2 交付，T6-4 文档同步，T6-6 收口，2026-12-27）。
 范围：本机单用户部署（控制面 + demo SUT），Windows PowerShell 与 Linux/macOS bash 双路径。
-`README.md` 的最终合并由 G6-4 负责；本文件不修改 README / Makefile / 后端源码。
+文档归属：本手册、已知限制与安装/运维脚本由 T6-2（G6-3）交付并已合入；`README.md` 的最终合并与发布文档索引由 T6-4（G6-4）负责；`Makefile` 共享目标由 Integrator 维护。两份文档中所有 `make` 入口均已按当前 `Makefile` 核对。
 
 ## 1. 前置条件与端口
 
@@ -30,6 +30,12 @@
 ## 2. 一键安装
 
 从仓库根执行。脚本不依赖 `make`：
+
+```bash
+# 等价 Makefile 入口（make 会调用同一组脚本）
+make setup          # 等价于下文的 install.ps1 / install.sh（scripts/setup.py）
+make install        # 仅同步后端依赖 + 安装前端依赖（不构建 web/dist、不跑 doctor）
+```
 
 PowerShell（Windows）：
 
@@ -91,14 +97,21 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 --db PATH             TRACEPROOF_STORAGE__DB_PATH
 --evidence-root PATH  TRACEPROOF_EVIDENCE__ROOT
 --cases-repo PATH     TRACEPROOF_CASES_REPO
---docker              改走 docker compose（见 §8）
+--docker              改走 docker compose（见 §9）
+```
+
+```bash
+# 等价 Makefile 入口（仓库根）
+make start                      # 默认同时拉起 demo SUT 与控制面
+make start ARGS=--no-demo       # 不拉起 demo SUT；ARGS 透传给 scripts/start_local.py
+make dev                        # 开发模式：控制面 8765 + Vite dev server 5173
 ```
 
 验证与 demo（另开终端）：
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8765/api/health
-# {"status":"ok","service":"traceproof","version":"0.0.1"}
+# {"status":"ok","service":"traceproof","version":"0.1.0"}
 $eval = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/evals `
   -ContentType application/json -Body '{"benchmark":"seed-demo","repeat":1}'
 $eval
@@ -125,7 +138,7 @@ curl -s http://127.0.0.1:8765/api/evals
   - 控制进程：应用结构化 JSON 日志写 **stderr**（`traceproof/logging.py` 的 `StreamHandler`），uvicorn 访问日志随进程输出；无内置文件落盘与轮转。
   - 本地重定向示例：`./scripts/start.sh > run.log 2>&1` 或 `.\scripts\start.ps1 *> run.log`；长期运行请自配 logrotate / Windows 计划任务。
   - 操作记录：`GET /api/tasks`、任务详情、事件/审计；`uv run --directory backend traceproof audit verify` 校验事件/审计哈希链。
-- **健康检查**：`GET http://127.0.0.1:8765/api/health` 返回 200 与 `{"status":"ok","service":"traceproof","version":"0.0.1"}`；Web 顶栏每 15s 轮询同一端点。Docker 镜像内置 `HEALTHCHECK`（同端点，30s 间隔、20s start-period、3 次重试）。
+- **健康检查**：`GET http://127.0.0.1:8765/api/health` 返回 200 与 `{"status":"ok","service":"traceproof","version":"0.1.0"}`；Web 顶栏每 15s 轮询同一端点。Docker 镜像内置 `HEALTHCHECK`（同端点，30s 间隔、20s start-period、3 次重试）。
 - **doctor**：`uv run --directory backend traceproof doctor [--json]`。7 项：`python / uv / sqlite / build_chain / playwright / docker / model`；有 FAIL 退出码 1。`model` 对非本地 `base_url` 需要环境变量（默认名见 `config.toml` `[model].api_key_env`，当前为 `AI_DASHSCOPE_API_KEY`）并探测 `GET {base_url}/models`。
 - **停止 Docker 栈**：`docker compose -f docker/compose.yaml down`（保留卷）；`down -v` 会删除 `traceproof-data` 卷（DB / 证据 / cases-repo 全丢，先备份）。
 
@@ -159,6 +172,11 @@ curl -s http://127.0.0.1:8765/api/evals
 
 ### 备份
 
+```bash
+# Makefile 入口（仓库根；BACKUP_OUT 省略时使用脚本默认输出）
+make backup BACKUP_OUT=/backup/traceproof-20261227.tar.gz
+```
+
 ```powershell
 # Windows（仓库根；参数相对当前目录解析，建议用绝对路径）
 .\scripts\backup.ps1 --out D:\backup\traceproof-20261227.tar.gz
@@ -184,6 +202,12 @@ uv run --directory backend python ../scripts/backup.py \
 ### 恢复
 
 恢复总是解包到目标目录（不直接覆盖运行中的 DB），先校验再落盘：
+
+```bash
+# Makefile 入口（仓库根；ARCHIVE 必填，DEST 可选，FORCE=1 追加 --force）
+make restore ARCHIVE=/backup/traceproof-20261227.tar.gz DEST=/restore/traceproof-20261227
+make restore ARCHIVE=/backup/traceproof-20261227.tar.gz DEST=/restore/traceproof-20261227 FORCE=1
+```
 
 ```powershell
 # Windows：恢复到新的空目录（推荐）
@@ -231,6 +255,9 @@ Invoke-RestMethod http://127.0.0.1:18765/api/evals
 ## 8. 打包与分发
 
 ```bash
+# Makefile 入口（仓库根；OUT 可选）
+make package OUT=release/traceproof.zip
+
 # 仓库根；默认先构建 web/dist，再生成确定性 zip
 uv run --no-project python scripts/package.py
 # 指定输出 / 跳过构建
@@ -272,7 +299,7 @@ docker compose -f docker/compose.yaml down
 | `traceproof start` 导入即报 `RuntimeError: Form data requires "python-multipart" to be installed...` | 确认使用更新后的 `backend/pyproject.toml`（已将 `python-multipart==0.0.37` 列为直接依赖）并重新执行 `uv sync --frozen --directory backend`。旧锁文件/旧虚拟环境需重新同步。 |
 | 启动报端口被占用 / 页面 8765 打不开 | 8765 或 8790 已被本机其他 TraceProof 实例占用。不要重启共享实例；用 `--port 18765 --demo-port 18790 --db <临时DB>` 隔离，或先按业务需要正常停止旧实例（§4）。 |
 | 进程退出后端口仍被 Python 占用 | 旧版本/异常终止可能遗留 demo SUT 子进程。查监听：`Get-NetTCPConnection -LocalPort 8790 -State Listen`（Linux `ss -ltnp \| grep 8790`）；确认是 TraceProof 临时实例 PID 后 `taskkill /PID <pid> /T /F`（POSIX `kill <pid>`，必要时 `-9`）。当前 `start_local.py` 已在退出时用进程树终止，首次失败场景的残留已修复并验证清理；但交互式 Ctrl+C 路径未单独自动化测试。 |
-| `doctor` 的 `model` FAIL：缺模型 API Key | 按 `config.toml` 的 `[model].api_key_env`（当前默认 `AI_DASHSCOPE_API_KEY`）设置环境变量并重启终端/进程；或写入 OS keychain（§5）。`base_url` 是 `127.0.0.1` / `localhost` 时本地 stub 可不带 key。注意 README 示例仍写 `TRACEPROOF_MODEL_API_KEY`，以配置字段为准。 |
+| `doctor` 的 `model` FAIL：缺模型 API Key | 按 `config.toml` 的 `[model].api_key_env`（当前默认 `AI_DASHSCOPE_API_KEY`）设置环境变量并重启终端/进程；或写入 OS keychain（§5）。`base_url` 是 `127.0.0.1` / `localhost` 时本地 stub 可不带 key。README 已同步为读取 `api_key_env`，`TRACEPROOF_MODEL_API_KEY` 仅在代码默认值/显式改配置时生效。 |
 | `doctor` 的 `playwright` FAIL | `uv run --directory backend playwright install chromium`；确认版本为锁定的 1.56.0。 |
 | `doctor` 的 `docker` FAIL / `build` 无网络 | 启动 Docker Desktop；若在受限网络，配置代理或预拉取镜像后重试 `docker compose build`。registry 不可达时镜像无法构建（见 §9）。 |
 | `doctor` 的 `build_chain` WARN / 页面无前端 | 执行 `pnpm --dir web install --frozen-lockfile && pnpm --dir web build`（或 `scripts/install.*` 除 `--skip-web`）。`web/dist` 不存在时根路径提示未构建。 |

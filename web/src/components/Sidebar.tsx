@@ -18,7 +18,7 @@ function healthSummary(health: HealthState): { text: string; tone: '' | 'ok' | '
 
 export function Sidebar({ route, health }: { route: RouteId; health: HealthState }) {
   const summary = healthSummary(health)
-  const version = health.health?.version ?? '0.0.1'
+  const version = health.health?.version ?? '0.1.0'
 
   return (
     <aside className="sidebar">

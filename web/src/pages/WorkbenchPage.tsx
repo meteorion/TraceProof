@@ -19,6 +19,7 @@ import type { FormEvent } from 'react'
 
 import { readApiError } from '../api/projects'
 import type { ApiErrorInfo } from '../api/projects'
+import { useProject } from '../context/ProjectContext'
 import {
   ASSERTION_KINDS,
   AUTHORITY_LEVELS,
@@ -1024,13 +1025,28 @@ function StageBar({
 // ---------------------------------------------------------------- 页面
 
 export function WorkbenchPage() {
+  const { currentProject, status } = useProject()
+  if (!currentProject) {
+    return (
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">生成工作台</h1>
+          <p className="page-sub">{status === 'loading' ? '加载项目…' : '请先在“数据源”创建并选择一个项目'}</p>
+        </div>
+      </div>
+    )
+  }
+  return <WorkbenchContent key={currentProject.id} initialProjectId={currentProject.id} />
+}
+
+function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
   const { toast } = useToast()
 
   // 顶部配置
   const [mockEnabled, setMockEnabledState] = useState<boolean>(() => isMockEnabled())
   const [mockScenario, setMockScenarioState] = useState<MockScenario>(() => getMockScenario())
-  const [projectId, setProjectId] = useState('demo')
-  const [projectInput, setProjectInput] = useState('demo')
+  const [projectId, setProjectId] = useState(initialProjectId)
+  const [projectInput, setProjectInput] = useState(initialProjectId)
   const [actor, setActor] = useState('local')
   const actorSafe = actor.trim() || 'local'
   const [reloadToken, setReloadToken] = useState(0)

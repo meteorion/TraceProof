@@ -27,7 +27,7 @@ help:
 	@echo "  make bench     seed-defect benchmark (G5-3 / MS5; traceproof eval --benchmark $(BENCHMARK) --start)"
 	@echo "  make eval-golden evaluate golden set (G4-2 / T3-5; GOLDEN_RESULT=<generation result json>)"
 	@echo "  make golden-calibrate run real model decomposition on golden set, then evaluate (requires configured model)"
-	@echo "  make e2e       end-to-end acceptance (MS6, not implemented yet)"
+	@echo "  make e2e       Playwright smoke against a running instance with pilot data (scripts/e2e_smoke.py)"
 	@echo "  make clean     remove build output and caches (keeps data/)"
 
 install:
@@ -98,7 +98,7 @@ golden-calibrate:
 		--golden $(GOLDEN_SET) --result-out $(GOLDEN_RESULT) --report-out $(GOLDEN_REPORT)
 
 e2e:
-	@echo "e2e: not implemented yet (MS6 end-to-end acceptance)"
+	uv run --directory backend --group runner python ../scripts/e2e_smoke.py $(ARGS)
 
 clean:
 	rm -rf web/dist backend/.pytest_cache backend/.ruff_cache

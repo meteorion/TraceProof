@@ -75,7 +75,7 @@ def test_cli_start_serves_health() -> None:
                         break
             except OSError:
                 time.sleep(0.25)
-        assert body == {"status": "ok", "service": "traceproof", "version": "0.0.1"}, (
+        assert body == {"status": "ok", "service": "traceproof", "version": "0.1.0"}, (
             f"server did not become healthy; poll={proc.poll()}"
         )
     finally:
