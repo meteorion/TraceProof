@@ -1,0 +1,193 @@
+{
+  "assertions": [
+    {
+      "basis": "l1_source",
+      "citation": {
+        "line_end": 46,
+        "line_start": 46,
+        "quote": "**AC-4 支付失败重试与回滚（J2）**：余额支付成功时订单变为「已支付」，扣减账号余额（余额 = 原余额 − 实付金额），所用优惠券置为「已使用」；支付失败（余额不足或支付渠道失败）时订单保持「待支付」、余额不变、优惠券仍可用，可在原订单上重试，重试成功只扣款一次。",
+        "section": "3.2 优惠券与会员折扣（AC-1 ~ AC-4）",
+        "source_id": "SRC-WE4EXZ9Y",
+        "source_type": "prd"
+      },
+      "comparator": "contains",
+      "confirmed_by": null,
+      "expected": "支付失败",
+      "key": "a1",
+      "kind": "ui_text",
+      "step_key": "s12",
+      "target": "[data-testid='pay-error']"
+    },
+    {
+      "basis": "l1_source",
+      "citation": {
+        "line_end": 46,
+        "line_start": 46,
+        "quote": "**AC-4 支付失败重试与回滚（J2）**：余额支付成功时订单变为「已支付」，扣减账号余额（余额 = 原余额 − 实付金额），所用优惠券置为「已使用」；支付失败（余额不足或支付渠道失败）时订单保持「待支付」、余额不变、优惠券仍可用，可在原订单上重试，重试成功只扣款一次。",
+        "section": "3.2 优惠券与会员折扣（AC-1 ~ AC-4）",
+        "source_id": "SRC-WE4EXZ9Y",
+        "source_type": "prd"
+      },
+      "comparator": "eq",
+      "confirmed_by": null,
+      "expected": "待支付",
+      "key": "a2",
+      "kind": "ui_text",
+      "step_key": "s14",
+      "target": "[data-testid='order-status']"
+    },
+    {
+      "basis": "l1_source",
+      "citation": {
+        "line_end": 46,
+        "line_start": 46,
+        "quote": "**AC-4 支付失败重试与回滚（J2）**：余额支付成功时订单变为「已支付」，扣减账号余额（余额 = 原余额 − 实付金额），所用优惠券置为「已使用」；支付失败（余额不足或支付渠道失败）时订单保持「待支付」、余额不变、优惠券仍可用，可在原订单上重试，重试成功只扣款一次。",
+        "section": "3.2 优惠券与会员折扣（AC-1 ~ AC-4）",
+        "source_id": "SRC-WE4EXZ9Y",
+        "source_type": "prd"
+      },
+      "comparator": "contains",
+      "confirmed_by": null,
+      "expected": "余额支付",
+      "key": "a3",
+      "kind": "ui_text",
+      "step_key": "s14",
+      "target": "[data-testid='pay-button']"
+    }
+  ],
+  "authority": "L1",
+  "case_id": "TC-PILOT-J2-01",
+  "created_at": "2026-12-27T00:00:00Z",
+  "created_by": "pilot",
+  "data": {
+    "account": "empty@demo.local",
+    "coupon": "CUT30",
+    "member_discount": true
+  },
+  "journey": "J2 支付失败重试 / 回滚",
+  "notes": null,
+  "origin": {
+    "citation": {
+      "line_end": 46,
+      "line_start": 46,
+      "quote": "**AC-4 支付失败重试与回滚（J2）**：余额支付成功时订单变为「已支付」，扣减账号余额（余额 = 原余额 − 实付金额），所用优惠券置为「已使用」；支付失败（余额不足或支付渠道失败）时订单保持「待支付」、余额不变、优惠券仍可用，可在原订单上重试，重试成功只扣款一次。",
+      "section": "3.2 优惠券与会员折扣（AC-1 ~ AC-4）",
+      "source_id": "SRC-WE4EXZ9Y",
+      "source_type": "prd"
+    },
+    "note": null,
+    "source_id": "SRC-WE4EXZ9Y",
+    "source_type": "prd"
+  },
+  "preconditions": [
+    "买家已登录（会员 empty 账号，余额 ¥1.00，持有有效 CUT30 券）"
+  ],
+  "priority": "P1",
+  "scenario_type": "exception",
+  "status": "reviewed",
+  "steps": [
+    {
+      "action": "goto",
+      "input": {},
+      "key": "s0",
+      "target": "/__demo/reset"
+    },
+    {
+      "action": "goto",
+      "input": {},
+      "key": "s1",
+      "target": "/login"
+    },
+    {
+      "action": "click",
+      "input": {},
+      "key": "s2",
+      "target": "[data-testid='quick-empty']"
+    },
+    {
+      "action": "wait_selector",
+      "input": {},
+      "key": "s3",
+      "target": "[data-testid='cart-subtotal']"
+    },
+    {
+      "action": "click",
+      "input": {},
+      "key": "s4",
+      "target": "[data-testid='go-checkout']"
+    },
+    {
+      "action": "wait_selector",
+      "input": {},
+      "key": "s5",
+      "target": "[data-testid='payable-amount']"
+    },
+    {
+      "action": "click",
+      "input": {},
+      "key": "s6",
+      "target": "[data-testid='coupon-chip-CUT30']"
+    },
+    {
+      "action": "check",
+      "input": {},
+      "key": "s7",
+      "target": "[data-testid='member-discount']"
+    },
+    {
+      "action": "wait_text",
+      "input": {
+        "contains": "-¥"
+      },
+      "key": "s8",
+      "target": "[data-testid='member-off']"
+    },
+    {
+      "action": "click",
+      "input": {},
+      "key": "s9",
+      "target": "[data-testid='submit-order']"
+    },
+    {
+      "action": "wait_selector",
+      "input": {},
+      "key": "s10",
+      "target": "[data-testid='order-id']"
+    },
+    {
+      "action": "click",
+      "input": {},
+      "key": "s11",
+      "target": "[data-testid='pay-button']"
+    },
+    {
+      "action": "wait_text",
+      "input": {
+        "contains": "支付失败"
+      },
+      "key": "s12",
+      "target": "[data-testid='pay-error']"
+    },
+    {
+      "action": "click",
+      "input": {},
+      "key": "s13",
+      "target": "[data-testid='pay-button']"
+    },
+    {
+      "action": "wait_text",
+      "input": {
+        "contains": "支付失败"
+      },
+      "key": "s14",
+      "target": "[data-testid='pay-error']"
+    }
+  ],
+  "tags": [
+    "pilot",
+    "settlement",
+    "j2"
+  ],
+  "title": "J2 余额不足支付失败保持待支付并可在原订单重试",
+  "version": 1
+}

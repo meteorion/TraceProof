@@ -1,0 +1,15 @@
+.git
+**/.git
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/*.pyc
+web/dist
+backend/data
+data
+backups
+release
+logs
+*.log

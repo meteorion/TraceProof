@@ -294,6 +294,10 @@ class DemoHandler(BaseHTTPRequestHandler):
                 return self._json(200, store.get_faults())
             if path == "/__demo/state":
                 return self._json(200, store.debug_state())
+            if path == "/__demo/reset":
+                # 供无状态浏览器用例在每次尝试前重置演示数据（幂等，返回当前缺陷集合）。
+                store.reset()
+                return self._json(200, {"ok": True, "reset": True})
 
             if path.startswith(("/api/", "/__demo/")):
                 return self._error(404, "not_found", "接口不存在")

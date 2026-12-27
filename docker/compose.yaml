@@ -1,0 +1,53 @@
+# TraceProof 控制面 + demo SUT 一键启动（仅本机回环暴露）。
+# 用法：
+#   docker compose -f docker/compose.yaml up --build
+#   docker compose -f docker/compose.yaml logs -f control
+#   docker compose -f docker/compose.yaml down            # 保留数据卷
+#   docker compose -f docker/compose.yaml down -v         # 连同数据卷删除（会丢 DB/证据）
+#
+# 配置覆盖：compose 会把 demo SUT 地址指向服务名 demo-sut，因此仍满足默认
+# allow_real_env=false 时只允许 demo SUT 目标的沙箱策略（Runner 沙箱启用时）。
+# 模型密钥：在宿主机设置 TRACEPROOF_MODEL_API_KEY（或 config.toml 的
+# model.api_key_env 指定的变量名）后传入；compose 变量插值读取同名宿主机变量。
+# 注意：控制面镜像不含 Chromium/Playwright，这里是本地/评估/管理面一键栈；
+# 需要浏览器真实执行时请走 runner 镜像与 sandbox 配置（见 docs/operations.md）。
+
+services:
+  control:
+    build:
+      context: ..
+      dockerfile: docker/control.Dockerfile
+    image: traceproof-control:local
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      TRACEPROOF_CONFIG: /app/config.toml
+      TRACEPROOF_HOST: 0.0.0.0
+      TRACEPROOF_PORT: "8765"
+      TRACEPROOF_STORAGE__DB_PATH: /var/lib/traceproof/traceproof.db
+      TRACEPROOF_EVIDENCE__ROOT: /var/lib/traceproof/evidence
+      TRACEPROOF_CASES_REPO: /var/lib/traceproof/cases-repo
+      TRACEPROOF_RUNNER__DEMO_BASE_URL: http://demo-sut:8790
+      # 可选：与 config.toml 的 model.api_key_env 同名；未设置时为空，模型检查/调用报缺密钥。
+      TRACEPROOF_MODEL_API_KEY: ${TRACEPROOF_MODEL_API_KEY:-}
+      # 兼容默认 config.toml 中 api_key_env = "AI_DASHSCOPE_API_KEY" 的部署。
+      AI_DASHSCOPE_API_KEY: ${AI_DASHSCOPE_API_KEY:-}
+    volumes:
+      - traceproof-data:/var/lib/traceproof
+    depends_on:
+      demo-sut:
+        condition: service_started
+    restart: unless-stopped
+
+  demo-sut:
+    image: traceproof-control:local
+    command: ["python", "/app/examples/demo-sut/server.py", "--host", "0.0.0.0", "--port", "8790"]
+    working_dir: /app/examples/demo-sut
+    expose:
+      - "8790"
+    ports:
+      - "127.0.0.1:8790:8790"
+    restart: unless-stopped
+
+volumes:
+  traceproof-data:

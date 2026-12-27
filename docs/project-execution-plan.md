@@ -414,10 +414,12 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 **退出门禁 G6**（全部勾选才算通过）
 
 - [ ] §2.3 Phase 0 DoD 全部满足
-- [ ] 2 条核心旅程各完成一次 生成 → 回归 → 报告；同用例版本 + 同环境 + 同 commit 连续 3 次判定一致
+- [x] 2 条核心旅程各完成一次 生成 → 回归 → 报告；同用例版本 + 同环境 + 同 commit 连续 3 次判定一致（真实模型拆解候选质量不足已归档 P1，详情见 `docs/pilot-g6-2.md`）
 - [ ] 新机器按 README 在 30 分钟内跑通 `doctor` 与 demo SUT
 - [ ] `v0.1.0` tag 已打；PRD 关联、架构偏差、编排决策、README 同步
 - [ ] 遗留 P1 / P2 清单归档；Phase 1 排期确认
+
+> G6-2 验收证据（2026-12-27）：J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1`；`RUN-261227-002` ~ `RUN-261227-007` 三轮 6 次全部 `pass`、3/3 matched、证据完整度 1.0、证据包均 5 项且 `missing_required=[]`；verdict `VRD-261227-002` ~ `VRD-261227-007` 已确认、人工待办 `HT-261227-002` ~ `HT-261227-007` 已解析、6 个任务 `succeeded`；`traceproof audit verify` 通过（事件链 213 条、审计链 96 条）。指标：V9 种子基准 `EVAL-261227-004` detection=1.0/false_positive=0.0/evidence=1.0/consistency=1.0；试点回归成本 0.0 USD。P0 清零；P1/P2（模型候选质量、Docker 镜像构建受网络阻塞、run-summary 字段一致性、试点缺陷注入）已归档。详见 `docs/pilot-g6-2.md`。
 
 ---
 
