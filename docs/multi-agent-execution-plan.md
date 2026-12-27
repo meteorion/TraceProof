@@ -6,8 +6,8 @@
 
 ## 0. 结论摘要
 
-- **当前基线**：MS0、MS1、MS2（含 G2-4 报告页）已提交并通过门禁；MS3 公共前置 T3-P0（`c2806ba`）、Wave 3.1（`e4ee11c`）、Wave 3.2（`a3a5233`）、Wave 3.3（`44df4fd`、`a3d5555`、`85876e8`）与真实标定提交 `0e913ca` 已提交。**MS3 门禁 7/7 已具备证据**：V2/V3/V4、预算、编译单提交、黄金集实测（引用 `16/16=1.0`、空断言拦截 `3/3=1.0`、泄漏 `0`、`passed=True`）、首轮标定耗时（约 54 秒）与采纳率（`adoption_rate=5/14=35.7%`、`candidate_adoption_rate=16/16=100%`）已记账；下一步进入 MS4。
-- **剩余工作量**：MS3 20.5 + MS4 14 + MS5 6 + MS6 5.5 = **46 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
+- **当前基线**：MS0、MS1、MS2、MS3 均已提交并通过门禁。MS4 前置 `c4ca321`、Wave 4.1 `3dbb436`、Wave 4.2 `3ea5588`、Wave 4.3 `d1d5d66`、门禁与原型 v0.7–v0.9 UI 对齐提交 `76da85f` 已提交。**MS4 门禁 G4 全部勾选**：V5/V6/V7、集合求值（并/差/嵌套/空集/确定性）、引用反查与受影响集合、运行清单留存率 100%。全量校验：`ruff check`/`format --check` 通过、contracts export 13 个通过、unit+contract+golden **1057 passed**、integration **126 passed**、web `typecheck`/`build` 通过；MS4 相关定向 **134 passed**。下一步进入 MS5（T5-P0 公共前置）。
+- **剩余工作量**：MS5 6 + MS6 5.5 = **11.5 人日**（不含 MS2 收尾；原计划全量 76.5 人日、含缓冲 88 人日）。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
   2. 里程碑内按“文件所有权互不重叠”的 lane 并发执行，同一消息并发派发；
@@ -666,3 +666,4 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-26 | MS4 Wave 4.1 | 提交 `3dbb436`（23 files, +18444/-68）：T4-1/T4-2（用例与断言库/定位器 + 路由 + 单测/集成）、T4-3/T4-4（清单并行分片与重试/flaky 独立重跑）、T4-5（执行/用例库页面与 API 层，含原型对齐返工）；定向 **173 passed**；`web typecheck`/`build` 通过 | 多轮返工后页面按原型截图复核通过 |
 | 2026-12-26 | MS4 Wave 4.2 | 提交 `3ea5588`（13 files, +4640/-48）：T4-6 集合规则求值（`assets/sets.py` + `set_routes` 4 端点）、T4-7 运行清单与基线（`assets/manifests.py`、`assets/baselines.py` + 3 端点）；`ruff check`/`format --check` 通过；MS4 相关 **153 passed** | T4-8 并行等待 R4-6/R4-7 接口 |
 | 2026-12-27 | MS4 Wave 4.3 | 提交 `d1d5d66`（8 files, +2196/-113）：T4-8 `POST /api/runs`、`GET /api/runs/{id}`、`orchestrator/regression.py` 多 Run 编排与写回、CLI `run`；补齐 `ms2_store.build_report` 多用例聚合（`case_results[]` 当前判定/证据/成本、`by_outcome`/`total_verdicts` 按用例执行计、`total_cost_usd`）并更新 `docs/ms4-api-contract.md`；新增 `test_ms4_runs_api.py`（5 场景，含单 Run 多用例聚合）与 `test_regression_runs.py`；`ruff check`/`format --check` 通过（187 files）；MS4 相关 + MS2 回归 **305 passed**；`test_ms4_runs_api.py` **5 passed** | 报表/聚合未触碰 `web/`（用户正在调整 UI）；`docs/prototype/index.html` 与 `docs/prototype-pm-review-v0.7.md` 保留未提交 |
+| 2026-12-27 | MS4 T4-9 门禁 + 原型 v0.7–v0.9 对齐 | 提交 `76da85f`（33 files, +6052/-199）：按用户更新的原型与 `docs/prototype-pm-review-v0.7.md` 对齐 UI（项目上下文/切换器/新建项目、工作台/用例库/执行中心/报告页、评测占位与文案、五态 error/断言级证据/JUnit 说明）；后端新增 `traceproof/reporting.py` 与报告指标扩展（`effective_pass_rate`、断言级 `required_evidence`/`evidence_satisfied`）、JUnit XML 端点与导出，更新 `docs/ms4-api-contract.md` v1.2；修复门禁缺陷：`sets.resolve_set` 复用 session 消除 `set_id+task_id` 嵌套 `BEGIN IMMEDIATE` 自锁、归档集合运行返回 `409 invalid_state`、`Run.summary.verdicts` 五态累计进入任务 `run_summary`；`docs/project-execution-plan.md` G4 门禁全部勾选。校验：`ruff check`/`format --check`（193 files）、contracts export 13 个、unit+contract+golden **1057 passed**、integration **126 passed**、MS4 定向 **134 passed**、web `typecheck`/`build` 通过 | 原型 `docs/prototype/index.html` 与 PM 说明已随提交入库；MS5 尚未开始；真实浏览器点按仍未做 |

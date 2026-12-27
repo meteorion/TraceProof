@@ -375,12 +375,12 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 
 **退出门禁 G4**（全部勾选才算通过）
 
-- [ ] V5：同一用例被 2 个集合引用；改用例生成 v2 后两集当前视图自动生效；历史清单仍钉 v1
-- [ ] V6：按集运行生成运行清单；标记基线；再次运行给出新增 / 缺失 / 版本差异
-- [ ] V7：1 个回归任务按集运行后聚合多条 Run 的 Verdict / 报告 / 成本
-- [ ] 集合求值单测覆盖并集 / 差集 / 嵌套 / 空集 / 确定性；改成员只改引用不升版本
-- [ ] 引用反查显示“被 N 个集合引用”；删除 / 废弃前列出受影响集合
-- [ ] 运行清单留存率 100%（每次运行均可查到其 `run_manifest` 与 `manifest_entry`）
+- [x] V5：同一用例被 2 个集合引用；改用例生成 v2 后两集当前视图自动生效；历史清单仍钉 v1（自动化证据：`backend/tests/integration/test_ms4_gate_v5_v7.py::test_v5_sets_follow_current_case_version_while_history_stays_pinned`）
+- [x] V6：按集运行生成运行清单；标记基线；再次运行给出新增 / 缺失 / 版本差异（自动化证据：`backend/tests/integration/test_ms4_gate_v5_v7.py::test_v6_baseline_diff_reports_added_removed_and_version_changes`）
+- [x] V7：1 个回归任务按集运行后聚合多条 Run 的 Verdict / 报告 / 成本（自动化证据：`backend/tests/integration/test_ms4_gate_v5_v7.py::test_v7_regression_task_aggregates_multi_run_verdicts_report_and_cost`、`::test_v7_set_run_under_shared_regression_task_enqueues`、`backend/tests/unit/test_ms4_gate_sets.py::test_gate_v7_task_run_summary_accumulates_regression_verdicts`）
+- [x] 集合求值单测覆盖并集 / 差集 / 嵌套 / 空集 / 确定性；改成员只改引用不升版本（自动化证据：`backend/tests/unit/test_sets.py`、`backend/tests/unit/test_ms4_gate_sets.py`、`backend/tests/integration/test_ms4_sets.py::test_patch_members_and_metadata_without_bumping_case_version`）
+- [x] 引用反查显示“被 N 个集合引用”；删除 / 废弃前列出受影响集合（自动化证据：`backend/tests/integration/test_ms4_gate_sets_api.py::test_case_reverse_lookup_counts_all_referencing_sets`、`::test_affected_sets_transitive_query_before_delete_or_archive`、`::test_delete_set_endpoint_absent_and_archive_still_returns_affected_sets`）
+- [x] 运行清单留存率 100%（每次运行均可查到其 `run_manifest` 与 `manifest_entry`；自动化证据：`backend/tests/integration/test_ms4_gate_v5_v7.py::test_manifest_retention_is_100_percent_across_run_creation_modes`）
 
 ### MS5 Slice D 护栏评测（6.0 人日，W14–W15）
 
