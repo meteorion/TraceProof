@@ -1,6 +1,6 @@
 """MS5 API 契约（G5-3 / G5-4）：基准评测 DTO 与评测运行 / 指标 / 模型版本只读信息。
 
-这些模型是 `docs/ms5-api-contract.md` 的可执行对应物，供 T5-4（评测页）、
+这些模型是 `docs/contracts/ms5-api-contract.md` 的可执行对应物，供 T5-4（评测页）、
 T5-5（基准与指标）和契约测试直接复用；不进入 `schema_export.SCHEMA_MODELS`
 （v0 公共编排契约保持 13 项）。
 """

@@ -1,7 +1,7 @@
 """`/api/internal/model` 的 `schema_name` 白名单与 schema 登记表（T3-1）。
 
 契约 §6.3 只要求白名单至少包含 `DecomposeOutput`、`SpecDraftOutput`，但这两个 schema 的
-字段尚未在任何已冻结契约中定义（`core/contracts/ms3.py` 没有，`docs/ms3-api-contract.md`
+字段尚未在任何已冻结契约中定义（`core/contracts/ms3.py` 没有，`docs/contracts/ms3-api-contract.md`
 里也只出现在 §6.3 的白名单中）。因此这里登记“透传占位”模型：任意 JSON 对象均可通过、
 多余字段原样保留。T3-6（Decompose）/ T3-7（Spec 草稿）落地真实契约后，由所有权模块调用
 `register_schema(Model, name="DecomposeOutput", override=True)` 覆盖，无需改路由。

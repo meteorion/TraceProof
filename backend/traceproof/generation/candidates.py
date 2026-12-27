@@ -1,6 +1,6 @@
 """候选卡 / 确认点 / 候选池领域服务（T3-6 / G3-3）。
 
-契约依据 `docs/ms3-api-contract.md` §1.3 与 §3、`docs/multi-agent-execution-plan.md` T3-6：
+契约依据 `docs/contracts/ms3-api-contract.md` §1.3 与 §3、`docs/plan/multi-agent-execution-plan.md` T3-6：
 
 - 候选卡状态机：`proposed`（待确认）→ `adopted`（采用入池）/ `merged`（并入 `merged_into_id`）
   / `ignored`（忽略）；`merged` 保留记录但不作为池成员，`ignored` 不可批量采用。

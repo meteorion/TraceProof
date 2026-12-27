@@ -1,6 +1,6 @@
 """FastAPI 路由：项目 / 应用 / 环境 / 健康检查 / 密钥引用 / 来源（T3-2 / G3-2）。
 
-路由与状态码严格对齐 `docs/ms3-api-contract.md` §2（健康检查端点是
+路由与状态码严格对齐 `docs/contracts/ms3-api-contract.md` §2（健康检查端点是
 `POST /api/environments/{environment_id}/health-check`）。错误统一抛
 `OrchestrationError` 子类，由 `api/errors.py` 的全局处理器输出 `{"error": {...}}` 信封。
 

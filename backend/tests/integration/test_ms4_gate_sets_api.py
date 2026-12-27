@@ -4,7 +4,7 @@
 - 受影响集合：``SetsService.list_case_sets`` 与 ``SetsService.sets_referencing_set``
   （集合删除 / 归档前的受影响查询实现；契约未提供用例 / 集合删除端点）。
 - 删除 / 废弃：``DELETE /api/sets/{id}`` 不存在（405）；``PATCH`` 归档可用；
-  归档集合不出现在运行选择列表（``docs/ms4-api-contract.md:186``），
+  归档集合不出现在运行选择列表（``docs/contracts/ms4-api-contract.md:186``），
   且按错误表（:399）归档集合执行返回 409 ``invalid_state``。
 """
 

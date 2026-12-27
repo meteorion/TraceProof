@@ -1,7 +1,7 @@
 # MS4（Slice C 管得住）测试夹具
 
 T4-P0 冻结的 MS4 样例数据，供 T4-1 ~ T4-8 的实现与集成测试复用。契约定义见
-`docs/ms4-api-contract.md`，字段形状以 `backend/traceproof/core/contracts/` 的 Pydantic
+`docs/contracts/ms4-api-contract.md`，字段形状以 `backend/traceproof/core/contracts/` 的 Pydantic
 模型为准。
 
 | 文件 | 内容 | 对应契约 / 不变量 |

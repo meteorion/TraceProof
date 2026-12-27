@@ -5,7 +5,7 @@
 
     uv run --directory backend --group runner pytest -q tests/contract/test_browser_use_contract.py
 
-升级步骤、digest 记录方式与失败排查见 docs/browser-use-upgrade.md。
+升级步骤、digest 记录方式与失败排查见 docs/operations/browser-use-upgrade.md。
 """
 
 from __future__ import annotations
@@ -46,14 +46,14 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
 EXPLORER_PY = BACKEND_DIR / "traceproof" / "runners" / "explorer.py"
 ADAPTER_PY = BACKEND_DIR / "traceproof" / "runners" / "browser_use_adapter.py"
-UPGRADE_DOC = REPO_ROOT / "docs" / "browser-use-upgrade.md"
+UPGRADE_DOC = REPO_ROOT / "docs" / "operations" / "browser-use-upgrade.md"
 DIGEST_FILE = REPO_ROOT / "docker" / "runner.digest"
 
 EXPECTED_PINS: dict[str, str] = {"browser-use": "0.11.1", "playwright": "1.56.0"}
 RUNNER_TEST_COMMAND = (
     "uv run --directory backend --group runner pytest -q tests/contract/test_browser_use_contract.py"
 )
-UPGRADE_HINT = "升级步骤见 docs/browser-use-upgrade.md"
+UPGRADE_HINT = "升级步骤见 docs/operations/browser-use-upgrade.md"
 
 _REQUIREMENT_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(.*)$")
 
@@ -503,7 +503,7 @@ def test_upgrade_doc_and_digest_record_current_pins() -> None:
         "driver_unavailable",
         "llm_not_configured",
     ):
-        assert token in doc, f"docs/browser-use-upgrade.md 缺少当前口径 {token!r}"
+        assert token in doc, f"docs/operations/browser-use-upgrade.md 缺少当前口径 {token!r}"
 
     assert DIGEST_FILE.is_file(), f"缺少镜像 digest 记录：{DIGEST_FILE}"
     payload = json.loads(DIGEST_FILE.read_text(encoding="utf-8"))

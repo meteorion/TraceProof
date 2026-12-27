@@ -16,7 +16,7 @@ browser-use `Agent.run()` 转成 `DriverOutcome`。测试不实例化真实浏�
                                                task="确认登录表单可见", max_steps=8,
                                                time_budget_s=60, domain_allowlist=("127.0.0.1",)))
 
-来自 `docs/spike-g0-6-report.md` 的硬约束（已在本实现落实）：
+来自 `docs/reports/spike-g0-6-report.md` 的硬约束（已在本实现落实）：
 
 - `BrowserProfile(enable_default_extensions=False)`：默认扩展下载在受限网络下会阻塞启动；
 - 必须显式 `downloads_path`：0.11.1 默认硬编码 `/tmp/browser-use-downloads-*`（Windows 上是盘根）；

@@ -238,8 +238,34 @@ export interface VerdictOverrideResponse {
   [key: string]: unknown
 }
 
-export function listTasks(): Promise<TaskListResponse> {
-  return api.get<TaskListResponse>('/api/tasks', { query: { limit: 100 } })
+export interface ListTasksOptions {
+  /** 项目过滤；传空则返回全部项目（仅用于跨项目视图，常规页面必须传当前项目）。 */
+  project_id?: string
+  status?: string
+  limit?: number
+}
+
+/** `GET /api/tasks`：支持 project_id / status / limit 查询参数，默认 limit=100。 */
+export function listTasks(options: ListTasksOptions = {}): Promise<TaskListResponse> {
+  const { project_id, status, limit = 100 } = options
+  return api.get<TaskListResponse>('/api/tasks', {
+    query: {
+      project_id,
+      status,
+      limit,
+    },
+  })
+}
+
+/** `GET /api/runs/{run_id}` 的最小响应；用于把纯 runId 深链解析到所属任务。 */
+export interface RunRefResponse {
+  run_id: string
+  task_id: string | null
+}
+
+/** `GET /api/runs/{run_id}`：只提取运行归属任务（报告内容仍由任务报告接口聚合）。 */
+export function getRunRef(runId: string, signal?: AbortSignal): Promise<RunRefResponse> {
+  return api.get<RunRefResponse>(`/api/runs/${encodeURIComponent(runId)}`, { signal })
 }
 
 export function getTaskReport(taskId: string, signal?: AbortSignal): Promise<TaskReport> {

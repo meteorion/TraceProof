@@ -1,6 +1,6 @@
 """G3-8 黄金集评估器：数据校验 + 指标计算（纯逻辑，不依赖 DB / 网络 / 模型网关）。
 
-指标口径（实现即定义，另见 `docs/g3-8-golden-report.md`）：
+指标口径（实现即定义，另见 `docs/reports/g3-8-golden-report.md`）：
 
 1. 引用准确率 `citation_accuracy`（微平均）
    - 分母：生成结果里挂在本黄金集 AC 上的全部候选数（`citation` 为空的候选同样计入分母）；

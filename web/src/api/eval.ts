@@ -1,15 +1,15 @@
 /**
  * 评测 API 客户端（MS5 G5-4 / T5-4，只读最小版）。
- * 对齐 docs/ms5-api-contract.md v1.0 与 backend/traceproof/core/contracts/eval.py：
+ * 对齐 docs/contracts/ms5-api-contract.md v1.0 与 backend/traceproof/core/contracts/eval.py：
  *   - GET /api/evals                 → EvalRunList（items: EvalRunSummary[]，limit 默认 20）
  *   - GET /api/evals/model-info      → EvalModelInfo（不含任何密钥字段）
  *   - GET /api/evals/{eval_id}       → EvalRunDetail（metric_items + config 快照）
- * 后端 T5-5 已提供真实只读接口；本文件仅在显式 `?mock=1` 或网络/超时/服务端 5xx
- * （不含 501）时降级到本地 mock fixture，并明确标注“演示数据”。404/405/501 等
- * 业务或协议错误直接抛给页面错误态，不静默伪装为演示数据。
+ * 后端 T5-5 已提供真实只读接口；本文件仅在显式 `?mock=1|true` 时使用本地 mock
+ * fixture，并明确标注“演示数据”。网络 / 超时 / 404 / 5xx 等真实请求错误一律原样
+ * 抛给页面错误态（含重试），绝不自动降级为 mock。
  * POST /api/evals（EvalRunCreate）由 API/CLI 发起，本只读页面不提供运行入口。
  */
-import { ApiError, api, errorMessage } from './client'
+import { ApiError, api } from './client'
 
 // ---------------------------------------------------------------- DTO 类型（契约 v1.0）
 
@@ -109,7 +109,7 @@ export interface MetricDefinition {
 }
 
 /**
- * 6 项指标与阈值（docs/ms5-api-contract.md §3 / V9 口径）：
+ * 6 项指标与阈值（docs/contracts/ms5-api-contract.md §3 / V9 口径）：
  * 检出率 ≥ 70%、误报率 ≤ 10%、证据完整率 = 100%、重复运行结论一致（100%）。
  * 成本与人工耗时不设阈值，仅作记录。
  */
@@ -221,10 +221,10 @@ export function formatMetricDetails(details: Record<string, unknown> | null | un
     .join(' · ')
 }
 
-// ---------------------------------------------------------------- 数据源 / 降级策略
+// ---------------------------------------------------------------- 数据源策略
 //
-// 按 family 粘性降级、`?mock=1` 强制演示、清除降级的 retryEvalApi()；仅在网络/超时/
-// 服务端 5xx（不含 501）时降级，真实接口失败时不 console 报错，由页面用“演示数据”提示。
+// 仅显式 `?mock=1|true` 使用本地演示数据；其余情况一律走真实 API，失败时由页面展示
+// 错误并提供重试，不做任何自动降级。
 
 export type EvalDataSource = 'api' | 'mock'
 
@@ -236,10 +236,6 @@ const DEFAULT_LIST_LIMIT = 20
 const MAX_LIST_LIMIT = 100
 
 let forcedMock: boolean | null = null
-
-const degraded: Record<EvalFamily, boolean> = { runs: false, 'model-info': false }
-
-let lastFallbackMessage: string | null = null
 
 function isForcedMock(): boolean {
   if (forcedMock !== null) return forcedMock
@@ -256,36 +252,16 @@ function isForcedMock(): boolean {
 }
 
 /**
- * 当前 family 的数据源：一旦降级为 mock 会保持粘性直到 retryEvalApi()，
- * 避免列表与详情/模型信息出现真实与 mock 混用。
+ * 当前 family 的数据源：仅显式 `?mock=1|true`（且未被 retryEvalApi 清除）时为 mock，
+ * 否则一律为 api。不再有失败后的粘性降级。
  */
-export function getEvalDataSource(family: EvalFamily): EvalDataSource {
-  return isForcedMock() || degraded[family] ? 'mock' : 'api'
+export function getEvalDataSource(_family: EvalFamily): EvalDataSource {
+  return isForcedMock() ? 'mock' : 'api'
 }
 
-/** 清除降级标记与 `?mock=1` 强制（页面“重试 API 接线”/“重试”按钮使用）。 */
+/** 清除 `?mock=1` 的内存覆盖（页面“重试”按钮使用，重新走真实 API）。 */
 export function retryEvalApi(): void {
   forcedMock = false
-  degraded.runs = false
-  degraded['model-info'] = false
-  lastFallbackMessage = null
-}
-
-/**
- * 仅当真实 API 曾失败并降级为 mock 时返回轻量提示；`?mock=1` 强制演示模式返回 null
- * （页面改用语料固定的演示模式说明）。
- */
-export function getEvalFallbackMessage(): string | null {
-  if (isForcedMock() || (!degraded.runs && !degraded['model-info'])) return null
-  return lastFallbackMessage ?? '实时接口暂不可用，当前展示本地演示数据。'
-}
-
-function isFallbackError(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
-  if (error.kind === 'aborted') return false
-  if (error.kind === 'network' || error.kind === 'timeout') return true
-  // 5xx 服务端/网关错误可降级；501 表示接口明确未实现，必须暴露而非静默 mock。
-  return error.kind === 'http' && error.status >= 500 && error.status !== 501
 }
 
 function mockDelay<T>(fn: () => T | Promise<T>): Promise<T> {
@@ -301,24 +277,17 @@ function mockDelay<T>(fn: () => T | Promise<T>): Promise<T> {
 }
 
 async function callFamily<T>(
-  family: EvalFamily,
+  _family: EvalFamily,
   real: () => Promise<T>,
   mock: () => T | Promise<T>,
 ): Promise<T> {
-  if (isForcedMock() || degraded[family]) return mockDelay(() => mock())
-  try {
-    return await real()
-  } catch (error) {
-    if (!isFallbackError(error)) throw error
-    degraded[family] = true
-    lastFallbackMessage = `实时接口暂不可用（${errorMessage(error)}），当前展示本地演示数据。`
-    return mockDelay(() => mock())
-  }
+  if (isForcedMock()) return mockDelay(() => mock())
+  return real()
 }
 
 // ---------------------------------------------------------------- mock fixture
 //
-// 数值对齐 examples/benchmark/sample-result.json 与 docs/ms5-api-contract.md §3；
+// 数值对齐 examples/benchmark/sample-result.json 与 docs/contracts/ms5-api-contract.md §3；
 // 额外 3 条运行用于覆盖“运行中 / 未达标 / 失败”状态。页面必须明确标注演示数据。
 
 const MOCK_IMAGE_DIGEST =
@@ -554,7 +523,8 @@ function normalizeLimit(limit: number): number {
 
 /**
  * GET /api/evals?limit=20：最近评测列表（EvalRunList）。
- * 出错时按 family 降级到 mock 列表，不抛出未捕获异常；中止（abort）异常原样抛出。
+ * 仅显式 `?mock=1|true` 时返回 mock 列表；真实请求的错误（网络/5xx/404 等）与中止异常
+ * 均原样抛出，由页面展示错误态并提供重试。
  */
 export function listEvalRuns(limit = DEFAULT_LIST_LIMIT, signal?: AbortSignal): Promise<EvalRunList> {
   const safeLimit = normalizeLimit(limit)
@@ -567,7 +537,7 @@ export function listEvalRuns(limit = DEFAULT_LIST_LIMIT, signal?: AbortSignal): 
 
 /**
  * GET /api/evals/model-info：模型与版本信息（EvalModelInfo，不含密钥字段）。
- * 网络/超时/服务端 5xx（不含 501）时降级到 mock，并记录演示提示；404/501 直接报错。
+ * 仅显式 `?mock=1|true` 时返回 mock；真实请求错误与中止异常均原样抛出。
  */
 export function getEvalModelInfo(signal?: AbortSignal): Promise<EvalModelInfo> {
   return callFamily(
@@ -580,11 +550,9 @@ export function getEvalModelInfo(signal?: AbortSignal): Promise<EvalModelInfo> {
 /**
  * GET /api/evals/{eval_id}：评测详情（EvalRunDetail：metric_items + config）。
  *
- * 详情与列表同属 runs family：只有在 runs 已经处于 mock（列表网络/5xx 降级或 `?mock=1`）
- * 时详情才走 mock，避免出现“真实列表 + mock 详情”的混用。真实列表成功而详情失败的
- * 情况由页面错误态 + 重试处理（同样不产生未捕获异常）。
+ * 仅显式 `?mock=1|true` 时详情走 mock；否则请求真实详情接口，失败由页面错误态 + 重试处理。
  */
 export function getEvalRunDetail(evalId: string, signal?: AbortSignal): Promise<EvalRunDetail> {
-  if (isForcedMock() || degraded.runs) return mockDelay(() => mockEvalRunDetail(evalId))
+  if (isForcedMock()) return mockDelay(() => mockEvalRunDetail(evalId))
   return api.get<EvalRunDetail>(`/evals/${encodeURIComponent(evalId)}`, { signal })
 }

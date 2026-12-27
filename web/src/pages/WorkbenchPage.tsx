@@ -1,7 +1,7 @@
 /**
  * 生成工作台（MS3 / G3-7 / T3-9）。
  *
- * 覆盖 `docs/ms3-api-contract.md` §3–§5：
+ * 覆盖 `docs/contracts/ms3-api-contract.md` §3–§5：
  * 1. 来源 → `POST /api/generate/decompose` 拆解候选卡 + 确认点（可关联 task_id）
  * 2. 确认点逐条 adopt / merge / ignore / edit；`POST .../batch-adopt` 整批采用并展示 skipped 原因
  * 3. 候选池（adopted 代表卡，可选含 merged）→ 候选生成 CaseSpec 草稿
@@ -3924,7 +3924,7 @@ function WorkbenchContent({ initialProjectId }: { initialProjectId: string }) {
       </section>
 
       <footer className="wb-foot muted wb-small">
-        契约：docs/ms3-api-contract.md §3–§5 · 模型：backend/traceproof/core/contracts/ms3.py · API 模块：
+        契约：docs/contracts/ms3-api-contract.md §3–§5 · 模型：backend/traceproof/core/contracts/ms3.py · API 模块：
         web/src/api/generation.ts（真实与 mock 同签名）
       </footer>
     </div>

@@ -1,6 +1,6 @@
 """密钥保险箱：OS keychain（`keyring`）封装（T3-2 / G3-2）。
 
-硬约束（`docs/ms3-api-contract.md` §0 / §1.1）：
+硬约束（`docs/contracts/ms3-api-contract.md` §0 / §1.1）：
 
 - `secret` 只在创建请求里出现一次：写入 OS keychain 后，SQLite 只保存引用字符串
   （形如 `keyring:<service_name>:<key>`），**永不**回写明文；

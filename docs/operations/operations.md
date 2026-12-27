@@ -266,7 +266,7 @@ uv run --no-project python scripts/package.py --out release/traceproof.zip --ski
 
 - 收集 `git ls-files` 加未忽略的新增文件，排除 `.git`、虚拟环境、`node_modules`、缓存、数据、备份、旧发布物；然后重新加入本次构建的 `web/dist`。因此**首次打包前须保证 `.venv`/依赖可运行（脚本会调用 `pnpm build`）**，`--skip-build` 要求已有 `web/dist`。
 - zip 内所有条目时间戳固定为 2020-01-01 00:00:00、权限 0644、按路径排序，附带 `PACKAGE-MANIFEST.json`（提交号、dirty 状态、文件清单与 SHA-256）与 `<zip>.sha256`。同一源树与 `web/dist` 重复打包字节一致。
-- 实测（2026-12-27，397 个文件的快照，含本文件与 `docs/known-limitations.md`、`scripts/*`、`docker/control.Dockerfile`）：带构建与 `--skip-build` 两次打包得到相同字节数与相同 SHA-256，压缩包内同时含 `PACKAGE-MANIFEST.json` 与 `.sha256` 旁文件。此后任何改动都会改变哈希，以仓库实际重新执行输出为准（本文件不内嵌最终归档哈希，避免自引用）。
+- 实测（2026-12-27，397 个文件的快照，含本文件与 `docs/release/v0.1.0.md`、`scripts/*`、`docker/control.Dockerfile`）：带构建与 `--skip-build` 两次打包得到相同字节数与相同 SHA-256，压缩包内同时含 `PACKAGE-MANIFEST.json` 与 `.sha256` 旁文件。此后任何改动都会改变哈希，以仓库实际重新执行输出为准（本文件不内嵌最终归档哈希，避免自引用）。
 - 解压后按 §2、§3 安装/启动；发布包不是 wheel/安装器，也不含密钥与数据。
 
 ## 9. Docker 控制面

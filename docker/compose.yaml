@@ -10,7 +10,7 @@
 # 模型密钥：在宿主机设置 TRACEPROOF_MODEL_API_KEY（或 config.toml 的
 # model.api_key_env 指定的变量名）后传入；compose 变量插值读取同名宿主机变量。
 # 注意：控制面镜像不含 Chromium/Playwright，这里是本地/评估/管理面一键栈；
-# 需要浏览器真实执行时请走 runner 镜像与 sandbox 配置（见 docs/operations.md）。
+# 需要浏览器真实执行时请走 runner 镜像与 sandbox 配置（见 docs/operations/operations.md）。
 
 services:
   control:

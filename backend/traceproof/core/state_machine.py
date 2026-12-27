@@ -1,4 +1,4 @@
-"""任务 / 阶段 / 人工待办状态机（MS1 / G1-2，对齐 `docs/task-orchestration-plan.md` §3）。
+"""任务 / 阶段 / 人工待办状态机（MS1 / G1-2，对齐 `docs/design/architecture.md` 附录 E §3）。
 
 - 迁移表是唯一事实来源：`TASK_TRANSITIONS` / `STAGE_TRANSITIONS` / `HUMAN_TASK_TRANSITIONS`；
 - `task_transition()` 是 Task 状态迁移的唯一入口（I8），内部重新调用契约模型校验不变量；

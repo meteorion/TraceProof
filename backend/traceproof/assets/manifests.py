@@ -1,6 +1,6 @@
 """运行清单生成与查询（G4-4，工作包 T4-7）。
 
-契约（`docs/ms4-api-contract.md` §0/§1/§2/§3.4）：
+契约（`docs/contracts/ms4-api-contract.md` §0/§1/§2/§3.4）：
 
 - 清单在运行启动时生成，钉住 `case_id + case_version`；
 - entries 按 `case_id` 升序且不得重复；

@@ -9,9 +9,9 @@
  *   且窄屏样式会隐藏项目卡），使用 fixed 定位锚定在触发器下方。
  * - 加载失败 / 空列表时给出状态与新建入口，不阻断页面导航。
  *
- * 产品边界：本轮只做真实「项目上下文」切换（列表 / 新建来自 /api/projects），不伪装
- * 过滤业务数据。后续需要各数据页与其查询 API 逐页接入 project 参数后，切换才真正影响
- * 页面数据；切换 toast 已如实说明这一点。
+ * 产品边界：真实「项目上下文」切换（列表 / 新建来自 /api/projects）已接入各数据页。
+ * 切换后数据页（Overview / Report / Sources / Exec / Library 等）会按当前项目重新加载；
+ * Eval 页是平台级 seed-demo 基准，不随项目隔离，仅显示当前项目上下文。
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -203,8 +203,9 @@ export function ProjectSwitcher() {
     closeMenu(true)
     if (wasCurrent) return
     selectProject(project.id)
-    // 如实提示：真实项目上下文已切换，但业务数据页尚未按 project 参数化。
-    toast('ok', `已切换项目上下文：${project.name}（数据页仍按各自项目选择/全量视图展示）`)
+    // 各数据页监听全局项目上下文，切换后会按当前项目重新加载；
+    // Eval 为平台级基准（不随项目隔离）。
+    toast('ok', `已切换当前项目：${project.name}（各数据页按当前项目重新加载；评测为平台级基准，不随项目隔离）`)
   }
 
   const handleCreateClick = () => {

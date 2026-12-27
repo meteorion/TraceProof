@@ -1,21 +1,20 @@
 /**
  * 用例库 / 测试集 API（MS4 Wave 4.1 / G4-6a，T4-3）。
  *
- * 契约：`docs/ms4-api-contract.md` §2（集合求值）、§3.1（用例库）、§3.3（测试集）。
- * 后端 T4-1 / T4-6 尚未实现时所有路由返回 501 `ms4_not_implemented`；本模块在真实调用
- * 失败时按模式自动降级到本文件内的 mock 数据集，保证页面始终有内容可看：
+ * 契约：`docs/contracts/ms4-api-contract.md` §2（集合求值）、§3.1（用例库）、§3.3（测试集）。
+ * 默认只请求真实 API：读写失败时错误原样抛给页面展示与重试，不再自动降级 mock。
  *
- * - `mode = 'auto'`（默认）：先请求真实 API，遇到 501 / 5xx / 网络错误 / 旧后端无路由
- *   （404 `http_404`）时降级到 mock；
- * - `mode = 'mock'`：完全不发请求，仅使用 mock（可用 `?mock=1` 强制）；
- * - `mode = 'real'`：只使用真实 API，错误交给页面展示（可用 `?mock=0` 强制）。
+ * - `mode = 'real'`（默认）：只使用真实 API；
+ * - `mode = 'mock'`：仅显式 `?mock=1`（只读演示）时才使用本文件内的 mock 数据集。
  *
- * mock 状态是模块内存态：成员 / 规则编辑只修改本地 `mockState`，不会修改用例本体，
- * 也不会生成新的用例版本；刷新页面即重置（页面上另有"重置 mock"按钮）。
+ * 写操作（保存集合 / 新建集合 / 新建用例 / 追加用例版本）只会走真实 API；
+ * 集合写接口保留了 `mode='mock' && mock=true` 的内部演示分支，页面永不使用。
+ *
+ * mock 状态是模块内存态：仅供 `?mock=1` 只读演示；页面已无数据源切换器与"重置 mock"按钮。
  *
  * 说明：契约没有"按集合列出基线清单"或"集合 vs 基线差异"的端点（只有
  * `GET /api/runs/{run_id}/baseline-diff`），所以真实模式的集合树不带基线信息；
- * 基线清单与差异仅在 mock 数据中完整演示（见 `SetTreeNode.baseline`）。
+ * 页面按「未建立基线 / 当前接口不支持集合基线」如实展示。
  */
 
 import { ApiError, api, errorMessage } from './client'
@@ -232,6 +231,11 @@ export interface CaseVersion {
   stale?: boolean
   stale_reason?: string | null
   spec: CaseSpec
+  /**
+   * 真实详情接口的 `versions` 只是版本摘要（无 spec），仅 `current_version` 带完整 Spec。
+   * 为 false 时页面不得把该版本当作可逐字段对比的完整版本。
+   */
+  spec_available?: boolean
   spec_hash?: string | null
   created_by?: string | null
   created_at?: UtcDatetime | null
@@ -247,6 +251,35 @@ export interface CaseDetailResponse {
   case: CaseEntity
   versions: CaseVersion[]
   current_version: number
+}
+
+/** `POST /api/cases`：创建用例实体 + v1 版本。 */
+export interface CaseCreateInput {
+  project_id: string
+  spec: CaseSpec
+  actor?: string
+  owner?: string | null
+  source_task_id?: string | null
+}
+
+/** `POST /api/cases/{case_id}/versions`：追加不可变版本。 */
+export interface CaseVersionInput {
+  spec: CaseSpec
+  actor?: string
+  owner?: string | null
+  expected_version?: number
+}
+
+export interface DownstreamResetOut {
+  reset_stages?: string[]
+  artifacts_marked_stale?: number
+  task_status?: string | null
+}
+
+export interface CaseVersionSaveResult {
+  detail: CaseDetailResponse
+  version: CaseVersion
+  downstream: DownstreamResetOut | null
 }
 
 export interface CaseSetRef {
@@ -388,7 +421,7 @@ export type LibrarySource = 'api' | 'mock'
 export interface LibraryResult<T> {
   data: T
   source: LibrarySource
-  /** 自动降级时的原因（仅 auto 模式的后端错误触发）。 */
+  /** 兼容保留字段；真实模式不再自动降级，也不会填写该字段。 */
   fallbackReason?: string
 }
 
@@ -2008,8 +2041,7 @@ function toQuery(params: Record<string, string | number | undefined>): Record<st
 }
 
 /**
- * 用例库接口的独立超时：auto 模式下后端未启动 / 未代理时能较快降级到 mock
- * （公共 client 默认 15000ms，会让首次进入页面长时间停在“加载中”）。
+ * 用例库接口的独立超时：比公共 client 默认 15000ms 更短，避免后端未启动时页面长时间停在“加载中”。
  */
 const LIBRARY_REQUEST_TIMEOUT_MS = 8000
 
@@ -2029,11 +2061,11 @@ export function fetchSets(
   })
 }
 
-export function fetchCases(
+export async function fetchCases(
   query: CaseListQuery = {},
   options: ApiCallOptions = {},
 ): Promise<CaseListResponse> {
-  return api.request<CaseListResponse>('/api/cases', {
+  const payload = await api.request<unknown>('/api/cases', {
     method: 'GET',
     timeoutMs: LIBRARY_REQUEST_TIMEOUT_MS,
     query: toQuery({
@@ -2049,6 +2081,7 @@ export function fetchCases(
     }),
     signal: options.signal,
   })
+  return normalizeCaseList(payload)
 }
 
 export function fetchSetResolve(
@@ -2072,6 +2105,58 @@ export async function fetchCaseDetail(
     signal: options.signal,
   })
   return normalizeCaseDetail(payload, caseId)
+}
+
+/** 新建用例：`POST /api/cases`，响应同 `GET /api/cases/{id}`；失败原样抛出。 */
+export async function createCase(
+  input: CaseCreateInput,
+  options: ApiCallOptions = {},
+): Promise<CaseDetailResponse> {
+  const body: Record<string, unknown> = {
+    project_id: input.project_id,
+    spec: input.spec,
+    actor: input.actor ?? 'web',
+  }
+  if (input.owner !== undefined) body.owner = input.owner
+  if (input.source_task_id !== undefined) body.source_task_id = input.source_task_id
+  const payload = await api.request<unknown>('/api/cases', {
+    method: 'POST',
+    body,
+    timeoutMs: LIBRARY_REQUEST_TIMEOUT_MS,
+    signal: options.signal,
+  })
+  return normalizeCaseDetail(payload, input.spec.case_id ?? '')
+}
+
+/**
+ * 追加用例版本：`POST /api/cases/{case_id}/versions`（201）。
+ * `expected_version` 用于乐观并发控制（不一致时后端返回 409，错误原样抛出）。
+ */
+export async function saveCaseVersion(
+  caseId: string,
+  input: CaseVersionInput,
+  options: ApiCallOptions = {},
+): Promise<CaseVersionSaveResult> {
+  const body: Record<string, unknown> = {
+    spec: input.spec,
+    actor: input.actor ?? 'web',
+  }
+  if (input.owner !== undefined) body.owner = input.owner
+  if (input.expected_version !== undefined) body.expected_version = input.expected_version
+  const payload = await api.request<unknown>(
+    `/api/cases/${encodeURIComponent(caseId)}/versions`,
+    {
+      method: 'POST',
+      body,
+      timeoutMs: LIBRARY_REQUEST_TIMEOUT_MS,
+      signal: options.signal,
+    },
+  )
+  const detail = normalizeCaseDetail(payload, caseId)
+  const version = detail.versions[detail.versions.length - 1]
+  const raw = isRecord(payload) ? payload : {}
+  const downstream = isRecord(raw.downstream) ? (raw.downstream as DownstreamResetOut) : null
+  return { detail, version, downstream }
 }
 
 export async function fetchCaseSets(
@@ -2135,10 +2220,48 @@ export function postSet(
   })
 }
 
+/** 把真实 `GET /api/cases` 的 `{items,total}` 归一成页面字段（缺失统计不伪造）。 */
+function normalizeCaseList(payload: unknown): CaseListResponse {
+  const raw = isRecord(payload) ? payload : {}
+  const rawItems = Array.isArray(raw.items) ? raw.items : []
+  const items: CaseEntity[] = []
+  for (const entry of rawItems) {
+    if (!isRecord(entry)) continue
+    const id = stringOr(entry.id)
+    if (!id) continue
+    const tagsRaw = Array.isArray(entry.tags) ? entry.tags : []
+    const tags = tagsRaw.filter((tag): tag is string => typeof tag === 'string')
+    const item: CaseEntity = {
+      id,
+      project_id: stringOr(entry.project_id) || 'demo',
+      title: stringOr(entry.title) || id,
+      priority: (stringOr(entry.priority) || 'P2') as CasePriority,
+      scenario_type: stringOr(entry.scenario_type) || 'normal',
+      status: (stringOr(entry.status) || 'draft') as CaseStatus,
+      tags,
+      owner: stringOr(entry.owner),
+      journey: typeof entry.journey === 'string' ? entry.journey : null,
+      current_version: numberOr(entry.current_version) || 1,
+      created_at: typeof entry.created_at === 'string' ? entry.created_at : undefined,
+      updated_at: typeof entry.updated_at === 'string' ? entry.updated_at : undefined,
+      source_task_id: typeof entry.source_task_id === 'string' ? entry.source_task_id : null,
+    }
+    if (typeof entry.assertions_count === 'number') item.assertions_count = entry.assertions_count
+    if (typeof entry.locator_count === 'number') item.locator_count = entry.locator_count
+    if (typeof entry.flaky_rate === 'number') item.flaky_rate = entry.flaky_rate
+    if (typeof entry.last_verdict === 'string') item.last_verdict = entry.last_verdict
+    items.push(item)
+  }
+  const total = typeof raw.total === 'number' && Number.isFinite(raw.total) ? raw.total : items.length
+  return { items, total }
+}
+
 /** 兼容 `{case, versions[], current_version}` 与样例夹具 `{entity, version}` 两种形状。 */
 function normalizeCaseDetail(payload: unknown, fallbackCaseId: string): CaseDetailResponse {
   const raw = isRecord(payload) ? payload : {}
   const caseRaw = isRecord(raw.case) ? raw.case : isRecord(raw.entity) ? raw.entity : raw
+  const currentVersionRaw = isRecord(raw.current_version) ? raw.current_version : null
+  const currentVersionSpec = currentVersionRaw && isRecord(currentVersionRaw.spec) ? currentVersionRaw.spec : null
   const versionsRaw = Array.isArray(raw.versions)
     ? raw.versions
     : raw.version !== undefined
@@ -2147,6 +2270,7 @@ function normalizeCaseDetail(payload: unknown, fallbackCaseId: string): CaseDeta
   const versions: CaseVersion[] = []
   for (const entry of versionsRaw) {
     if (!isRecord(entry)) continue
+    const hasEmbeddedSpec = isRecord(entry.spec)
     const specRaw = isRecord(entry.spec) ? entry.spec : entry
     const version = numberOr(entry.version, specRaw.version, versions.length + 1) || versions.length + 1
     const caseId = stringOr(entry.case_id, specRaw.case_id, caseRaw.id, fallbackCaseId)
@@ -2160,6 +2284,8 @@ function normalizeCaseDetail(payload: unknown, fallbackCaseId: string): CaseDeta
       version,
       status: stringOr(entry.status, spec.status, caseRaw.status, 'draft'),
       spec,
+      // 真实 API 的版本摘要没有 spec；只有夹具自带完整 spec（或没有 current_version 全量可合并）时才视为完整。
+      spec_available: hasEmbeddedSpec || !currentVersionSpec,
     }
     if (typeof entry.id === 'string') versionOut.id = entry.id
     if (typeof entry.review_status === 'string') versionOut.review_status = entry.review_status
@@ -2175,6 +2301,34 @@ function normalizeCaseDetail(payload: unknown, fallbackCaseId: string): CaseDeta
   const maxVersion = versions.reduce((max, version) => Math.max(max, version.version), 0)
   const rawCurrent = isRecord(raw.current_version) ? raw.current_version.version : raw.current_version
   const currentVersion = numberOr(rawCurrent, caseRaw.current_version, maxVersion) || 1
+  if (currentVersionSpec) {
+    // 把 current_version 的完整 Spec 合并回对应版本；真实接口的历史版本只有摘要，保持 spec_available=false。
+    let target = versions.find((version) => version.version === currentVersion)
+    if (!target) {
+      target = {
+        case_id: stringOr(currentVersionRaw?.case_id, caseRaw.id, fallbackCaseId) || fallbackCaseId,
+        version: currentVersion,
+        status: stringOr(currentVersionRaw?.status, caseRaw.status, 'draft'),
+        spec: {} as CaseSpec,
+        spec_available: true,
+      }
+      if (typeof currentVersionRaw?.id === 'string') target.id = currentVersionRaw.id
+      versions.push(target)
+      versions.sort((a, b) => a.version - b.version)
+    } else {
+      target.spec_available = true
+      if (typeof currentVersionRaw?.id === 'string' && !target.id) target.id = currentVersionRaw.id
+      if (typeof currentVersionRaw?.review_status === 'string' && target.review_status === undefined) {
+        target.review_status = currentVersionRaw.review_status
+      }
+    }
+    const mergedSpec = { ...currentVersionSpec, case_id: target.case_id, version: currentVersion } as CaseSpec
+    if (!Array.isArray(mergedSpec.tags)) mergedSpec.tags = []
+    if (!Array.isArray(mergedSpec.steps)) mergedSpec.steps = []
+    if (!Array.isArray(mergedSpec.assertions)) mergedSpec.assertions = []
+    if (typeof mergedSpec.title !== 'string') mergedSpec.title = stringOr(caseRaw.title) || target.case_id
+    target.spec = mergedSpec
+  }
   const tagsRaw = Array.isArray(caseRaw.tags) ? caseRaw.tags : []
   const tags = tagsRaw.filter((tag): tag is string => typeof tag === 'string')
   const entity: CaseEntity = {
@@ -2192,6 +2346,26 @@ function normalizeCaseDetail(payload: unknown, fallbackCaseId: string): CaseDeta
     updated_at: typeof caseRaw.updated_at === 'string' ? caseRaw.updated_at : undefined,
     source_task_id: typeof caseRaw.source_task_id === 'string' ? caseRaw.source_task_id : null,
   }
+  // 真实 API 的列表/实体不含断言数、定位器数、flaky 率与最近判定；
+  // 断言数可由当前版本 spec 实算；其余缺失字段保持 undefined，页面显示「—」。
+  const currentSpecVersion =
+    versions.find((version) => version.version === currentVersion) ?? versions[versions.length - 1]
+  if (currentSpecVersion) {
+    const spec = currentSpecVersion.spec
+    entity.assertions_count = Array.isArray(spec.assertions) ? spec.assertions.length : null
+    const targets = new Set<string>()
+    for (const step of spec.steps ?? []) {
+      const target = (step.target ?? '').trim()
+      if (target) targets.add(target)
+    }
+    for (const assertion of spec.assertions ?? []) {
+      const target = (assertion.target ?? '').trim()
+      if (target) targets.add(target)
+    }
+    entity.locator_count = targets.size
+  }
+  if (typeof caseRaw.flaky_rate === 'number') entity.flaky_rate = caseRaw.flaky_rate
+  if (typeof caseRaw.last_verdict === 'string') entity.last_verdict = caseRaw.last_verdict
   return { case: entity, versions, current_version: currentVersion }
 }
 
@@ -2200,21 +2374,18 @@ function normalizeCaseDetail(payload: unknown, fallbackCaseId: string): CaseDeta
 const MOCK_STORAGE_KEY = 'tp.library.mock'
 const MOCK_LATENCY_MS = 140
 
-/** `?mock=1` 强制 mock、`?mock=0` 强制真实 API；否则读取 localStorage，默认 auto。 */
+/**
+ * 默认 `real`（真实 API）。仅显式 `?mock=1` 返回 `mock`（只读演示）；
+ * 不再读取 localStorage 的历史模式，也不再有 `auto` 默认降级。
+ */
 export function getLibraryMockMode(): LibraryMockMode {
-  if (typeof window === 'undefined') return 'auto'
+  if (typeof window === 'undefined') return 'real'
   const param = new URLSearchParams(window.location.search).get('mock')
   if (param === '1') return 'mock'
-  if (param === '0') return 'real'
-  try {
-    const stored = window.localStorage.getItem(MOCK_STORAGE_KEY)
-    if (stored === 'auto' || stored === 'mock' || stored === 'real') return stored
-  } catch {
-    // localStorage 可能被禁用；退回 auto。
-  }
-  return 'auto'
+  return 'real'
 }
 
+/** 保留导出兼容；页面已无数据源切换器，不再读取该值。 */
 export function setLibraryMockMode(mode: LibraryMockMode): void {
   if (typeof window === 'undefined') return
   try {
@@ -2253,27 +2424,6 @@ async function runMock<T>(fn: () => T | Promise<T>, signal?: AbortSignal): Promi
   return fn()
 }
 
-function isFallbackError(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
-  if (error.kind === 'network' || error.kind === 'timeout' || error.kind === 'invalid_response') {
-    return true
-  }
-  if (error.status >= 500 && error.status <= 599) return true
-  if (error.code === 'ms4_not_implemented') return true
-  // 旧后端完全没有该路由时：404 + http_404；405 表示方法尚未注册。
-  if (error.status === 404 && error.code === 'http_404') return true
-  if (error.status === 405 && error.code === 'http_405') return true
-  return false
-}
-
-function fallbackReasonOf(error: unknown): string {
-  if (error instanceof ApiError) {
-    const status = error.status > 0 ? `HTTP ${error.status} · ` : ''
-    return `后端未实现或不可用（${status}${error.code}），已降级为 mock 数据`
-  }
-  return '后端不可用，已降级为 mock 数据'
-}
-
 async function readWithFallback<T>(
   real: () => Promise<T>,
   mock: () => T | Promise<T>,
@@ -2283,25 +2433,15 @@ async function readWithFallback<T>(
   if (mode === 'mock') {
     return { data: await runMock(mock, options.signal), source: 'mock' }
   }
-  try {
-    return { data: await real(), source: 'api' }
-  } catch (error) {
-    if (mode === 'auto' && isFallbackError(error) && !options.signal?.aborted) {
-      return {
-        data: await runMock(mock, options.signal),
-        source: 'mock',
-        fallbackReason: fallbackReasonOf(error),
-      }
-    }
-    throw error
-  }
+  // real（以及兼容传入的 auto）一律只走真实 API，错误原样抛给页面。
+  return { data: await real(), source: 'api' }
 }
 
 // ---------------------------------------------------------------- 高层加载 / 保存（页面使用）
 
 /**
  * 加载集合树：集合列表 + 每个集合的当前求值 +（mock）基线差异。
- * 真实模式下 resolve 失败若不是降级错误，会记入 `resolveError` 而不拖垮整棵树。
+ * 单个集合 resolve 失败会记入 `resolveError` 并在页面如实显示，不拖垮整棵树。
  */
 export async function loadSetTree(
   query: SetListQuery = {},
@@ -2316,7 +2456,7 @@ export async function loadSetTree(
             const resolve = await fetchSetResolve(set.id, { signal: options.signal })
             return { set, resolve, resolveError: null, baseline: null }
           } catch (error) {
-            if (isFallbackError(error)) throw error
+            if (options.signal?.aborted) throw error
             return {
               set,
               resolve: null,
@@ -2369,8 +2509,8 @@ export async function loadCaseDetail(
 
 /**
  * 保存集合（成员 / 规则等局部更新）。
- * `options.mock === true` 或 `mode === 'mock'` 时只写本地 mock 状态；
- * `mode === 'auto'` 且未指定 mock 时先尝试 PATCH，后端不可用再写入 mock。
+ * 只走真实 `PATCH /api/sets/{id}`；仅当显式 `mode='mock'` 且 `mock=true`
+ * （内部演示）时才写本地 mock 状态，页面永不使用该分支。
  */
 export async function saveSet(
   setId: string,
@@ -2378,51 +2518,23 @@ export async function saveSet(
   options: LibraryLoadOptions & { mock?: boolean } = {},
 ): Promise<LibraryResult<TestSet>> {
   const mode = options.mode ?? getLibraryMockMode()
-  const useMock = options.mock ?? mode === 'mock'
-  if (useMock) {
+  if (mode === 'mock' && options.mock === true) {
     return { data: await runMock(() => applyMockSetPatch(setId, patch), options.signal), source: 'mock' }
-  }
-  if (mode === 'auto') {
-    try {
-      return { data: await patchSet(setId, patch, { signal: options.signal }), source: 'api' }
-    } catch (error) {
-      if (!isFallbackError(error)) throw error
-      const fallbackReason = fallbackReasonOf(error).replace('已降级为 mock 数据', '已保存到 mock 本地状态')
-      return {
-        data: await runMock(() => applyMockSetPatch(setId, patch), options.signal),
-        source: 'mock',
-        fallbackReason,
-      }
-    }
   }
   return { data: await patchSet(setId, patch, { signal: options.signal }), source: 'api' }
 }
 
 /**
- * 新建集合（POST /api/sets）。与 saveSet 相同的 mock / auto 降级策略：
- * mock 或树来自 mock 时只写本地 mock 状态；auto 先尝试真实 API，不可用再写 mock。
+ * 新建集合（POST /api/sets）。只走真实 API；仅显式
+ * `mode='mock' && mock=true`（内部演示）时才写本地 mock 状态。
  */
 export async function createSet(
   input: SetCreate,
   options: LibraryLoadOptions & { mock?: boolean } = {},
 ): Promise<LibraryResult<TestSet>> {
   const mode = options.mode ?? getLibraryMockMode()
-  const useMock = options.mock ?? mode === 'mock'
-  if (useMock) {
+  if (mode === 'mock' && options.mock === true) {
     return { data: await runMock(() => createMockSet(input), options.signal), source: 'mock' }
-  }
-  if (mode === 'auto') {
-    try {
-      return { data: await postSet(input, { signal: options.signal }), source: 'api' }
-    } catch (error) {
-      if (!isFallbackError(error)) throw error
-      const fallbackReason = fallbackReasonOf(error).replace('已降级为 mock 数据', '已保存到 mock 本地状态')
-      return {
-        data: await runMock(() => createMockSet(input), options.signal),
-        source: 'mock',
-        fallbackReason,
-      }
-    }
   }
   return { data: await postSet(input, { signal: options.signal }), source: 'api' }
 }

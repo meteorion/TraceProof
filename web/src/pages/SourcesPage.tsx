@@ -1,7 +1,7 @@
 /**
  * 数据源配置页（MS3 / G3-2，T3-4 最小版）。
  *
- * 覆盖 `docs/ms3-api-contract.md` §2：
+ * 覆盖 `docs/contracts/ms3-api-contract.md` §2：
  * - 项目：列表 / 新建 / 选择 / 改名与描述 / 删除（级联）
  * - 应用：列表 / 新建 / 选择 / 删除
  * - 环境：列表 / 新建 / 编辑（name / base_url / kind）/ 删除 / 健康检查
@@ -22,7 +22,6 @@ import {
   createApplication,
   createCredential,
   createEnvironment,
-  createProject,
   createSource,
   deleteApplication,
   deleteCredential,
@@ -34,7 +33,6 @@ import {
   listApplications,
   listCredentials,
   listEnvironments,
-  listProjects,
   listSources,
   updateEnvironment,
   updateProject,
@@ -52,6 +50,7 @@ import type {
   SourceSummary,
 } from '../api/projects'
 import { useToast } from '../components/Toast'
+import { useProject } from '../context/ProjectContext'
 
 import '../styles/sources.css'
 
@@ -191,6 +190,17 @@ function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => vo
 
 export function SourcesPage() {
   const { toast } = useToast()
+  // 项目上下文统一由全局 ProjectContext 管理（与切换器、其他数据页共用同一个当前项目）。
+  const {
+    projects,
+    currentProject,
+    status: projectStatus,
+    error: projectError,
+    reload: reloadProjects,
+    selectProject: selectContextProject,
+    createProject: createContextProject,
+    forgetProject,
+  } = useProject()
 
   const [busy, setBusy] = useState<string | null>(null)
   const anyBusy = busy !== null
@@ -214,13 +224,8 @@ export function SourcesPage() {
     [busy, toast],
   )
 
-  // ---- 项目
-  const projects = useAsyncList<ProjectOut>(
-    (signal) => listProjects(signal).then((res) => res.items ?? []),
-    true,
-    [],
-  )
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
+  // ---- 项目（列表与当前选择均来自全局上下文，不再在页面内独立选择 / 加载）
+  const selectedProjectId = currentProject?.id ?? null
   const [projectFormOpen, setProjectFormOpen] = useState(false)
   const [projectIdInput, setProjectIdInput] = useState('')
   const [projectNameInput, setProjectNameInput] = useState('')
@@ -228,15 +233,6 @@ export function SourcesPage() {
   const [projectEditId, setProjectEditId] = useState<string | null>(null)
   const [projectEditName, setProjectEditName] = useState('')
   const [projectEditDesc, setProjectEditDesc] = useState('')
-
-  useEffect(() => {
-    if (projects.loading || projects.error) return
-    setSelectedProjectId((current) =>
-      current && projects.items.some((project) => project.id === current)
-        ? current
-        : (projects.items[0]?.id ?? null),
-    )
-  }, [projects.loading, projects.error, projects.items])
 
   // ---- 应用（当前项目）
   const applications = useAsyncList<ApplicationOut>(
@@ -345,7 +341,7 @@ export function SourcesPage() {
   }, [selectedProjectId])
 
   // ---- 展示数据（按外键过滤，避免切换项目 / 应用时短暂展示旧数据）
-  const selectedProject = projects.items.find((project) => project.id === selectedProjectId) ?? null
+  const selectedProject = currentProject
   const projectApplications = applications.items.filter((app) => app.project_id === selectedProjectId)
   const selectedApplication =
     projectApplications.find((app) => app.id === selectedApplicationId) ?? null
@@ -356,7 +352,7 @@ export function SourcesPage() {
   const projectSources = sources.items.filter((source) => source.project_id === selectedProjectId)
 
   const refreshAll = () => {
-    projects.reload()
+    void reloadProjects()
     applications.reload()
     environments.reload()
     credentials.reload()
@@ -365,7 +361,7 @@ export function SourcesPage() {
   }
 
   const selectProject = (projectId: string) => {
-    setSelectedProjectId(projectId)
+    selectContextProject(projectId)
     setSelectedApplicationId(null)
     setProjectEditId(null)
   }
@@ -386,7 +382,7 @@ export function SourcesPage() {
       return
     }
     void run('project-create', async () => {
-      const created = await createProject({
+      const created = await createContextProject({
         id,
         name,
         description: projectDescInput.trim() || null,
@@ -395,9 +391,8 @@ export function SourcesPage() {
       setProjectNameInput('')
       setProjectDescInput('')
       setProjectFormOpen(false)
-      setSelectedProjectId(created.id)
-      projects.reload()
-      toast('ok', `已创建项目 ${created.id}`)
+      // createProject 已把新项目写入上下文并自动切换为当前项目
+      toast('ok', `已创建项目 ${created.id}，并切换为当前项目`)
     })
   }
 
@@ -418,7 +413,7 @@ export function SourcesPage() {
     void run('project-edit', async () => {
       await updateProject(projectEditId, { name, description: projectEditDesc.trim() || null })
       setProjectEditId(null)
-      projects.reload()
+      await reloadProjects()
       toast('ok', '项目已更新')
     })
   }
@@ -434,9 +429,11 @@ export function SourcesPage() {
     }
     void run('project-delete', async () => {
       await deleteProject(project.id)
-      if (selectedProjectId === project.id) setSelectedProjectId(null)
       setProjectEditId(null)
-      projects.reload()
+      // 先在本地上下文去掉该项目（否则随后的 reload 会把仅本地存在的项目合并回来），
+      // 再刷新列表；若删的是当前项目，上下文会自动回退到剩余第一个项目或清空。
+      forgetProject(project.id)
+      await reloadProjects()
       toast('ok', `已删除项目 ${project.id}`)
     })
   }
@@ -684,6 +681,7 @@ export function SourcesPage() {
           <h1 className="page-title">数据源</h1>
           <p className="page-sub">
             项目 / 应用 / 环境、密钥引用（只写）与来源（PRD 等）· MS3 / G3-2 最小版
+            {currentProject ? ` · 当前项目 ${currentProject.name}` : ''}
           </p>
         </div>
         <div className="head-actions">
@@ -693,10 +691,10 @@ export function SourcesPage() {
         </div>
       </header>
 
-      {projects.error && (
+      {projectStatus === 'error' && projectError && (
         <div className="sources-error">
-          <span className="sources-error-msg">无法加载项目：{projects.error}</span>
-          <button className="btn sm" type="button" onClick={projects.reload}>
+          <span className="sources-error-msg">无法加载项目：{projectError}</span>
+          <button className="btn sm" type="button" onClick={() => void reloadProjects()}>
             重试
           </button>
         </div>
@@ -709,9 +707,11 @@ export function SourcesPage() {
             <div className="card-h">
               <div>
                 <h2 className="card-title">项目</h2>
-                <p className="card-sub">slug 主键，创建后不可改；删除会级联清理下游数据</p>
+                <p className="card-sub">
+                  slug 主键，创建后不可改；删除会级联清理下游数据。当前项目与全局项目上下文共用，切换后下方数据同步重载
+                </p>
               </div>
-              <span className="more">{projects.items.length} 个</span>
+              <span className="more">{projects.length} 个</span>
               <button
                 className="btn sm"
                 type="button"
@@ -765,13 +765,13 @@ export function SourcesPage() {
                 </form>
               )}
 
-              {projects.loading && <div className="sources-empty">正在加载项目…</div>}
-              {!projects.loading && !projects.error && projects.items.length === 0 && (
+              {projectStatus === 'loading' && <div className="sources-empty">正在加载项目…</div>}
+              {projectStatus === 'ready' && projects.length === 0 && (
                 <div className="sources-empty">还没有项目。先创建一个（例如 demo）。</div>
               )}
 
               <div className="sources-list">
-                {projects.items.map((project) => (
+                {projects.map((project) => (
                   <div
                     key={project.id}
                     className={selectedProjectId === project.id ? 'sources-row on' : 'sources-row'}

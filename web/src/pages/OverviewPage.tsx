@@ -166,6 +166,11 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
 
   const projectId = currentProject?.id ?? null
 
+  // 切换项目时先清空上一项目的数据，避免旧项目数字残留到新项目。
+  useEffect(() => {
+    setData(EMPTY_DATA)
+  }, [projectId])
+
   useEffect(() => {
     if (!projectId) {
       setData(EMPTY_DATA)
@@ -180,7 +185,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
     const run = async () => {
       const warnings: string[] = []
       const casesPromise = loadAllCases(projectId)
-      const tasksPromise = listTasks()
+      const tasksPromise = listTasks({ project_id: projectId, limit: 200 })
       const applicationsPromise = listApplications(projectId)
       const sourcesPromise = listSources(projectId)
       const credentialsPromise = listCredentials(projectId)
@@ -622,7 +627,7 @@ export function OverviewPage({ health, onRefresh }: OverviewPageProps) {
             <div className="card-b flush">
               {latestRuns.length === 0 ? (
                 <div className="ov-empty">
-                  {loading ? '正在加载运行…' : '最近任务暂无运行记录（后端未提供独立运行列表接口）。'}
+                  {loading ? '正在加载运行…' : '最近任务暂无运行记录。'}
                 </div>
               ) : (
                 <table className="ov-tbl">

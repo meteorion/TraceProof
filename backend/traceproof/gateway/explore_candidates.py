@@ -6,7 +6,7 @@
    —— **没有** `suggested_expected` / `citation` 字段，结构上杜绝“编造 expected”；
 2. `build_explore_messages()`：把探索证据压成一次 `ModelGateway.complete` 的消息；
 3. `generate_drafts()`：一次网关调用并返回已校验草稿；预算触顶 / 结构化失败原样抛给编排层
-   （`BudgetExceeded` 不重试、不吞，见 `docs/ms3-api-contract.md` §6.2）。
+   （`BudgetExceeded` 不重试、不吞，见 `docs/contracts/ms3-api-contract.md` §6.2）。
 """
 
 from __future__ import annotations

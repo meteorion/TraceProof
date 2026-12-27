@@ -12,7 +12,7 @@
   ``case_id``、``version``、``missing_assertions``（缺 expected 的断言键列表）、
   ``has_assertions``（是否至少有一条断言）。
 
-规则来源：``docs/ms3-api-contract.md`` §0 / §1.4 与 ``core/contracts/case_spec.py``。
+规则来源：``docs/contracts/ms3-api-contract.md`` §0 / §1.4 与 ``core/contracts/case_spec.py``。
 """
 
 from __future__ import annotations

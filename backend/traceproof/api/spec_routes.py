@@ -1,6 +1,6 @@
 """CaseSpec 草稿 / 版本 / 评审 / Diff 路由（T3-7 实现，G3-4）。
 
-端点与语义见 `docs/ms3-api-contract.md` §4 / §4.1（本文头部注释曾误写 §5，以契约 §4 为准）：
+端点与语义见 `docs/contracts/ms3-api-contract.md` §4 / §4.1（本文头部注释曾误写 §5，以契约 §4 为准）：
 
 - `POST   /api/projects/{project_id}/specs`                          创建草稿（201，v1）
 - `GET    /api/projects/{project_id}/specs`                          每用例最新版本摘要（status/stale 过滤）

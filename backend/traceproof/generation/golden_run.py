@@ -13,7 +13,7 @@
 4. 调 `evaluate_golden_set` 得到评估结果，再包装为 `GoldenRunReport`（全候选口径 +
    本次 usage 汇总）输出报告 JSON。
 
-口径与预算（详见 `docs/g3-8-golden-report.md`）：
+口径与预算（详见 `docs/reports/g3-8-golden-report.md`）：
 - 模型候选的 `status` 统一记为 `adopted`：这是“假设人审全部采纳”的上限校准，
   不代表真实人工采纳率；
 - 每条候选按其 `suggested_expected` 映射成一条 spec 断言后过 review 守卫：

@@ -1,6 +1,6 @@
 """用例库 API（G4-1，工作包 T4-1）。
 
-已实现（对齐 `docs/ms4-api-contract.md` §3.1，路径 / 方法 / 查询参数名不变）：
+已实现（对齐 `docs/contracts/ms4-api-contract.md` §3.1，路径 / 方法 / 查询参数名不变）：
 
 - `GET /api/cases`：搜索 / 筛选（project_id、status、priority、tag、owner、journey、q、limit、offset）
   → `{items, total}`；
@@ -9,7 +9,7 @@
 - `GET /api/cases/{case_id}/sets`：引用反查 → `{case_id, sets: [{id, name, kind, status}]}`
   （`test_set_ref` 显式引用 + 动态集合规则 / 嵌套 `ref` 求值命中；由 T4-6 `SetsService` 提供）。
 
-契约扩展（`docs/ms4-api-contract.md` 尚未覆盖，由 Integrator 回写契约；请求 / 响应模型在
+契约扩展（`docs/contracts/ms4-api-contract.md` 尚未覆盖，由 Integrator 回写契约；请求 / 响应模型在
 `traceproof/assets/cases.py`）：
 
 - `POST /api/cases`（201）：创建用例实体 + v1 版本（校验 `CaseSpec` 与空断言守卫）；

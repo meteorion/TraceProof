@@ -1,6 +1,6 @@
 """用例库领域服务与纯函数（T4-1 / G4-1）。
 
-对齐 ``docs/ms4-api-contract.md`` §3.1 与 ``docs/multi-agent-execution-plan.md`` T4-1：
+对齐 ``docs/contracts/ms4-api-contract.md`` §3.1 与 ``docs/plan/multi-agent-execution-plan.md`` T4-1：
 
 - 实体 + 不可变版本：``case_entity`` 保存检索字段（标题 / 优先级 / 场景类型 / 状态 / 标签 /
   负责人 / 旅程 / ``source_task_id`` / ``current_version``），``case_version`` 只追加不回写；

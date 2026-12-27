@@ -176,7 +176,7 @@ class OrchestratorWorker:
             raise
         except BudgetExceeded as exc:
             # 预算触顶：不重试、不重新入队，任务终态 failed + blocked/budget_exceeded
-            # （docs/ms3-api-contract.md §6.2；v0 TaskStatus 无 blocked 枚举值）。
+            # （docs/contracts/ms3-api-contract.md §6.2；v0 TaskStatus 无 blocked 枚举值）。
             details = dict(exc.details or {})
             details["blocked"] = True
             return StageResult(

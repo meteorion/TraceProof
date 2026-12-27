@@ -8,14 +8,15 @@
  * - 待人工确认任务（human_tasks）只读展示
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { ApiError, apiUrl, errorMessage } from '../api/client'
 import {
   confirmVerdict,
   fetchEvidenceJson,
   fetchEvidenceText,
   getRunJUnitReport,
+  getRunRef,
   getTaskJUnitReport,
   getTaskReport,
   listTasks,
@@ -36,6 +37,7 @@ import type {
   VerdictOutcome,
 } from '../api/report'
 import { useToast } from '../components/Toast'
+import { useProject } from '../context/ProjectContext'
 
 const OUTCOMES: VerdictOutcome[] = ['pass', 'fail', 'blocked', 'cannot_verify', 'error']
 const OVERRIDE_OUTCOMES: VerdictOutcome[] = ['pass', 'cannot_verify', 'blocked', 'fail', 'error']
@@ -68,13 +70,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * 解析报告页 hash query：兼容既有 `task` / `run`，并接受 `taskId` / `runId` 别名。
+ * 写入时统一用 `task` / `run`（`writeReportQuery`），保持既有链接兼容。
+ */
 function readReportQuery(): ReportQuery {
   if (typeof window === 'undefined') return {}
   const raw = window.location.hash.replace(/^#\/?/, '')
   const index = raw.indexOf('?')
   if (index < 0) return {}
   const params = new URLSearchParams(raw.slice(index + 1))
-  return { task: params.get('task') || undefined, run: params.get('run') || undefined }
+  return {
+    task: params.get('task') || params.get('taskId') || undefined,
+    run: params.get('run') || params.get('runId') || undefined,
+  }
 }
 
 function writeReportQuery(task: string, run?: string): void {
@@ -700,8 +709,51 @@ function NonPassIssuesCard({ issues }: { issues: Issue[] }) {
 
 // ------------------------------------------------------------------ 主组件
 
+/** 加载 / 空态 / 错误态共用的页头 + 状态卡布局。 */
+function ReportStateLayout({
+  projectName,
+  onRefresh,
+  children,
+}: {
+  projectName: string
+  onRefresh: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="report-page">
+      <header className="page-head report-head">
+        <div>
+          <h1 className="page-title">报告与证据</h1>
+          <p className="page-sub">
+            查看运行报告、证据包与人工确认记录
+            {projectName ? ` · 当前项目 ${projectName}` : ''}
+          </p>
+        </div>
+        <div className="report-actions">
+          <button className="btn sm" type="button" onClick={onRefresh}>
+            刷新
+          </button>
+        </div>
+      </header>
+      <div className="card report-state">
+        <div className="card-b">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 export function ReportPage() {
   const { toast } = useToast()
+  const {
+    currentProject,
+    status: projectStatus,
+    error: projectError,
+    reload: reloadProjects,
+  } = useProject()
+  const projectId = currentProject?.id ?? null
+  const projectName = currentProject?.name ?? ''
+  const projectLoading = !currentProject && projectStatus === 'loading'
+  const projectFailed = !currentProject && projectStatus === 'error'
 
   const [query, setQuery] = useState<ReportQuery>(() => readReportQuery())
   useEffect(() => {
@@ -710,18 +762,37 @@ export function ReportPage() {
     return () => window.removeEventListener('hashchange', sync)
   }, [])
 
-  // 任务列表
+  // 切换项目：清掉 URL 中上一项目的 task/run 选择；任务列表随后按新项目重新加载并自动选中。
+  const lastProjectRef = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    const previous = lastProjectRef.current
+    lastProjectRef.current = projectId
+    if (!previous || previous === projectId) return
+    writeReportQuery('')
+    setQuery({})
+  }, [projectId])
+
+  // 任务列表（按当前项目过滤；项目未就绪时不请求，绝不退化为全量任务）
   const [tasks, setTasks] = useState<TaskListEntry[]>([])
   const [tasksLoaded, setTasksLoaded] = useState(false)
   const [tasksError, setTasksError] = useState<string | null>(null)
   const [tasksTick, setTasksTick] = useState(0)
   useEffect(() => {
+    if (!projectId) {
+      setTasks([])
+      setTasksLoaded(false)
+      setTasksError(null)
+      return
+    }
     let cancelled = false
+    setTasks([])
+    setTasksLoaded(false)
     setTasksError(null)
-    listTasks()
+    listTasks({ project_id: projectId, limit: 200 })
       .then((res) => {
         if (cancelled) return
-        setTasks(res.tasks ?? [])
+        // 后端已按 project_id 过滤；这里再按 project_id 兜底，绝不展示其他项目的任务。
+        setTasks((res.tasks ?? []).filter((entry) => entry.project_id === projectId))
       })
       .catch((error) => {
         if (cancelled) return
@@ -734,24 +805,77 @@ export function ReportPage() {
     return () => {
       cancelled = true
     }
-  }, [tasksTick])
+  }, [projectId, tasksTick])
 
   const taskId = query.task
+  const needsRunLookup = Boolean(query.run && !query.task)
 
-  // 无 task 参数时自动选中第一个任务
+  // 纯 runId 深链（#/report?runId=...）：先查运行所属任务，再校验它属于当前项目。
+  const [runLookupTick, setRunLookupTick] = useState(0)
+  const [runLookupLoading, setRunLookupLoading] = useState(false)
+  const [runLookupError, setRunLookupError] = useState<string | null>(null)
   useEffect(() => {
-    if (!tasksLoaded || tasksError || taskId || !tasks.length) return
+    if (!needsRunLookup || !projectId) {
+      setRunLookupLoading(false)
+      setRunLookupError(null)
+      return
+    }
+    if (!tasksLoaded || tasksError) return
+    const runId = query.run
+    if (!runId) return
+    const controller = new AbortController()
+    setRunLookupLoading(true)
+    setRunLookupError(null)
+    getRunRef(runId, controller.signal)
+      .then((info) => {
+        if (controller.signal.aborted) return
+        const ownerTaskId = info.task_id ?? null
+        if (!ownerTaskId) {
+          setRunLookupError(`运行 ${runId} 没有关联的任务，无法在报告页定位。`)
+          return
+        }
+        const ownerTask = tasks.find(
+          (entry) => entry.id === ownerTaskId && entry.project_id === projectId,
+        )
+        if (!ownerTask) {
+          setRunLookupError(
+            `运行 ${runId} 不属于当前项目「${projectName || projectId}」（或其所属任务不在当前项目任务列表中）。`,
+          )
+          return
+        }
+        writeReportQuery(ownerTaskId, runId)
+        setQuery({ task: ownerTaskId, run: runId })
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        if (err instanceof ApiError && err.kind === 'aborted') return
+        setRunLookupError(`无法定位运行 ${runId}：${errorMessage(err)}`)
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return
+        setRunLookupLoading(false)
+      })
+    return () => controller.abort()
+  }, [needsRunLookup, projectId, projectName, tasksLoaded, tasksError, tasks, query.run, runLookupTick])
+
+  // 无 task 参数时自动选中当前项目的第一个任务；纯 runId 深链先等定位结果。
+  useEffect(() => {
+    if (!projectId || !tasksLoaded || tasksError || taskId || query.run || !tasks.length) return
     const first = tasks[0].id
     writeReportQuery(first)
     setQuery({ task: first })
-  }, [tasksLoaded, tasksError, taskId, tasks])
+  }, [projectId, tasksLoaded, tasksError, taskId, query.run, tasks])
 
   const task = useMemo(
-    () => tasks.find((entry) => entry.id === taskId) ?? null,
-    [tasks, taskId],
+    () =>
+      projectId
+        ? tasks.find((entry) => entry.id === taskId && entry.project_id === projectId) ?? null
+        : null,
+    [tasks, taskId, projectId],
   )
+  const taskInProject = Boolean(task)
 
-  // 报告加载
+  // 报告加载（任务必须属于当前项目；否则不请求，避免展示其他项目的数据）
   const [report, setReport] = useState<TaskReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -759,7 +883,7 @@ export function ReportPage() {
   const reload = useCallback(() => setReloadTick((value) => value + 1), [])
 
   useEffect(() => {
-    if (!taskId) {
+    if (!projectId || !taskId || !taskInProject) {
       setReport(null)
       setLoading(false)
       setError(null)
@@ -784,35 +908,48 @@ export function ReportPage() {
         setLoading(false)
       })
     return () => controller.abort()
-  }, [taskId, reloadTick])
+  }, [projectId, taskId, taskInProject, reloadTick])
+
+  // 报告内容与当前任务 / 项目不一致时不展示（防止旧项目报告残留一帧）。
+  const viewReport = useMemo(() => {
+    if (!report || !task || !projectId) return null
+    if (report.task?.id !== task.id) return null
+    if (report.task?.project_id && report.task.project_id !== projectId) return null
+    return report
+  }, [report, task, projectId])
 
   // 运行选择
   const [pickedRunId, setPickedRunId] = useState<string | null>(null)
   useEffect(() => {
     setPickedRunId(null)
   }, [taskId])
-  const runs = report?.runs ?? []
+  const runs = viewReport?.runs ?? []
   const selectedRun = useMemo<RunReport | null>(() => {
     if (!runs.length) return null
+    if (query.run) {
+      const byQuery = runs.find((run) => run.run_id === query.run)
+      if (byQuery) return byQuery
+      // URL 明确指定了运行但该任务下没有：返回空，由页面给出真实空态，不静默换成其他运行。
+      if (viewReport && !loading) return null
+    }
     if (pickedRunId) {
       const picked = runs.find((run) => run.run_id === pickedRunId)
       if (picked) return picked
     }
-    if (query.run) {
-      const byQuery = runs.find((run) => run.run_id === query.run)
-      if (byQuery) return byQuery
-    }
-    if (report?.focus_run_id) {
-      const focused = runs.find((run) => run.run_id === report.focus_run_id)
+    if (viewReport?.focus_run_id) {
+      const focused = runs.find((run) => run.run_id === viewReport.focus_run_id)
       if (focused) return focused
     }
-    const issueRunId = report?.issues[0]?.run_id
+    const issueRunId = viewReport?.issues[0]?.run_id
     if (issueRunId) {
       const byIssue = runs.find((run) => run.run_id === issueRunId)
       if (byIssue) return byIssue
     }
     return runs[0]
-  }, [runs, pickedRunId, query.run, report?.focus_run_id, report?.issues])
+  }, [runs, pickedRunId, query.run, viewReport, loading])
+  const runParamMissing = Boolean(
+    query.run && viewReport && !loading && !runs.some((run) => run.run_id === query.run),
+  )
 
   const selectTask = (nextTaskId: string) => {
     if (!nextTaskId) return
@@ -837,6 +974,8 @@ export function ReportPage() {
   const refreshAll = () => {
     reload()
     setTasksTick((value) => value + 1)
+    setRunLookupTick((value) => value + 1)
+    if (projectStatus === 'error') void reloadProjects()
   }
 
   // JUnit 导出（按当前选中的 run；无 run 时按任务导出）
@@ -953,44 +1092,119 @@ export function ReportPage() {
     }
   }
 
-  // 渲染
+  // 渲染：先处理项目上下文 / 任务列表 / 深链定位。任何状态都不退化为全量任务。
+  if (projectLoading) {
+    return (
+      <ReportStateLayout projectName="" onRefresh={refreshAll}>
+        <div className="empty">正在加载项目…</div>
+      </ReportStateLayout>
+    )
+  }
+  if (!projectId) {
+    return (
+      <ReportStateLayout projectName="" onRefresh={refreshAll}>
+        {projectFailed ? (
+          <>
+            <div className="ev-error">项目列表加载失败：{projectError ?? '未知错误'}</div>
+            <div className="state-actions">
+              <button className="btn sm" type="button" onClick={() => void reloadProjects()}>
+                重试加载项目
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="empty">暂无项目。请先在侧栏创建或选择一个项目，再查看报告。</div>
+        )}
+      </ReportStateLayout>
+    )
+  }
+  if (!tasksLoaded) {
+    return (
+      <ReportStateLayout projectName={projectName} onRefresh={refreshAll}>
+        <div className="empty">正在加载当前项目的任务列表…</div>
+      </ReportStateLayout>
+    )
+  }
+  if (tasksError) {
+    return (
+      <ReportStateLayout projectName={projectName} onRefresh={refreshAll}>
+        <div className="ev-error">任务列表加载失败：{tasksError}</div>
+        <div className="state-actions">
+          <button className="btn sm" type="button" onClick={refreshAll}>
+            重试
+          </button>
+        </div>
+      </ReportStateLayout>
+    )
+  }
+  if (needsRunLookup) {
+    return (
+      <ReportStateLayout projectName={projectName} onRefresh={refreshAll}>
+        {runLookupError ? (
+          <>
+            <div className="ev-error">{runLookupError}</div>
+            <div className="state-actions">
+              <button
+                className="btn sm"
+                type="button"
+                onClick={() => setRunLookupTick((value) => value + 1)}
+              >
+                重试定位
+              </button>
+              <button
+                className="btn sm"
+                type="button"
+                onClick={() => {
+                  writeReportQuery('')
+                  setQuery({})
+                }}
+              >
+                查看当前项目任务
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="empty">
+            {runLookupLoading ? '正在根据运行 ID 定位所属任务…' : '准备定位运行…'}
+          </div>
+        )}
+      </ReportStateLayout>
+    )
+  }
   if (!taskId) {
     return (
-      <div className="report-page">
-        <header className="page-head report-head">
-          <div>
-            <h1 className="page-title">报告与证据</h1>
-            <p className="page-sub">查看运行报告、证据包与人工确认记录</p>
-          </div>
-          <div className="report-actions">
-            <button className="btn sm" type="button" onClick={refreshAll}>
-              刷新
-            </button>
-          </div>
-        </header>
-        <div className="card report-state">
-          <div className="card-b">
-            {!tasksLoaded ? (
-              <div className="empty">正在加载任务列表…</div>
-            ) : tasksError ? (
-              <>
-                <div className="ev-error">任务列表加载失败：{tasksError}</div>
-                <div className="state-actions">
-                  <button className="btn sm" type="button" onClick={refreshAll}>
-                    重试
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="empty">暂无可展示的任务。请先在生成工作台或 CLI 创建任务后刷新。</div>
-            )}
-          </div>
+      <ReportStateLayout projectName={projectName} onRefresh={refreshAll}>
+        {!tasks.length ? (
+          <div className="empty">当前项目暂无任务。请先在生成工作台或 CLI 创建任务后刷新。</div>
+        ) : (
+          <div className="empty">正在选择任务…</div>
+        )}
+      </ReportStateLayout>
+    )
+  }
+  if (!task) {
+    return (
+      <ReportStateLayout projectName={projectName} onRefresh={refreshAll}>
+        <div className="empty">
+          任务 {taskId} 不存在或不属于当前项目「{projectName}」；已按当前项目过滤任务，不会展示其他项目的数据。
         </div>
-      </div>
+        <div className="state-actions">
+          <button
+            className="btn sm"
+            type="button"
+            onClick={() => {
+              writeReportQuery('')
+              setQuery({})
+            }}
+          >
+            查看当前项目任务
+          </button>
+        </div>
+      </ReportStateLayout>
     )
   }
 
-  const summary = report?.summary
+  const summary = viewReport?.summary
   const byOutcome = summary?.by_outcome ?? {}
   const passCount = countOf(byOutcome, 'pass')
   const outcomeTotal = OUTCOMES.reduce(
@@ -1000,8 +1214,6 @@ export function ReportPage() {
   const assertionEvidence = summary?.assertion_evidence ?? null
   const flakyCount =
     typeof summary?.flaky === 'number' && Number.isFinite(summary.flaky) ? summary.flaky : null
-  const taskOptionMissing =
-    taskId && !tasks.some((entry) => entry.id === taskId) ? taskId : null
   const runHeadline = selectedRun
     ? [
         selectedRun.run_id,
@@ -1023,7 +1235,8 @@ export function ReportPage() {
             {runHeadline ??
               (task
                 ? `${task.id} · ${task.type} · ${task.status}${task.goal ? ` · ${truncate(task.goal, 80)}` : ''}`
-                : taskId)}
+                : taskId)}{' '}
+            · 当前项目 {projectName}
           </p>
         </div>
         <div className="report-actions">
@@ -1035,7 +1248,6 @@ export function ReportPage() {
               value={taskId}
               onChange={(event) => selectTask(event.target.value)}
             >
-              {taskOptionMissing && <option value={taskOptionMissing}>{taskOptionMissing}</option>}
               {tasks.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.id} · {entry.type} · {entry.status}
@@ -1048,10 +1260,13 @@ export function ReportPage() {
             <select
               className="report-select"
               aria-label="选择运行"
-              value={selectedRun?.run_id ?? ''}
+              value={selectedRun?.run_id ?? (runParamMissing ? query.run ?? '' : '')}
               disabled={!runs.length}
               onChange={(event) => selectRun(event.target.value)}
             >
+              {runParamMissing && (
+                <option value={query.run}>{query.run}（不属于当前任务/项目）</option>
+              )}
               {!runs.length && <option value="">（无运行）</option>}
               {runs.map((run) => (
                 <option key={run.run_id} value={run.run_id}>
@@ -1076,9 +1291,13 @@ export function ReportPage() {
         </div>
       </header>
 
-      {tasksError && <div className="warn-box">任务列表加载失败：{tasksError}（仍可查看当前 URL 指定任务的报告）</div>}
+      {projectStatus === 'error' && projectError && currentProject && (
+        <div className="warn-box">
+          项目列表刷新失败：{projectError}（当前沿用已加载的项目上下文）
+        </div>
+      )}
 
-      {loading && !report && (
+      {loading && !viewReport && (
         <div className="card report-state">
           <div className="card-b">
             <div className="empty">正在加载报告…</div>
@@ -1099,7 +1318,30 @@ export function ReportPage() {
         </div>
       )}
 
-      {report && summary && (
+      {runParamMissing && !loading && (
+        <div className="card report-state">
+          <div className="card-b">
+            <div className="warn-box">
+              运行 {query.run} 不属于当前任务 / 当前项目，或该运行不存在；已按当前项目与任务过滤，不会展示其他项目的数据。
+            </div>
+            <div className="state-actions">
+              <button
+                className="btn sm"
+                type="button"
+                onClick={() => {
+                  writeReportQuery(taskId)
+                  setPickedRunId(null)
+                  setQuery({ task: taskId })
+                }}
+              >
+                查看该任务最近运行
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewReport && summary && (
         <>
           {/* v0.7 KPI：有效通过率 / 断言级证据 / flaky 标签 / 待人工确认 */}
           <div className="grid g4 report-kpis">
@@ -1210,14 +1452,14 @@ export function ReportPage() {
                     <h2 className="card-title">失败与待确认</h2>
                     <p className="card-sub">非 pass 运行优先展示</p>
                   </div>
-                  <span className="more">{report.issues.length}</span>
+                  <span className="more">{viewReport.issues.length}</span>
                 </div>
                 <div className="card-b">
-                  {report.issues.length === 0 ? (
+                  {viewReport.issues.length === 0 ? (
                     <div className="empty">全部运行均为 pass，或无运行记录。</div>
                   ) : (
                     <div className="issue-list">
-                      {report.issues.map((issue) => (
+                      {viewReport.issues.map((issue) => (
                         <button
                           key={issue.run_id}
                           type="button"
@@ -1480,12 +1722,12 @@ export function ReportPage() {
             </div>
           )}
 
-          <NonPassIssuesCard issues={report.issues} />
-          <HumanTasksCard tasks={report.human_tasks} />
+          <NonPassIssuesCard issues={viewReport.issues} />
+          <HumanTasksCard tasks={viewReport.human_tasks} />
 
           <div className="report-foot">
-            报告生成于 {fmtTime(report.generated_at)} · 数据均来自任务存储只读聚合
-            {report.focus_run_id ? ` · 重点运行 ${report.focus_run_id}` : ''}
+            报告生成于 {fmtTime(viewReport.generated_at)} · 数据均来自任务存储只读聚合
+            {viewReport.focus_run_id ? ` · 重点运行 ${viewReport.focus_run_id}` : ''}
           </div>
         </>
       )}

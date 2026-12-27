@@ -1,6 +1,6 @@
 """CaseSpec 草稿 / 评审 / 版本 diff 领域服务（T3-7 / G3-4）。
 
-对齐 ``docs/ms3-api-contract.md`` §4 / §4.1 / §1.4：
+对齐 ``docs/contracts/ms3-api-contract.md`` §4 / §4.1 / §1.4：
 
 - 草稿创建：新建 ``case_entity`` + v1 ``case_version``；``spec.version`` 归一为 1、
   ``spec.status`` 归一为 ``draft``；空断言允许保存；``case_id`` 重复 → 409 ``conflict``。

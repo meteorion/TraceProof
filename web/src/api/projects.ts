@@ -1,7 +1,7 @@
 /**
  * 数据源配置 API（MS3 / G3-2，T3-4）：项目 / 应用 / 环境 / 密钥引用 / 来源。
  *
- * 契约：`docs/ms3-api-contract.md` §0（错误信封）与 §2（端点表）；
+ * 契约：`docs/contracts/ms3-api-contract.md` §0（错误信封）与 §2（端点表）；
  * 字段名、可空性、枚举以 `backend/traceproof/core/contracts/ms3.py` 为准。
  *
  * 说明：`web/src/api/client.ts` 当前导出的是 `api` / `request`（契约 §7 提到的 `apiFetch`

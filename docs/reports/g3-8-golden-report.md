@@ -6,11 +6,11 @@
 
 | 交付物 | 路径 / 说明 |
 | --- | --- |
-| 黄金集数据 | [`examples/golden/golden_set.json`](../examples/golden/golden_set.json)（16 条 AC 样本）、[`examples/golden/golden_prd.md`](../examples/golden/golden_prd.md)（同名 PRD，61 行，与 `prd_text` 逐字一致）、[`examples/golden/README.md`](../examples/golden/README.md) |
-| 评估器（纯逻辑） | [`backend/traceproof/generation/golden_eval.py`](../backend/traceproof/generation/golden_eval.py)：数据模型、数据校验、指标计算、门槛判定、JSON 序列化、CLI；不依赖 DB / 网络 / API key |
-| 合成 fixture | [`backend/tests/golden/golden_fixtures.py`](../backend/tests/golden/golden_fixtures.py)：迷你黄金集 + 由任一黄金集派生的合成 `GenerationResult` |
-| 测试 | [`backend/tests/golden/test_golden_set_data.py`](../backend/tests/golden/test_golden_set_data.py)（18 例，数据格式/锚点/覆盖率/边界）、[`backend/tests/golden/test_golden_eval_metrics.py`](../backend/tests/golden/test_golden_eval_metrics.py)（29 例，指标/门槛/空边界/序列化/CLI）、[`backend/tests/golden/test_golden_run.py`](../backend/tests/golden/test_golden_run.py)（7 例，标定入口/未映射候选/任务作用域/usage 汇总） |
-| 本报告 | [`docs/g3-8-golden-report.md`](g3-8-golden-report.md) |
+| 黄金集数据 | [`examples/golden/golden_set.json`](../../examples/golden/golden_set.json)（16 条 AC 样本）、[`examples/golden/golden_prd.md`](../../examples/golden/golden_prd.md)（同名 PRD，61 行，与 `prd_text` 逐字一致）、[`examples/golden/README.md`](../../examples/golden/README.md) |
+| 评估器（纯逻辑） | [`backend/traceproof/generation/golden_eval.py`](../../backend/traceproof/generation/golden_eval.py)：数据模型、数据校验、指标计算、门槛判定、JSON 序列化、CLI；不依赖 DB / 网络 / API key |
+| 合成 fixture | [`backend/tests/golden/golden_fixtures.py`](../../backend/tests/golden/golden_fixtures.py)：迷你黄金集 + 由任一黄金集派生的合成 `GenerationResult` |
+| 测试 | [`backend/tests/golden/test_golden_set_data.py`](../../backend/tests/golden/test_golden_set_data.py)（18 例，数据格式/锚点/覆盖率/边界）、[`backend/tests/golden/test_golden_eval_metrics.py`](../../backend/tests/golden/test_golden_eval_metrics.py)（29 例，指标/门槛/空边界/序列化/CLI）、[`backend/tests/golden/test_golden_run.py`](../../backend/tests/golden/test_golden_run.py)（7 例，标定入口/未映射候选/任务作用域/usage 汇总） |
+| 本报告 | [`docs/reports/g3-8-golden-report.md`](g3-8-golden-report.md) |
 
 注册命令：
 
@@ -153,7 +153,7 @@ pass 明细：passed=True cases=16 deny=3
 
 ## 5. 真实标定结果（Wave 3.3，2026-12-26）
 
-真实标定入口已实现于 `backend/traceproof/generation/golden_run.py`（G3-8 / T3-10）：`run_golden_generation` 走真实 `OpenAICompatibleGateway` 调 `DecomposeOutput`，真实网关会经配置的 `UsageStore` 把每次调用写入 SQLite 的 `model_usage` 表（`backend/traceproof/gateway/usage.py`）；随后把拆解候选经 review 守卫转成 `GenerationResult`（结果格式见 `docs/ms3-api-contract.md` §2.1），再调 `evaluate_and_write` 评估并写报告。CLI 与 `make golden-calibrate` 已接好，未配置模型时退出码 2 且不产出假数值。
+真实标定入口已实现于 `backend/traceproof/generation/golden_run.py`（G3-8 / T3-10）：`run_golden_generation` 走真实 `OpenAICompatibleGateway` 调 `DecomposeOutput`，真实网关会经配置的 `UsageStore` 把每次调用写入 SQLite 的 `model_usage` 表（`backend/traceproof/gateway/usage.py`）；随后把拆解候选经 review 守卫转成 `GenerationResult`（结果格式见 `docs/contracts/ms3-api-contract.md` §2.1），再调 `evaluate_and_write` 评估并写报告。CLI 与 `make golden-calibrate` 已接好，未配置模型时退出码 2 且不产出假数值。
 
 ### 5.1 运行环境与命令
 

@@ -52,4 +52,4 @@ uv run --directory backend python ../examples/pilot/setup_pilot.py
 
 1. 真实外部试点应用/账号/域名未提供，当前以 demo SUT 作为试点并记录顺延（Phase 1 接入真实应用）。
 2. 真实 pilot 账号口令尚未提供，当前为 demo 无密码账号引用。
-3. 两条旅程的完整 `生成 → 回归 → 报告` 与连续 3 次一致证据已在 G6-2 试点运行阶段执行（T6-3），详见 `docs/pilot-g6-2.md`。
+3. 两条旅程的完整 `生成 → 回归 → 报告` 与连续 3 次一致证据已在 G6-2 试点运行阶段执行（T6-3），详见 `docs/pilot/pilot-g6-2.md`。

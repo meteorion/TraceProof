@@ -1,7 +1,7 @@
 /**
  * MS3 生成工作台 API（G3-7 / T3-9）：拆解 / 候选池 / 确认点 / CaseSpec 草稿 / 评审 / diff / 编译 / dry-run / 入库 / 回滚。
  *
- * - 契约：`docs/ms3-api-contract.md` §3–§5；模型：`backend/traceproof/core/contracts/ms3.py`（字段名 / 可空性 / 枚举一致）。
+ * - 契约：`docs/contracts/ms3-api-contract.md` §3–§5；模型：`backend/traceproof/core/contracts/ms3.py`（字段名 / 可空性 / 枚举一致）。
  * - 真实模式：所有请求走 `api/client.ts`（`/api` 前缀 + 统一错误信封 `ApiError`）。
  * - mock 模式（`?mock=1` 或页面开关，状态仅内存）：同一导出函数按同一形状返回，并复刻 4xx 失败路径
  *   （空断言 `empty_assertion`、预算触顶 `budget_exceeded`、dry-run flaky / 需修订、编辑后下游 stale / reset 等）。

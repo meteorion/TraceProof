@@ -1,5 +1,5 @@
 /* 评测与设置（EvalPage）样式：全部规则限定在 .eval-page 下，
-   视觉对齐 docs/prototype/index.html §7（“评测与设置”，约 1944–2047 行）；
+   视觉对齐 docs/design/prototype/index.html §7（“评测与设置”，约 1944–2047 行）；
    仅复用 tokens.css / shell.css / components.css 的 token 与基础类，不引入外部资源。 */
 
 /* ---------- 作用域内补齐基础类（shell 未提供的部分） ---------- */

@@ -1,6 +1,6 @@
 """FastAPI 路由：AI 拆解 / 候选池 / 确认点（T3-6 / G3-3）。
 
-路由与状态码对齐 `docs/ms3-api-contract.md` §3；错误统一抛 `OrchestrationError`
+路由与状态码对齐 `docs/contracts/ms3-api-contract.md` §3；错误统一抛 `OrchestrationError`
 子类，由 `api/errors.py` 的全局处理器输出 `{"error": {...}}` 信封。
 
 依赖注入：

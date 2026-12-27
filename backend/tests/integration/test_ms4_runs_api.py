@@ -612,3 +612,128 @@ def test_task_report_aggregates_multi_case_run(
         focus = client.get(f"/api/runs/{run_id}/report")
         assert focus.status_code == 200, focus.text
         assert focus.json()["focus_run_id"] == run_id
+
+
+# ------------------------------------------------------------------ 场景 6：运行列表（项目 / 状态过滤）
+
+
+def _create_active_case_in_project(client: TestClient, project_id: str, case_id: str) -> None:
+    """在指定项目下创建并激活用例（与 `_create_active_case` 相同的 draft → reviewed → active 链路）。"""
+
+    created = client.post(
+        "/api/cases",
+        json={"project_id": project_id, "spec": _demo_spec(case_id), "actor": "alice"},
+    )
+    assert created.status_code == 201, created.text
+    _transition(client, case_id, "reviewed")
+    _transition(client, case_id, "active")
+
+
+def test_list_runs_filters_by_project_status_and_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, demo_sut_url: str
+) -> None:
+    _set_defects(demo_sut_url, [])
+    _reset_demo(demo_sut_url)
+    with _client(tmp_path, monkeypatch, demo_sut_url) as client:
+        _setup_project(client)
+        assert client.post("/api/projects", json={"id": "other", "name": "Other"}).status_code == 201
+        _create_active_case_in_project(client, "demo", "TC-LIST-A")
+        _create_active_case_in_project(client, "demo", "TC-LIST-B")
+        _create_active_case_in_project(client, "other", "TC-LIST-C")
+
+        run_ids: dict[str, str] = {}
+        for case_id in ("TC-LIST-A", "TC-LIST-B", "TC-LIST-C"):
+            created = client.post("/api/runs", json={"case_ids": [case_id], "env": "demo"})
+            assert created.status_code == 202, created.text
+            run_ids[case_id] = created.json()["run_id"]
+        demo_ids = {run_ids["TC-LIST-A"], run_ids["TC-LIST-B"]}
+        other_id = run_ids["TC-LIST-C"]
+
+        listed = client.get("/api/runs")
+        assert listed.status_code == 200, listed.text
+        body = listed.json()
+        assert body["total"] == 3
+        assert {item["run_id"] for item in body["items"]} == demo_ids | {other_id}
+        # 稳定排序：created_at desc, id desc
+        keys = [(item["created_at"], item["run_id"]) for item in body["items"]]
+        assert keys == sorted(keys, reverse=True)
+
+        limited = client.get("/api/runs", params={"limit": 2})
+        assert limited.status_code == 200, limited.text
+        assert limited.json()["total"] == 3
+        assert [item["run_id"] for item in limited.json()["items"]] == [
+            item["run_id"] for item in body["items"][:2]
+        ]
+
+        by_project = client.get("/api/runs", params={"project_id": "demo"})
+        assert by_project.status_code == 200, by_project.text
+        assert by_project.json()["total"] == 2
+        assert {item["run_id"] for item in by_project.json()["items"]} == demo_ids
+
+        other_runs = client.get("/api/runs", params={"project_id": "other"})
+        assert other_runs.status_code == 200, other_runs.text
+        assert [item["run_id"] for item in other_runs.json()["items"]] == [other_id]
+        assert other_runs.json()["total"] == 1
+
+        unknown = client.get("/api/runs", params={"project_id": "ghost"})
+        assert unknown.status_code == 200, unknown.text
+        assert unknown.json() == {"items": [], "total": 0}
+
+        queued = client.get("/api/runs", params={"status": "queued"})
+        assert queued.status_code == 200, queued.text
+        assert queued.json()["total"] == 3
+        assert client.get("/api/runs", params={"status": "completed"}).json() == {"items": [], "total": 0}
+        queued_other = client.get("/api/runs", params={"status": "queued", "project_id": "other"})
+        assert [item["run_id"] for item in queued_other.json()["items"]] == [other_id]
+
+        invalid = client.get("/api/runs", params={"status": "bogus"})
+        error = _assert_error(invalid, 422, "invalid_input")
+        assert error["details"]["field"] == "status"
+
+        # 列表项与详情同形（含 case_executions / attempts）
+        detail = client.get(f"/api/runs/{run_ids['TC-LIST-A']}")
+        assert detail.status_code == 200, detail.text
+        item = next(entry for entry in body["items"] if entry["run_id"] == run_ids["TC-LIST-A"])
+        assert item == detail.json()
+        assert item["case_executions"] and item["case_executions"][0]["case_id"] == "TC-LIST-A"
+        assert "attempts" in item["case_executions"][0]
+
+
+def test_list_tasks_filters_by_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, demo_sut_url: str
+) -> None:
+    _set_defects(demo_sut_url, [])
+    _reset_demo(demo_sut_url)
+    with _client(tmp_path, monkeypatch, demo_sut_url) as client:
+        _setup_project(client)
+        assert client.post("/api/projects", json={"id": "other", "name": "Other"}).status_code == 201
+        demo_task = client.post(
+            "/api/tasks", json={"type": "regression", "project_id": "demo", "env": "demo"}
+        )
+        assert demo_task.status_code == 201, demo_task.text
+        other_task = client.post(
+            "/api/tasks", json={"type": "regression", "project_id": "other", "env": "demo"}
+        )
+        assert other_task.status_code == 201, other_task.text
+        demo_task_id = demo_task.json()["task_id"]
+        other_task_id = other_task.json()["task_id"]
+
+        all_tasks = client.get("/api/tasks")
+        assert all_tasks.status_code == 200, all_tasks.text
+        assert {task["id"] for task in all_tasks.json()["tasks"]} >= {demo_task_id, other_task_id}
+
+        demo_tasks = client.get("/api/tasks", params={"project_id": "demo"})
+        assert demo_tasks.status_code == 200, demo_tasks.text
+        demo_ids = {task["id"] for task in demo_tasks.json()["tasks"]}
+        assert demo_task_id in demo_ids
+        assert other_task_id not in demo_ids
+        assert all(task["project_id"] == "demo" for task in demo_tasks.json()["tasks"])
+        assert demo_tasks.json()["total"] == len(demo_tasks.json()["tasks"])
+
+        other_tasks = client.get("/api/tasks", params={"project_id": "other"})
+        assert other_tasks.status_code == 200, other_tasks.text
+        assert [task["id"] for task in other_tasks.json()["tasks"]] == [other_task_id]
+
+        unknown = client.get("/api/tasks", params={"project_id": "ghost"})
+        assert unknown.status_code == 200, unknown.text
+        assert unknown.json() == {"tasks": [], "total": 0}

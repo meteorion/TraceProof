@@ -33,4 +33,4 @@ print(validate_golden_set(load_golden_set("../examples/golden/golden_set.json"))
 '@ | uv run --directory backend python -
 ```
 
-指标口径、门槛与合成 fixture 自测记录见 `docs/g3-8-golden-report.md`。
+指标口径、门槛与合成 fixture 自测记录见 `docs/reports/g3-8-golden-report.md`。

@@ -6,7 +6,7 @@
   8 个缺陷开关一一对应。每个条目含 `switch`（与 `--defects` / `PUT /__demo/defects`
   相同）、对应需求条目、预期错误与应命中的断言。
 - `sample-result.json`：一次基准评测运行的样例结果（`EvalRunDetail`，见
-  `docs/ms5-api-contract.md` 与 `backend/traceproof/core/contracts/eval.py`），
+  `docs/contracts/ms5-api-contract.md` 与 `backend/traceproof/core/contracts/eval.py`），
   契约测试直接校验。
 
 ## 种子缺陷 ↔ demo SUT 缺陷开关

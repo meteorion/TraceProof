@@ -1,6 +1,6 @@
 """评测 API（G5-3 / G5-4）：种子缺陷基准运行、指标与模型版本只读信息。
 
-契约见 `docs/ms5-api-contract.md`。
+契约见 `docs/contracts/ms5-api-contract.md`。
 """
 
 from __future__ import annotations

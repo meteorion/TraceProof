@@ -1,6 +1,6 @@
 """来源正文 → 锚点解析（T3-2 / G3-2，纯函数，无 IO）。
 
-契约依据 `docs/ms3-api-contract.md` §1.2 与 `docs/multi-agent-execution-plan.md` T3-2：
+契约依据 `docs/contracts/ms3-api-contract.md` §1.2 与 `docs/plan/multi-agent-execution-plan.md` T3-2：
 
 - 行号 1 起、闭区间；`quote` 是原文可回点片段（不改写、不合并不同块）；
 - 章节标题（ATX：`#`…`######` 开头）：

@@ -1,7 +1,7 @@
 # G5-3 种子缺陷基准报告（T5-5）
 
 > 日期：2026-12-27；范围：MS5 / G5-3、V9；实现：`backend/traceproof/evaluation/`、`api/eval_routes.py`、`cli.py eval`。
-> 契约：`docs/ms5-api-contract.md` v1.0。基准名：`seed-demo`。
+> 契约：`docs/contracts/ms5-api-contract.md` v1.0。基准名：`seed-demo`。
 
 ## 1. 目标与结论
 

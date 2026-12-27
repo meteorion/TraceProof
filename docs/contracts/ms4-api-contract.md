@@ -1,6 +1,6 @@
 # MS4 API 契约（Slice C 管得住）
 
-> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）；Wave 4.3 报告指标扩展与 JUnit 导出 / 门禁修复（v1.2，2026-12-27）。适用于
+> 状态：T4-P0 冻结（v1.0，2026-12-26）；Wave 4.1 回写（v1.1，2026-12-26）；Wave 4.3 报告指标扩展与 JUnit 导出 / 门禁修复（v1.2，2026-12-27）；阶段 A 运行列表与任务项目过滤（v1.3，2026-12-27）。适用于
 > G4-1 ~ G4-6 / V5 ~ V7。
 > 路由与契约字段以本文件 + `backend/traceproof/core/contracts/` 模型为准；若实现与本文冲突，
 > 先修正本文再合并代码。
@@ -42,7 +42,7 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
 | `api/assertion_routes.py` | `GET/POST /api/assertions`、`GET/POST /api/locators` | T4-2 已实现 |
 | `api/set_routes.py` | `GET/POST /api/sets`、`PATCH /api/sets/{set_id}`、`GET /api/sets/{set_id}/resolve` | T4-6 |
 | `api/manifest_routes.py` | `POST /api/baselines`、`GET /api/baselines/{baseline_id}`、`GET /api/runs/{run_id}/baseline-diff` | T4-7 |
-| `api/run_routes.py` | `POST /api/runs`、`GET /api/runs/{run_id}` | T4-8 |
+| `api/run_routes.py` | `POST /api/runs`、`GET /api/runs`、`GET /api/runs/{run_id}` | T4-8 |
 | `api/report_routes.py`（MS2 已有） | `GET /api/manifests/{manifest_id}`、`GET /api/runs/{run_id}/report`、`/api/verdicts/*` | 保持 |
 
 ## 1. 数据模型速查（迁移 `0005_ms4_prep`）
@@ -253,6 +253,16 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
   任务或新创建的回归任务）；`env` 不在 `allow_real_env=false` 允许范围时返回
   `422 validation_error`（`details={field:"env", value, allowed:["demo"], allow_real_env}`）；
   `allow_real_env=true` 时接受任意非空 `env`。
+- `GET /api/runs`（运行列表，阶段 A 修复「该接未接」）：
+  - 查询参数：`project_id`（可选，≤40 字符）经 `run.task_id -> task.project_id` 过滤，
+    无 task 的运行在指定项目时不返回；未知项目返回 `{"items": [], "total": 0}`，不 404；
+    `status`（可选：`queued` / `running` / `completed` / `failed` / `cancelled`），非法值返回
+    `422 invalid_input`（`details={field:"status", value, allowed:[...]}`）；`limit`（默认 50，
+    范围 1..200；不提供 offset 分页）。
+  - 排序：`created_at desc, id desc`（稳定）。
+  - 响应 `200`：`{"items": [RunDetail, ...], "total": N}`；`total` 是应用过滤后、`limit`
+    之前的匹配总数；`items` 每项与 `GET /api/runs/{run_id}` 返回对象同形（含 `summary`、
+    `case_executions` 与 `attempts`）。
 - `GET /api/runs/{run_id}`：
 
 ```json
@@ -302,6 +312,10 @@ T4-2（断言 / 定位器）路由已接入真实实现，剩余 `T4-6 / T4-7 / 
   `issues[]` 每个非 `pass` 当前判定一项，并带 `case_execution_id`。
 - 成本聚合：`summary.total_cost_usd` 与顶层 `total_cost_usd` 均为各 `runs[].cost_usd` 之和；
   `summary.total_runs` 为 `runs` 条数。
+- 任务列表过滤（阶段 A 修复）：`GET /api/tasks` 新增可选查询参数 `project_id`（≤40 字符），
+  在 `limit` 之前按 `TaskRow.project_id` 过滤；响应仍为 `{"tasks": [...], "total": N}`，
+  `total` 为本次返回条数；未知项目返回空列表。此前 `docs/contracts` 下无 `GET /api/tasks`
+  列表的契约条目，此处为阶段 A 的最小补充说明。
 
 #### 报告指标扩展与 JUnit 导出（MS4 原型 v0.7）
 

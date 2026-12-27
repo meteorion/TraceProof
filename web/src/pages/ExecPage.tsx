@@ -4,6 +4,7 @@ import { useToast } from '../components/Toast'
 import { useEventStream } from '../api/sse'
 import type { SseEvent } from '../api/sse'
 import { listTasks } from '../api/report'
+import { useProject } from '../context/ProjectContext'
 import {
   advanceMockRuns,
   ApiError,
@@ -18,7 +19,6 @@ import {
   getBaselineDiff,
   getEnvReadiness,
   getExecDataSource,
-  getExecFallbackMessage,
   getMockExecEvents,
   getRun,
   getRunPlanning,
@@ -58,6 +58,7 @@ const MOCK_TICK_MS = 1500
 const POLL_MS = 4000
 const FEED_LIMIT = 8
 const QUICK_SCOPES = listQuickScopes()
+const MOCK_READONLY_HINT = '演示数据（只读），去掉 ?mock=1 使用真实后端'
 
 type RunFilter = RunType | 'all'
 
@@ -1009,13 +1010,15 @@ function RunDetailDialog({
 // ------------------------------------------------------------------ 创建运行模态框
 
 interface CreateRunDialogProps {
+  projectId: string
+  readOnly: boolean
   presetSetId: string | null
   exploreNote: boolean
   onClose: () => void
   onCreated: (created: RunCreateResponse) => void
 }
 
-function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: CreateRunDialogProps) {
+function CreateRunDialog({ projectId, readOnly, presetSetId, exploreNote, onClose, onCreated }: CreateRunDialogProps) {
   const [environments] = useState<EnvironmentOption[]>(() => listRunEnvironments())
   const [selectedEnv, setSelectedEnv] = useState<string>(() => environments.find(env => env.allowed)?.id ?? '')
   const [sets, setSets] = useState<TestSetOut[]>([])
@@ -1036,12 +1039,13 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
 
   // 加载测试集（动态 / 静态 / 已归档）
   useEffect(() => {
+    const controller = new AbortController()
     let cancelled = false
     setSetsLoading(true)
     setSetsError(null)
-    listSets()
+    listSets(projectId, controller.signal)
       .then(result => {
-        if (cancelled) return
+        if (cancelled || controller.signal.aborted) return
         const items = Array.isArray(result.items) ? result.items : []
         setSets(items)
         setSelectedSetId(previous => {
@@ -1054,16 +1058,18 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
         })
       })
       .catch((error: unknown) => {
-        if (cancelled) return
+        if (cancelled || controller.signal.aborted) return
+        if (error instanceof ApiError && error.kind === 'aborted') return
         setSetsError(errorMessage(error))
       })
       .finally(() => {
-        if (!cancelled) setSetsLoading(false)
+        if (!cancelled && !controller.signal.aborted) setSetsLoading(false)
       })
     return () => {
       cancelled = true
+      controller.abort()
     }
-  }, [setsTick, presetSetId])
+  }, [projectId, setsTick, presetSetId])
 
   // 集合规划：解析条目数 / 上一个基线 / 预估成本
   useEffect(() => {
@@ -1113,7 +1119,8 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
   const selectedSet = sets.find(set => set.id === selectedSetId) ?? null
 
   let submitHint: string | null = null
-  if (submitting) submitHint = '正在创建运行…'
+  if (readOnly) submitHint = MOCK_READONLY_HINT
+  else if (submitting) submitHint = '正在创建运行…'
   else if (setsLoading) submitHint = '正在加载测试集…'
   else if (setsError) submitHint = '测试集加载失败，无法创建运行'
   else if (planningLoading) submitHint = '正在解析集合规划信息…'
@@ -1125,7 +1132,7 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!canSubmit || submitting) return
+    if (readOnly || !canSubmit || submitting) return
     setSubmitting(true)
     setSubmitError(null)
     try {
@@ -1214,6 +1221,12 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
             </button>
           </div>
           <div className="exec-modal-b">
+            {readOnly ? (
+              <div className="callout" role="status">
+                <b>!</b>
+                <span className="grow">{MOCK_READONLY_HINT}</span>
+              </div>
+            ) : null}
             <div className="field-label">选择测试集（按集合当前解析结果执行；运行时生成运行清单，钉住每条用例版本）</div>
             {setsLoading ? (
               <p className="exec-state" role="status">
@@ -1369,17 +1382,25 @@ function CreateRunDialog({ presetSetId, exploreNote, onClose, onCreated }: Creat
 
 export function ExecPage() {
   const { toast } = useToast()
+  const {
+    currentProject,
+    status: projectStatus,
+    error: projectError,
+    reload: reloadProjects,
+  } = useProject()
+  const projectId = currentProject?.id ?? null
+  const projectReady = projectStatus === 'ready' && projectId !== null
 
-  // 运行列表（mock / API 自动降级）
+  // 运行列表（默认真实 API；仅显式 ?mock=1 为只读演示）
   const [runs, setRuns] = useState<RunOut[]>([])
   const runsRef = useRef<RunOut[]>([])
-  const [runsLoading, setRunsLoading] = useState(true)
+  const runsAbortRef = useRef<AbortController | null>(null)
+  const runsSeqRef = useRef(0)
+  const [runsLoading, setRunsLoading] = useState(false)
   const [runsError, setRunsError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [filter, setFilter] = useState<RunFilter>('all')
-  const [source, setSource] = useState<ExecDataSource>('mock')
-  const [sourceKnown, setSourceKnown] = useState(false)
-  const [fallbackMessage, setFallbackMessage] = useState<string | null>(null)
+  const [source, setSource] = useState<ExecDataSource>(() => getExecDataSource())
   const [apiTaskCounts, setApiTaskCounts] = useState<{
     pending_execution: number
     queued: number
@@ -1416,44 +1437,52 @@ export function ExecPage() {
 
   const loadRuns = useCallback(
     async (mode: 'initial' | 'refresh' | 'silent') => {
+      if (!projectId) return
+      runsAbortRef.current?.abort()
+      const controller = new AbortController()
+      runsAbortRef.current = controller
+      const seq = ++runsSeqRef.current
       if (mode === 'initial') setRunsLoading(true)
       if (mode === 'refresh') setRefreshing(true)
       try {
-        const list = await listRuns()
+        const list = await listRuns(projectId, controller.signal)
+        if (seq !== runsSeqRef.current || controller.signal.aborted) return
         const items = Array.isArray(list.items) ? list.items : []
         runsRef.current = items
         setRuns(items)
         syncSelectedFromList(items)
         setRunsError(null)
-        setSource(getExecDataSource())
-        setSourceKnown(true)
-        setFallbackMessage(getExecFallbackMessage())
-        if (getExecDataSource() === 'mock') setMockEvents(getMockExecEvents(FEED_LIMIT * 4))
-        if (getExecDataSource() === 'api') {
+        const dataSource = getExecDataSource()
+        setSource(dataSource)
+        if (dataSource === 'mock') {
+          setMockEvents(getMockExecEvents(FEED_LIMIT * 4))
+          setApiTaskCounts(null)
+        } else {
           try {
-            const tasks = await listTasks()
+            const tasks = await listTasks({ project_id: projectId, limit: 100 })
+            if (seq !== runsSeqRef.current || controller.signal.aborted) return
             const counts = { pending_execution: 0, queued: 0, running: 0, waiting_human: 0 }
-            for (const task of tasks.tasks) {
+            for (const task of tasks.tasks ?? []) {
               if (task.status in counts) counts[task.status as keyof typeof counts] += 1
             }
             setApiTaskCounts(counts)
           } catch {
-            setApiTaskCounts(null)
+            if (seq === runsSeqRef.current && !controller.signal.aborted) setApiTaskCounts(null)
           }
-        } else {
-          setApiTaskCounts(null)
         }
       } catch (error: unknown) {
+        if (seq !== runsSeqRef.current || controller.signal.aborted) return
+        if (error instanceof ApiError && error.kind === 'aborted') return
         setSource(getExecDataSource())
-        setSourceKnown(true)
-        setFallbackMessage(getExecFallbackMessage())
-        if (mode !== 'silent' || runsRef.current.length === 0) setRunsError(errorMessage(error))
+        setRunsError(errorMessage(error))
       } finally {
-        if (mode === 'initial') setRunsLoading(false)
-        if (mode === 'refresh') setRefreshing(false)
+        if (seq === runsSeqRef.current && !controller.signal.aborted) {
+          if (mode === 'initial') setRunsLoading(false)
+          if (mode === 'refresh') setRefreshing(false)
+        }
       }
     },
-    [syncSelectedFromList],
+    [projectId, syncSelectedFromList],
   )
 
   const handleSseEvent = useCallback(
@@ -1476,7 +1505,7 @@ export function ExecPage() {
   }, [runs, liveRunId, selectedRun])
 
   const streamEnabled =
-    source === 'api' && sourceKnown && liveRun !== null && (liveRun.status === 'running' || liveRun.status === 'queued')
+    source === 'api' && liveRun !== null && (liveRun.status === 'running' || liveRun.status === 'queued')
 
   // 只读复用 api/sse.ts；mock 模式 enabled=false，进度由下面的定时器模拟
   const stream = useEventStream({
@@ -1503,12 +1532,38 @@ export function ExecPage() {
     return () => window.clearInterval(timer)
   }, [])
 
-  // 首次加载运行列表
+  // 项目上下文切换 / 就绪：清空项目相关状态并重新加载（清理旧请求防竞态）
   useEffect(() => {
-    void loadRuns('initial')
-  }, [loadRuns])
+    runsAbortRef.current?.abort()
+    runsAbortRef.current = null
+    runsSeqRef.current += 1
+    runsRef.current = []
+    setRuns([])
+    setRunsError(null)
+    setRunsLoading(projectReady)
+    setRefreshing(false)
+    setFilter('all')
+    setSource(getExecDataSource())
+    setApiTaskCounts(null)
+    setMockEvents([])
+    setLiveRunId(null)
+    setSelectedRunId(null)
+    setSelectedRun(null)
+    setDetailLoading(false)
+    setDetailError(null)
+    setDiff(null)
+    setDiffLoading(false)
+    setDiffError(null)
+    setRunDialog(null)
+    if (projectReady) void loadRuns('initial')
+    return () => {
+      runsAbortRef.current?.abort()
+      runsAbortRef.current = null
+      runsSeqRef.current += 1
+    }
+  }, [projectId, projectReady, loadRuns])
 
-  // mock 实时进度：每 1.5s 推进一次，并产生 SSE 风格的运行事件
+  // 显式演示模式（只读）：每 1.5s 推进一次展示数据，绝不触发创建请求
   useEffect(() => {
     if (source !== 'mock' || !hasActiveRun) return undefined
     const timer = window.setInterval(() => {
@@ -1657,6 +1712,10 @@ export function ExecPage() {
   }
 
   const openRunDialog = (preset: { presetSetId: string | null; exploreNote: boolean }) => {
+    if (getExecDataSource() === 'mock') {
+      toast('info', MOCK_READONLY_HINT)
+      return
+    }
     setRunDialog(preset)
   }
 
@@ -1726,6 +1785,58 @@ export function ExecPage() {
       : costPerCase <= usage.cost_per_case_target_usd
         ? `低于目标 ≤${formatCost(usage.cost_per_case_target_usd)} · 人工耗时 ${usage.manual_minutes_per_case} min`
         : `高于目标 ≤${formatCost(usage.cost_per_case_target_usd)} · 人工耗时 ${usage.manual_minutes_per_case} min`
+  const isMock = source === 'mock'
+
+  if (projectStatus === 'loading') {
+    return (
+      <div className="exec-page">
+        <div className="page-head">
+          <div>
+            <h1 className="page-title">执行中心</h1>
+            <p className="page-sub">项目上下文加载中…</p>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-b">
+            <p className="exec-state" role="status">
+              <span className="exec-spinner" aria-hidden="true" />
+              正在加载项目上下文…
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (projectStatus === 'error' || !currentProject || projectId === null) {
+    const projectMessage =
+      projectStatus === 'error'
+        ? `项目列表加载失败：${projectError ?? '未知错误'}`
+        : '当前没有可用项目，执行中心不会请求全局运行数据。'
+    return (
+      <div className="exec-page">
+        <div className="page-head">
+          <div>
+            <h1 className="page-title">执行中心</h1>
+            <p className="page-sub">请选择项目后查看执行数据</p>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-b">
+            <div className="exec-error-box" role="alert">
+              <span>{projectMessage}</span>
+              <button type="button" className="btn sm" onClick={() => void reloadProjects()}>
+                重试
+              </button>
+            </div>
+            {projectStatus !== 'error' ? (
+              <p className="note mt">请先在项目列表中选择或创建项目，再查看执行中心数据。</p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="exec-page">
@@ -1737,18 +1848,36 @@ export function ExecPage() {
           </p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn sm" onClick={() => openRunDialog({ presetSetId: null, exploreNote: false })}>
+          <span className={`badge ${isMock ? 'b-plain' : 'b-pass'}`} role="status">
+            {isMock ? '演示数据（只读）' : '真实 API'}
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={isMock}
+            title={isMock ? MOCK_READONLY_HINT : undefined}
+            onClick={() => openRunDialog({ presetSetId: null, exploreNote: false })}
+          >
             选择用例运行
           </button>
           <button
             type="button"
             className="btn sm primary"
+            disabled={isMock}
+            title={isMock ? MOCK_READONLY_HINT : undefined}
             onClick={() => openRunDialog({ presetSetId: fullScope?.set_id ?? null, exploreNote: false })}
           >
             ▶ 运行全量回归
           </button>
         </div>
       </div>
+
+      {isMock ? (
+        <div className="callout mt" role="status">
+          <b>!</b>
+          <span className="grow">{MOCK_READONLY_HINT}</span>
+        </div>
+      ) : null}
 
       <div className="grid g4">
         <div className="kpi">
@@ -1797,11 +1926,6 @@ export function ExecPage() {
                   </button>
                 ))}
               </div>
-              {fallbackMessage ? (
-                <p className="note exec-fallback-hint" role="status">
-                  {fallbackMessage}
-                </p>
-              ) : null}
             </div>
 
             {runsLoading && runs.length === 0 ? (
@@ -1834,7 +1958,13 @@ export function ExecPage() {
                   <div className="exec-state">
                     <div>{filter === 'all' ? '还没有运行记录。' : `暂无「${activeFilterLabel}」类型的运行。`}</div>
                     <div className="exec-empty-actions">
-                      <button type="button" className="btn sm primary" onClick={() => openRunDialog({ presetSetId: null, exploreNote: false })}>
+                      <button
+                        type="button"
+                        className="btn sm primary"
+                        disabled={isMock}
+                        title={isMock ? MOCK_READONLY_HINT : undefined}
+                        onClick={() => openRunDialog({ presetSetId: null, exploreNote: false })}
+                      >
                         选择测试集开始运行
                       </button>
                       {filter !== 'all' ? (
@@ -1969,6 +2099,8 @@ export function ExecPage() {
                     key={scope.key}
                     type="button"
                     className="kpi exec-quick"
+                    disabled={isMock}
+                    title={isMock ? MOCK_READONLY_HINT : undefined}
                     aria-label={`打开${scope.label}运行设置（${scope.count} ${scope.unit}）`}
                     onClick={() => handleQuickScope(scope)}
                   >
@@ -2115,6 +2247,8 @@ export function ExecPage() {
 
       {runDialog ? (
         <CreateRunDialog
+          projectId={projectId}
+          readOnly={isMock}
           presetSetId={runDialog.presetSetId}
           exploreNote={runDialog.exploreNote}
           onClose={() => setRunDialog(null)}

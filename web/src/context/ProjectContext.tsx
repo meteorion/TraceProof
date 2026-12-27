@@ -2,9 +2,10 @@
  * 项目上下文（v0.8 / v0.9）：从真实项目 API 读取项目列表，选中项持久化到
  * `localStorage['tp-project']`，并支持新建真实项目后自动切换。
  *
- * 产品边界：当前只有「项目上下文切换」是真实的；各数据页的查询 API 尚未按 project
- * 参数化（后续需逐页 / 逐 API 接入 project 过滤），因此切换项目不会过滤或重载业务
- * 数据。切换后的 toast 会如实说明这一点，见 `ProjectSwitcher.tsx`。
+ * 产品边界：项目上下文是真实且全局的。数据页按当前选中的项目（project_id）请求并
+ * 重新加载各自数据：Overview / Report / Sources / Exec / Library 等页面在切换项目后
+ * 重置旧选择、按当前项目重新查询；Eval 页为平台级 `seed-demo` 基准（后端评测记录
+ * 无项目归属），仅展示当前项目上下文，不按项目过滤。各页仍各自处理加载、空态与错误。
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -31,6 +32,11 @@ export interface ProjectContextValue {
   selectProject: (id: string) => void
   /** 调用真实 POST /api/projects 创建项目，并自动切换为当前项目。 */
   createProject: (input: ProjectCreate) => Promise<ProjectOut>
+  /**
+   * 仅从本地上下文移除指定项目（不调用后端）。用于删除项目成功后立即生效：
+   * 否则 reload 的“保留本地新建项目”合并逻辑会把已删除项目重新带回列表。
+   */
+  forgetProject: (id: string) => void
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null)
@@ -155,6 +161,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [applyCurrent, commitProjects],
   )
 
+  const forgetProject = useCallback(
+    (id: string) => {
+      const current = projectsRef.current
+      if (!current.some((project) => project.id === id)) return
+      const next = current.filter((project) => project.id !== id)
+      commitProjects(next)
+      if (currentIdRef.current === id) reconcileCurrent(next, null)
+    },
+    [commitProjects, reconcileCurrent],
+  )
+
   const currentProject = useMemo(
     () => projects.find((project) => project.id === currentId) ?? null,
     [projects, currentId],
@@ -169,8 +186,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       reload,
       selectProject,
       createProject,
+      forgetProject,
     }),
-    [projects, currentProject, status, error, reload, selectProject, createProject],
+    [projects, currentProject, status, error, reload, selectProject, createProject, forgetProject],
   )
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>

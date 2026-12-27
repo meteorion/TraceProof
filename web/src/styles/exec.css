@@ -1,5 +1,5 @@
 /* 执行中心（ExecPage）样式：全部作用域限定在 .exec-page 下，
-   视觉与结构对齐 docs/prototype/index.html 的 page-exec（1434–1590）与运行弹窗/运行摘要弹窗，
+   视觉与结构对齐 docs/design/prototype/index.html 的 page-exec（1434–1590）与运行弹窗/运行摘要弹窗，
    仅复用 tokens.css / shell.css / components.css 已有的 token 与基础类。 */
 
 .exec-page {

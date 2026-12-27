@@ -1,6 +1,6 @@
 """进程内模型调用路由 `/api/internal/model*`（T3-1）。
 
-契约见 `docs/ms3-api-contract.md` §6.3：token 校验（请求头 `X-TraceProof-Internal-Token`）、
+契约见 `docs/contracts/ms3-api-contract.md` §6.3：token 校验（请求头 `X-TraceProof-Internal-Token`）、
 `schema_name` 白名单、最小消息校验；错误统一由 `api/errors.py` 转 `ErrorEnvelope`；
 密钥永不进入响应 / 日志 / 响应体。健康端点按契约只回 provider / configured / model /
 base_url / key_source，不返回密钥本体。

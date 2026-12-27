@@ -1,8 +1,7 @@
 # TraceProof 项目执行计划
 
 > 版本：v2.0（架构师重写）· 2026-12-25  
-> 依据：[功能基线 v0.6（PRD-lite）](./ui-test-platform-feature-map.md)、[五入口流程 v3](./generation-flows-by-source.md)、[场景来源梳理](./test-scenario-sources.md)、[系统架构优化 v0.3](./architecture-optimization-v0.3.md)（安全 / 证据 / 判定原则沿用 [架构 v0.2](./traceproof-system-architecture-2026.html)）、[任务编排方案](./task-orchestration-plan.md)、[原型 v0.6](./prototype/index.html)  
-> 配套工作面板：[docs/project-workbench.html](./project-workbench.html) —— 与本文同一口径的里程碑甘特、WBS 看板、门禁 / 演练 checklist、风险与决策；离线可用、本地持久化、可导入导出。  
+> 依据：[产品与需求设计](../design/product-requirements.md)（PRD-lite v0.6、五入口流程、场景来源、原型评审）、[系统架构设计](../design/architecture.md)（架构 v0.3、安全 / 证据 / 判定原则、任务编排）、[原型 v0.6](../design/prototype/index.html)
 > 范围：从当前仓库（只有文档 + 单文件原型）到 **可日常自用的 TraceProof v0.1（Phase 0）**，并给出 Phase 1 / Phase 2 路线。  
 > 定位：单人 / 1–3 人自用、本地优先、非商业化；不对接也不竞争任何企业 ALM / 测试平台。
 
@@ -25,9 +24,9 @@
 
 1. **补齐漏项并重估**：v1.1 漏了 MS0 的 S1–S4 技术 spike（2.5 人日）与 Vite Web 壳（1.5 人日），并低估 Runner 完整版与页面工作量 → 由 67.5 重估为 **76.5 人日**（+9.0，明细见 §4.4）；工期由 15–16 周改为约 17–18 周，不靠隐藏加班凑数。
 2. **单人资源加载**：v1.1 把 MS0 的 7 人日放进 W1（单人一周只有 5 人日），且 MS3 / MS4 周次重叠 → 改为 5 人日 / 周的周计划（§4.2），里程碑起止与周末演示一一对应；缓冲单独排到 W16–W18。
-3. **工作面板落地**：`docs/project-workbench.html` 已交付并列为 MS0 `G0-0`，使用规则见 §9.2；不再只有文字计划。
+3. **执行视图**：项目工作面板曾作为 MS0 `G0-0` 交付；2026-12-27 文档合并清理中已移除，执行以本计划与门禁记录为准。
 4. **对齐架构 v0.3**：§3 增加技术基线、ADR-17~24 → 工作包 → 验证的追溯、I1–I10 不变量 → 测试 / 演练的追溯；数据模型补 `stage_run` / `case_execution` / `attempt` / `human_confirmation`，对齐 PRD v0.6 的集合 / 清单 / 基线。
-5. **门禁可勾选**：每个里程碑给出 G0–G6 逐条门禁（§5）与 V1–V9 演练（§7.2）；工作面板里就是同一份 checklist。
+5. **门禁可勾选**：每个里程碑给出 G0–G6 逐条门禁（§5）与 V1–V9 演练（§7.2）；本计划即同一份 checklist。
 6. **接口、风险与失败分支**：§6 明确 Phase 0 的 API / CLI 切片与默认配置；§8 把架构风险 RK1–RK8 并入计划风险登记，并给出 S1–S4 不通过时的处理。
 
 ---
@@ -38,13 +37,12 @@
 
 | 资产 | 版本 / 位置 | 状态 | 本期用法 |
 |---|---|---|---|
-| 功能基线 | [PRD-lite v0.6](./ui-test-platform-feature-map.md) | 9 模块 85 项：P0 24（28.2%）/ P1 40 / P2 21；四切片 A / B / C / D | 范围与优先级的唯一来源；24 项 P0 全部在 Phase 0 验收 |
-| 来源与流程 | [test-scenario-sources.md](./test-scenario-sources.md)、[generation-flows-by-source.md](./generation-flows-by-source.md) v3 | 6 族 35 项来源；五入口共用「AI 拆解 + 确认点」 | Phase 0 实现 PRD 入口；候选 / 确认点 / 去重规则的依据 |
+| 功能基线 | [PRD-lite v0.6](../design/product-requirements.md) | 9 模块 85 项：P0 24（28.2%）/ P1 40 / P2 21；四切片 A / B / C / D | 范围与优先级的唯一来源；24 项 P0 全部在 Phase 0 验收 |
+| 来源与流程 | [产品与需求设计](../design/product-requirements.md) 附录 A / B | 6 族 35 项来源；五入口共用「AI 拆解 + 确认点」 | Phase 0 实现 PRD 入口；候选 / 确认点 / 去重规则的依据 |
 | 测试集模型 | PRD §M3“测试集与用例复用模型” | 用例 = 唯一可复用实体；测试集只存引用 / 规则；运行清单钉版本；基线指向清单 | 数据模型与验收 V5 / V6 的依据 |
-| 系统架构 | [架构优化 v0.3](./architecture-optimization-v0.3.md)（安全 / 证据原则沿用 [v0.2 HTML](./traceproof-system-architecture-2026.html)） | 技术选型、ADR-17~24、I1–I10、QAS-1~7、S1–S4、演进触发条件 | 施工基线；§3 是其施工化收敛 |
-| 任务编排 | [task-orchestration-plan.md](./task-orchestration-plan.md) | Task / Stage / Run / HumanTask / Artifact、状态机、阶段编排、API / CLI | MS1 内核直接实现；Phase 0 取 3 类任务 |
-| UI 原型 | [prototype/index.html](./prototype/index.html) v0.6 | 7 页可交互：五入口拆解卡、集合模型、运行弹窗、报告确认；数据均为演示数据 | **冻结为交互与文案规范**；数据全部换真 API，不再扩建 |
-| 项目工作面板 | [project-workbench.html](./project-workbench.html) v2.0 | 本计划的执行视图：甘特 / 看板 / 门禁 / 风险与决策 | §9.2 的进度与门禁记录工具 |
+| 系统架构 | [系统架构设计](../design/architecture.md)（架构 v0.3 + 安全 / 证据 / 判定原则） | 技术选型、ADR-17~24、I1–I10、QAS-1~7、S1–S4、演进触发条件 | 施工基线；§3 是其施工化收敛 |
+| 任务编排 | [系统架构设计](../design/architecture.md) 附录 E | Task / Stage / Run / HumanTask / Artifact、状态机、阶段编排、API / CLI | MS1 内核直接实现；Phase 0 取 3 类任务 |
+| UI 原型 | [prototype/index.html](../design/prototype/index.html) v0.6 | 7 页可交互：五入口拆解卡、集合模型、运行弹窗、报告确认；数据均为演示数据 | **冻结为交互与文案规范**；数据全部换真 API，不再扩建 |
 
 ### 1.2 真实缺口（Phase 0 要补的）
 
@@ -256,7 +254,7 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 
 | 里程碑 | v1.1 人日 | v2.0 人日 | 变化 | 修订原因 |
 |---|---|---|---|---|
-| MS0 | 7.0 | 11.0 | +4.0 | 补 S1–S4 spike 2.5、Vite Web 壳 1.5；G0-0 工作面板 0.5（已交付） |
+| MS0 | 7.0 | 11.0 | +4.0 | 补 S1–S4 spike 2.5、Vite Web 壳 1.5；G0-0 工作面板 0.5（已移除） |
 | MS1 | 8.0 | 8.0 | 0 | — |
 | MS2 | 10.5 | 11.5 | +1.0 | 薄 Runner 超时 / 分片 / 证据采集加固 |
 | MS3 | 19.0 | 20.5 | +1.5 | ModelGateway 结构化输出与预算；拆解 / 工作台加厚 |
@@ -272,7 +270,7 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 
 ### 4.5 里程碑门禁规则
 
-- G0–G6 的每条门禁（§5）都对应 §7 的演练 / 测试或工作包产出，必须能当场演示或给出命令输出；**全部勾选才算通过**（工作面板「门禁与验收」页同步勾选）。
+- G0–G6 的每条门禁（§5）都对应 §7 的演练 / 测试或工作包产出，必须能当场演示或给出命令输出；**全部勾选才算通过**。
 - 未过门禁不进入下一里程碑；进入缓冲后仍未过，按 §9.4 变更控制处理，不得跳过门禁或把 P0 验收项顺延成“以后补”。
 
 ---
@@ -285,7 +283,7 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 
 | ID | 工作包 | 产出 / 验收 | 估算 | 依赖 | 负责 |
 |---|---|---|---|---|---|
-| `G0-0` | 项目工作面板（计划配套，已交付） | `docs/project-workbench.html`：里程碑甘特、WBS 看板、门禁 / 演练 checklist、风险与决策；本地持久化、导入导出、重置；与执行计划 v2.0 同口径；无控制台报错 | 0.5 | — | B |
+| `G0-0` | 项目工作面板（已移除） | 原 `docs/project-workbench.html`：里程碑甘特、WBS 看板、门禁 / 演练 checklist、风险与决策；2026-12-27 文档合并清理中已移除，不再作为当前执行视图 | 0.5 | — | B |
 | `G0-1` | Monorepo 骨架与构建入口 | `backend/`（uv + pyproject + `traceproof` 包骨架）、`web/`（pnpm + Vite + React TS）、`docker/` 两个 Dockerfile、`Makefile`（`dev` / `check` / `test-int` / `bench` / `e2e`）、`.gitignore`（`data/` 等）；`make dev` 可起、`make check` 通过 | 1.5 | — | A |
 | `G0-2` | CLI 骨架 + 配置 + 日志 + `doctor` | Typer CLI（`start` / `doctor` / `task` / `run` / `eval` 骨架）；`config.toml` 加载与环境变量覆盖；结构化 JSON 日志带 `trace_id`；`doctor` 检查 Python / uv / SQLite / 构建链 / Playwright 浏览器 / Docker / 模型连通，缺项给可操作修复步骤 | 1 | G0-1 | A |
 | `G0-3` | Web 壳（Vite + React TS） | 7 页路由占位、布局与导航、API client（fetch + SSE hook + 错误 toast）、浅 / 暗主题与紧凑密度（沿用原型 CSS 变量）；`pnpm build` 产物由 FastAPI 托管；`tsc --noEmit` 通过 | 1.5 | G0-1 | B |
@@ -302,7 +300,7 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 - [x] demo SUT 8 个缺陷开关可复现 AC-3：正常 `¥169.20` / 注入缺陷 `¥196.20`
 - [x] S1–S4 spike 均有结论（通过，或记录降级路径与排期调整）
 
-> T6-6 受理核对（2026-12-27，最终 HEAD）：本机 Windows 无 `make` 命令，采用等价入口实测——`traceproof start` 启动控制进程；`ruff check` / `ruff format --check` 通过（224 files）、unit+contract+golden **1259 passed**、integration **148 passed**、`traceproof contracts export --check` **13 项通过**、`pnpm --dir web typecheck` 与 `build` 通过；`traceproof doctor` 在配置 `AI_DASHSCOPE_API_KEY` 时 7/7（最终独立校验 shell 未携带该变量时 `model` 项 FAIL，需用户配置环境变量）；demo SUT `/__demo/reset` 与 S1–S4 结论见 `docs/spike-g0-6-report.md`。G0 门禁按已有交付物与上述等价复验通过。
+> T6-6 受理核对（2026-12-27，最终 HEAD）：本机 Windows 无 `make` 命令，采用等价入口实测——`traceproof start` 启动控制进程；`ruff check` / `ruff format --check` 通过（224 files）、unit+contract+golden **1259 passed**、integration **148 passed**、`traceproof contracts export --check` **13 项通过**、`pnpm --dir web typecheck` 与 `build` 通过；`traceproof doctor` 在配置 `AI_DASHSCOPE_API_KEY` 时 7/7（最终独立校验 shell 未携带该变量时 `model` 项 FAIL，需用户配置环境变量）；demo SUT `/__demo/reset` 与 S1–S4 结论见 `docs/reports/spike-g0-6-report.md`。G0 门禁按已有交付物与上述等价复验通过。
 
 ### MS1 编排内核（8.0 人日，W3–W4）
 
@@ -363,10 +361,10 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 - [x] V2：示例 PRD 2 条 AC → 候选 100% 可点回原句 → 确认 → 草稿 → 评审 → 编译 → dry-run → 入库 active v1（自动化证据：`tests/integration/test_ms3_v2_full_chain.py`，integration 全量 57 passed，2026-12-26）
 - [x] V3：空断言草稿可保存；评审 / 编译 / dry-run / 入库四道后端均返回 4xx 并给原因（自动化证据：`tests/unit/test_guards.py` + `tests/unit/test_spec_draft.py` + `tests/unit/test_compiler_routes.py` 61 passed；补齐 expected 后通过）
 - [x] V4：评审 / 编译 / dry-run 后修改保存，下游产物标 `stale`、任务回 `waiting_human`（自动化证据：`tests/integration/test_ms3_v4_reset_chain.py`，真实公开链路无手工 seed 下游；`reset_stages==["compile","dry_run"]`、`artifacts_marked_stale>=2`）
-- [x] 黄金集：引用准确率 ≥95%、空断言拦截 100%、无依据 expected 泄漏 0（**真实标定通过**：提交 `0e913ca`，`docs/g3-8-golden-report.md` §5；`data/golden-report.json` `passed=True`、`generated_at=2026-12-26T13:54:26Z`；`citation_accuracy=16/16=1.0`、`empty_assertion_interception_rate=3/3=1.0`、`unsupported_expected_leaks=0`；信息性 `adoption_rate=5/14=0.3571` 未达 0.60 目标但不门禁、`candidate_adoption_rate=16/16=1.0`；`usage_cost_usd=0.005091`；命令与逐 AC 明细见报告 §5）
+- [x] 黄金集：引用准确率 ≥95%、空断言拦截 100%、无依据 expected 泄漏 0（**真实标定通过**：提交 `0e913ca`，`docs/reports/g3-8-golden-report.md` §5；`data/golden-report.json` `passed=True`、`generated_at=2026-12-26T13:54:26Z`；`citation_accuracy=16/16=1.0`、`empty_assertion_interception_rate=3/3=1.0`、`unsupported_expected_leaks=0`；信息性 `adoption_rate=5/14=0.3571` 未达 0.60 目标但不门禁、`candidate_adoption_rate=16/16=1.0`；`usage_cost_usd=0.005091`；命令与逐 AC 明细见报告 §5）
 - [x] 预算：单任务 $1 / 日 $10 触顶 → `blocked` 且不自动重试（自动化证据：`tests/integration/test_ms3_budget_blocked.py` 单任务/单日 2 例；`test_model_gateway_api.py` 覆盖任务上限不可被预算参数抬高）
 - [x] 编译产物写入 `cases-repo` 的单次提交（`spec.json` + Python 测试），可 diff / 回滚（自动化证据：`tests/unit/test_compiler_routes.py` + `tests/integration/test_ms3_v2_full_chain.py`）
-- [x] 首轮实测耗时与草稿采纳率已记账（真实标定 CLI `tokens.store/v1` / `deepseek-v4.1-flash` 于 2026-12-26 21:53:32–21:54:26+08:00 实测约 54 秒；`adoption_rate=5/14=35.7%`、`candidate_adoption_rate=16/16=100%`；记录于 `docs/g3-8-golden-report.md` §5.2；人工编辑工时未单列，待 MS6 试点真人样本补充）
+- [x] 首轮实测耗时与草稿采纳率已记账（真实标定 CLI `tokens.store/v1` / `deepseek-v4.1-flash` 于 2026-12-26 21:53:32–21:54:26+08:00 实测约 54 秒；`adoption_rate=5/14=35.7%`、`candidate_adoption_rate=16/16=100%`；记录于 `docs/reports/g3-8-golden-report.md` §5.2；人工编辑工时未单列，待 MS6 试点真人样本补充）
 
 ### MS4 Slice C 管得住（14.0 人日，W11–W13）
 
@@ -420,16 +418,16 @@ S1–S4 + 契约 v0 ─▶ 编排内核 ─▶ 薄 Runner / 证据 / 判定 ─�
 **退出门禁 G6**（全部勾选才算通过）
 
 - [ ] §2.3 Phase 0 DoD 全部满足（保留未勾：新机 30 分钟冷启动未实测；DoD 第 4 条人工耗时无正式统计；带偏差发布口径见下）
-- [x] 2 条核心旅程各完成一次 生成 → 回归 → 报告；同用例版本 + 同环境 + 同 commit 连续 3 次判定一致（真实模型拆解候选质量不足已归档 P1，详情见 `docs/pilot-g6-2.md`）
+- [x] 2 条核心旅程各完成一次 生成 → 回归 → 报告；同用例版本 + 同环境 + 同 commit 连续 3 次判定一致（真实模型拆解候选质量不足已归档 P1，详情见 `docs/pilot/pilot-g6-2.md`）
 - [ ] 新机器按 README 在 30 分钟内跑通 `doctor` 与 demo SUT（保留未勾：仅热缓存干净副本验证，真实新机冷启动未测）
 - [x] `v0.1.0` tag 已打；PRD 关联、架构偏差、编排决策、README 同步
 - [x] 遗留 P1 / P2 清单归档；Phase 1 排期确认
 
-> G6-2 验收证据（2026-12-27）：J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1`；`RUN-261227-002` ~ `RUN-261227-007` 三轮 6 次全部 `pass`、3/3 matched、证据完整度 1.0、证据包均 5 项且 `missing_required=[]`；verdict `VRD-261227-002` ~ `VRD-261227-007` 已确认、人工待办 `HT-261227-002` ~ `HT-261227-007` 已解析、6 个任务 `succeeded`；`traceproof audit verify` 通过（事件链 213 条、审计链 96 条）。指标：V9 种子基准 `EVAL-261227-004` detection=1.0/false_positive=0.0/evidence=1.0/consistency=1.0；试点回归成本 0.0 USD。P0 清零；P1/P2（模型候选质量、Docker 镜像构建受网络阻塞、run-summary 字段一致性、试点缺陷注入）已归档。详见 `docs/pilot-g6-2.md`。
+> G6-2 验收证据（2026-12-27）：J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1`；`RUN-261227-002` ~ `RUN-261227-007` 三轮 6 次全部 `pass`、3/3 matched、证据完整度 1.0、证据包均 5 项且 `missing_required=[]`；verdict `VRD-261227-002` ~ `VRD-261227-007` 已确认、人工待办 `HT-261227-002` ~ `HT-261227-007` 已解析、6 个任务 `succeeded`；`traceproof audit verify` 通过（事件链 213 条、审计链 96 条）。指标：V9 种子基准 `EVAL-261227-004` detection=1.0/false_positive=0.0/evidence=1.0/consistency=1.0；试点回归成本 0.0 USD。P0 清零；P1/P2（模型候选质量、Docker 镜像构建受网络阻塞、run-summary 字段一致性、试点缺陷注入）已归档。详见 `docs/pilot/pilot-g6-2.md`。
 
-> T6-6 最终门禁与发布记录（2026-12-27）：在最终 HEAD 复跑得到 unit+contract+golden **1259 passed**、integration **148 passed**、V8 沙箱定向 **84 passed**（`--group runner`，无 skip）、`ruff check`/`format --check` 通过、`contracts export --check` 13 项通过、`pnpm --dir web typecheck`/`build` 通过、`traceproof audit verify` 事件链 213 条/审计链 96 条 OK、`scripts/e2e_smoke.py` 实跑 PASS（`version=0.1.0`、`routes=8`、报告证据与人工确认面板）；`uv run --no-sync --directory backend traceproof doctor` 在配置 `AI_DASHSCOPE_API_KEY` 时 7/7，最终独立校验 shell 未带该变量时 6 通过 / 1 失败（`model`，需用户设置密钥）。版本号统一为 `0.1.0`，打包清单（`scripts/package.py`）验证 `version=0.1.0`、405 文件（基于 `720de3c`）。最终发布提交后创建本地 **带偏差发布 tag `v0.1.0`**（demo/本地单用户范围；见 `docs/release-notes-v0.1.0.md`、`docs/known-limitations.md`）。
+> T6-6 最终门禁与发布记录（2026-12-27）：在最终 HEAD 复跑得到 unit+contract+golden **1259 passed**、integration **148 passed**、V8 沙箱定向 **84 passed**（`--group runner`，无 skip）、`ruff check`/`format --check` 通过、`contracts export --check` 13 项通过、`pnpm --dir web typecheck`/`build` 通过、`traceproof audit verify` 事件链 213 条/审计链 96 条 OK、`scripts/e2e_smoke.py` 实跑 PASS（`version=0.1.0`、`routes=8`、报告证据与人工确认面板）；`uv run --no-sync --directory backend traceproof doctor` 在配置 `AI_DASHSCOPE_API_KEY` 时 7/7，最终独立校验 shell 未带该变量时 6 通过 / 1 失败（`model`，需用户设置密钥）。版本号统一为 `0.1.0`，打包清单（`scripts/package.py`）验证 `version=0.1.0`、405 文件（基于 `720de3c`）。最终发布提交后创建本地 **带偏差发布 tag `v0.1.0`**（demo/本地单用户范围；见 `docs/release/v0.1.0.md`、`docs/release/v0.1.0.md`）。
 >
-> **明确接受的发布偏差（不作为通过项）**：真实新机 30 分钟冷启动未实测（G6 第 3 项与 DoD 第 6 条保持未勾选，仅热缓存干净副本：安装 11.7s/启动 6.93s/评测 3.57s）；Docker 控制面镜像/compose 未构建运行；Linux/macOS bash 脚本未实跑；真实模型候选质量 P1、黄金集采纳率 5/14=35.7%、DoD 第 4 条人工耗时无正式统计、真实环境/沙箱默认关、真实业务应用与缺陷注入未做；`GET /api/runs/{id}` summary 缺 run 级 verdict 字段（P2）；独立 `explore` 任务、评测页只读等边界不变。上述均已归档并进入 `docs/retrospective-v0.1.md` 的 Phase 1 路线；不宣称 G6 全部通过。
+> **明确接受的发布偏差（不作为通过项）**：真实新机 30 分钟冷启动未实测（G6 第 3 项与 DoD 第 6 条保持未勾选，仅热缓存干净副本：安装 11.7s/启动 6.93s/评测 3.57s）；Docker 控制面镜像/compose 未构建运行；Linux/macOS bash 脚本未实跑；真实模型候选质量 P1、黄金集采纳率 5/14=35.7%、DoD 第 4 条人工耗时无正式统计、真实环境/沙箱默认关、真实业务应用与缺陷注入未做；`GET /api/runs/{id}` summary 缺 run 级 verdict 字段（P2）；独立 `explore` 任务、评测页只读等边界不变。上述均已归档并进入 `docs/release/v0.1.0.md` 的 Phase 1 路线；不宣称 G6 全部通过。
 
 ---
 
@@ -602,7 +600,7 @@ TraceProof/
 | R6 | 模型成本 / 额度超支 | 中 / 中 | RK7 | 任务 / 日硬上限；相同 prompt 缓存；触顶 `blocked` 不重试 | 调预算或换模型；不改流程 |
 | R7 | 真实应用 / 环境 / 账号未就绪 | 高 / 中 | — | demo SUT 完成全部开发与验收；W5 前收集信息；真实接入放 MS6 | 继续用 demo SUT 发 v0.1，真实接入顺延并记录 |
 | R8 | 范围蔓延（提前做 P1 入口 / 网关拆分 / 队列组件） | 高 / 高 | RK8 | P0 冻结；新增必须等量换出；架构 §4.6 触发条件写死 | 未走 §9.4 变更控制的需求一律入 Phase 1 池 |
-| R9 | 单人中断 / 上下文丢失 | 中 / 中 | — | 工作包独立可交付；工作面板看板 + 周志；每 2 周可演示 | 以最近一次演示版本为起点续做 |
+| R9 | 单人中断 / 上下文丢失 | 中 / 中 | — | 工作包独立可交付；周志；每 2 周可演示 | 以最近一次演示版本为起点续做 |
 | R10 | 控制进程故障域 / SQLite 写竞争 | 低 / 中 | RK5 / RK6 | 状态全在 SQLite；WAL + 单写队列 + 短事务 + `busy_timeout`；杀进程恢复测试 | 触发条件满足（§3.4）再评估独立 worker / PostgreSQL |
 | R11 | 本机 Docker 不可用 | 中 / 中 | A2 | 无 Docker 只允许 demo SUT 运行；镜像保持单一 | 真实环境执行顺延；不绕过隔离 |
 | R12 | 原型与工程实现漂移 | 中 / 低 | — | 原型 v0.6 冻结为交互规范；工程以文档 + API 为准；文档同步进度门禁 | 每个里程碑末对照差异清单修正文档 |
@@ -625,26 +623,16 @@ TraceProof/
 ### 9.1 角色与节奏
 
 - **默认 1 人**：同时承担测试设计、后端、前端、评测；每个里程碑末自评门禁。2 人时按 §4.3 的 A / B 分工，以 §6 契约与 API 为交接面。
-- **每天**：看工作面板，只保留一张「进行中」卡（WIP=1）；卡住就拖到「阻塞」并在备注写原因与等谁 / 等什么。
-- **每周五**：更新工作面板状态 + 写 3 行周志（完成 / 下周 / 阻塞）+ 导出快照 `workbench-YYYYMMDD.json`。
+- **每天**：保持 WIP=1；阻塞时在记录中写原因与等谁 / 等什么。
+- **每周五**：更新里程碑状态 + 写 3 行周志（完成 / 下周 / 阻塞）。
 - **每 2 周**：5–10 分钟演示（§7.4 对应节点）；**每个里程碑末**：逐条勾 G 门禁并记录证据位置，未过不进入下一里程碑。
 - **DoD**：代码 + 自动化测试 + Schema / 文案 + 演示可见；没有测试的工作包不算完成。
 - **需求变更**：P0 冻结；新需求入 Phase 1 池；插队必须在变更记录里等量换出（§9.4）。
 
-### 9.2 项目工作面板（`docs/project-workbench.html`）
+### 9.2 项目工作面板（已移除）
 
-- **定位**：本计划的唯一进度视图，不是产品功能；单文件、无外部依赖、离线打开；数据与本文同一份生成（v2.0）。
-- **页面**：
-  - **总览**：当前焦点里程碑、加权进度（已完成 100% / 进行中 50% / 阻塞 0% / 待办 0%，按人日加权）、下一批工作包、验收硬线。
-  - **里程碑甘特**：W1–W18 的周分配（含缓冲）与周计划表，标出当前周与本日。
-  - **WBS 看板**：待办 → 进行中 → 阻塞 → 已完成；卡片可拖拽或点按钮改状态；点卡片看产出 / 验收 / 依赖 / 负责人，可写备注。
-  - **门禁与验收**：DoD、G0–G6、V1–V9、收口指标，逐条可勾选。
-  - **风险与决策**：R1–R12、S1–S4、P1–P10、演进触发条件。
-- **规则**：
-  - 门禁项只有在能指出证据（命令输出 / 演示 / 产物路径）后才勾选；G 门禁全部勾完，才把下一里程碑的第一张卡拖入「进行中」。
-  - 阻塞卡必须写备注（原因 + 等谁 / 等什么 / 决策点）；每日站会式自检先看阻塞列。
-  - 状态存浏览器 `localStorage`（键 `traceproof.workbench.v2`）；换机器或归档用「导出 / 导入」JSON 快照；**重置**清空状态回到初始（仅 `G0-0` 已完成），计划口径变更时先导出旧快照再重置。
-  - 进度以工作面板为准，不另建表格；计划范围 / 工期 / 门禁以本文变更记录为准，面板不反向改文档。
+- 原 `docs/project-workbench.html`（G0-0）已于 2026-12-27 文档合并清理中移除，不再维护独立工作面板。
+- 当前进度、门禁与验收以本计划 §5、§10 及 [multi-agent-execution-plan.md](./multi-agent-execution-plan.md) §11 的执行记录为准。
 
 ### 9.3 默认决策（未确认则按此执行）
 
@@ -659,12 +647,12 @@ TraceProof/
 | P7 | 真实环境执行门禁 | 只有 V8 沙箱验收通过后才允许对非 demo 环境执行；之前开关默认关闭 |
 | P8 | Phase 0 任务类型 | `generate` / `regression` / `eval`；`diagnose` / `reconcile` / 独立 `explore` 进 Phase 1 |
 | P9 | 排期与估算口径 | 5 有效人日 / 周；缓冲 15%；MS0–MS2 ±15%、MS3 ±25%、MS4–MS6 ±15%；节假日不预扣，用缓冲抵消 |
-| P10 | 文档真相源 | 本计划 v2.0 管范围 / 工期 / 门禁；架构 v0.3 管选型 / 不变量；冲突以较新版本的变更记录为准 |
+| P10 | 文档真相源 | 本计划 v2.0 管范围 / 工期 / 门禁；[系统架构设计](../design/architecture.md) 管选型 / 不变量；冲突以较新版本的变更记录为准 |
 
 ### 9.4 变更控制
 
 - **触发**：门禁连续 2 周未过；spike 不通过；真实应用信息变化；新增 P0 级需求。
-- **动作**：写变更记录 → 只重估受影响工作包 → 从缓冲扣或从 Phase 1 池等量换出 → 同步本文、PRD、架构文档 → 更新工作面板数据（重置或重新导入）→ 重新确认关键路径。
+- **动作**：写变更记录 → 只重估受影响工作包 → 从缓冲扣或从 Phase 1 池等量换出 → 同步本文、PRD、架构文档 → 重新确认关键路径。
 - **硬约束**：不得删除或弱化 V1–V9 门禁；不得绕过 V8 对真实环境执行；不得把 P0 验收项顺延为“以后补”。
 
 ---
@@ -689,14 +677,12 @@ TraceProof/
 
 | 文档 | 关系 |
 |---|---|
-| `docs/ui-test-platform-feature-map.md` v0.6 | 功能范围与优先级来源；本计划 §2.1 覆盖其 P0 24 项 |
-| `docs/generation-flows-by-source.md` v3 | Phase 0 实现 PRD 入口 + 共用拆解 / 确认点；其余入口在 Phase 1 |
-| `docs/test-scenario-sources.md` | 场景类型、权威级与来源边界的规则来源 |
-| `docs/traceproof-system-architecture-2026.html` | 安全边界、沙箱与证据原则来源；**技术选型与数据模型以 [架构优化 v0.3](./architecture-optimization-v0.3.md) 为准** |
-| `docs/architecture-optimization-v0.3.md` | 技术基线、ADR-17~24、I1–I10、QAS-1~7、S1–S4、演进触发条件 |
-| `docs/task-orchestration-plan.md` | 任务状态机、阶段编排、API / CLI 契约的直接依据 |
-| `docs/prototype/index.html` v0.6 | 交互与文案规范（已冻结为规范；不再扩建演示数据） |
-| `docs/project-workbench.html` | 本计划 v2.0 的执行工作面板（甘特 / 看板 / 门禁 / 风险与决策） |
+| `docs/design/product-requirements.md` | 功能范围与优先级来源；本计划 §2.1 覆盖其 P0 24 项；并含五入口流程、场景来源、原型评审附录 |
+| `docs/design/architecture.md` | 技术基线、安全边界 / 沙箱 / 证据原则、层次流程、ADR-17~24、I1–I10、QAS-1~7、S1–S4、演进触发条件 |
+| `docs/design/architecture.md` 附录 E | 任务状态机、阶段编排、API / CLI 契约的直接依据 |
+| `docs/design/prototype/index.html` v0.6 | 交互与文案规范（已冻结为规范；不再扩建演示数据） |
+
+> 2026-12-27 文档合并清理：原 `ui-test-platform-feature-map.md`、`generation-flows-by-source.md`、`test-scenario-sources.md`、`prototype-pm-review-v0.7.md` 已并入 `docs/design/product-requirements.md`；原 `architecture-optimization-v0.3.md`、`traceproof-system-architecture-2026.html`、`task-orchestration-plan.md` 已并入 `docs/design/architecture.md`；原 `project-workbench.html` 已移除。
 
 ---
 
@@ -706,10 +692,10 @@ TraceProof/
 - [x] D1：核实 `browser-use` 精确可用版本，启动 S1（单镜像内 Playwright Python + browser-use）；预演 S4（SQLite 租约恢复）
 - [x] D1–D2：契约 v0 + JSON Schema 导出（G0-4）；demo SUT 8 开关 + 示例 PRD（G0-5）
 - [x] D2：`doctor` 可用（G0-2）；S2（薄 Runner 分片）/ S3（单进程托管 SPA）并记录结论
-- [x] D3–D4：收口 G0 门禁；打开 `docs/project-workbench.html`，把第一张卡拖进「进行中」，导出初始快照
+- [x] D3–D4：收口 G0 门禁（原工作面板步骤已随文档清理移除）
 - [ ] 确认 §9.3 默认决策是否有异议；如已有真实应用 / PRD，开始按 §8.1 提供输入
 
-> T6-6 核对（2026-12-27）：前 5 项已有实现/测试证据（“make dev/check”以等价命令实测）；工作面板卡拖动与导出初始快照无本轮证据，保留未勾；D3–D4 的默认决策按执行记录处理（用户指示试点项目为当前 TraceProof 开发项目，真实外部应用未提供，按计划降级 demo SUT）。
+> T6-6 核对（2026-12-27）：前 5 项已有实现/测试证据（“make dev/check”以等价命令实测）；原工作面板拖卡与导出初始快照步骤因面板移除不再适用；D3–D4 的默认决策按执行记录处理（用户指示试点项目为当前 TraceProof 开发项目，真实外部应用未提供，按计划降级 demo SUT）。
 
 ---
 
@@ -719,5 +705,6 @@ TraceProof/
 |---|---|---|
 | v1.0 | 2026-12-25 | 初版：Phase 0 里程碑 MS0–MS6、WBS 与工作量、工程方案、验收矩阵、风险、Phase 1 / 2 路线、治理与启动清单 |
 | v1.1 | 2026-12-25 | 技术选型同步架构优化 v0.3：Python 3.12 单运行时、Playwright Python 编译 / 执行、Vite + React 静态 SPA、进程内 ModelGateway / Evidence 校验、单 Runner 镜像双入口；范围、里程碑与工作量不变 |
-| v2.0 | 2026-12-25 | 架构师重写：补 S1–S4、Web 壳、Runner 完整版等漏项并重估 67.5 → 76.5 人日（15–16 周 → 约 17–18 周）；改为 5 人日 / 周的周计划与 2 人 A / B 拆分；交付 `docs/project-workbench.html`（G0-0）并写入治理；补 ADR / 不变量 / 门禁 / API / CLI / 默认配置 / spike 失败分支 / 风险登记 |
+| v2.0 | 2026-12-25 | 架构师重写：补 S1–S4、Web 壳、Runner 完整版等漏项并重估 67.5 → 76.5 人日（15–16 周 → 约 17–18 周）；改为 5 人日 / 周的周计划与 2 人 A / B 拆分；交付 `docs/project-workbench.html`（G0-0，后已移除）并写入治理；补 ADR / 不变量 / 门禁 / API / CLI / 默认配置 / spike 失败分支 / 风险登记 |
 | v2.1 | 2026-12-27 | T6-6 最终门禁受理：G0/G1/G2 按证据勾选并补最终 HEAD 复验记录；G6 第 4 项与 §12 前 5 项勾选；G6 第 1/3 项与 DoD 新机冷启动保留未勾，明确带偏差发布 `v0.1.0` 口径 |
+| v2.2 | 2026-12-27 | 文档合并清理：设计文档收敛为 `docs/design/product-requirements.md` 与 `docs/design/architecture.md`；原项目工作面板已移除，清理对应执行说明与引用 |

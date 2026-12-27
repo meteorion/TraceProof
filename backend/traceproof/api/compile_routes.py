@@ -1,6 +1,6 @@
 """编译 / dry-run / 入库 / 回滚路由（T3-8 实现，G3-6）。
 
-端点与语义见 ``docs/ms3-api-contract.md`` §5：
+端点与语义见 ``docs/contracts/ms3-api-contract.md`` §5：
 
 - ``POST /api/projects/{project_id}/specs/{case_id}/versions/{version}/compile``
   只接受 ``review_status=approved`` 且非 stale 的版本；先跑空断言守卫（stage=compile）；

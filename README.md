@@ -2,34 +2,48 @@
 
 自用、本地优先的 UI 测试用例生成与管控工具（Playwright Python + browser-use）。
 
-当前仓库处于 **Phase 0 发布完成态（`v0.1.0`，带偏差发布，demo/本地单用户范围）**：MS0–MS6 的实现与 G0–G6 主要能力已落地，最终发布 tag 为本地 `v0.1.0`（最终提交见 `git describe --tags`）。发布版本号已同步为 `0.1.0`（`backend/pyproject.toml`、`traceproof/__init__.py`、`web/package.json`、打包清单与侧栏/健康显示），旧虚拟环境执行 `uv sync --frozen --directory backend` 后元数据同步刷新。真实新机 30 分钟冷启动未实测、Docker 控制面镜像构建未验证等偏差见已知限制；完整门禁证据与偏差记录见 [release-notes-v0.1.0.md](./docs/release-notes-v0.1.0.md) 与 [project-execution-plan.md](./docs/project-execution-plan.md)。Phase 1 遗留与排期见 [retrospective-v0.1.md](./docs/retrospective-v0.1.md)。
+当前仓库处于 **Phase 0 发布完成态（`v0.1.0`，带偏差发布，demo/本地单用户范围）**：MS0–MS6 的实现与 G0–G6 主要能力已落地，最终发布 tag 为本地 `v0.1.0`（最终提交见 `git describe --tags`）。发布版本号已同步为 `0.1.0`（`backend/pyproject.toml`、`traceproof/__init__.py`、`web/package.json`、打包清单与侧栏/健康显示），旧虚拟环境执行 `uv sync --frozen --directory backend` 后元数据同步刷新。真实新机 30 分钟冷启动未实测、Docker 控制面镜像构建未验证等偏差见已知限制；完整门禁证据与偏差记录见 [发布说明](./docs/release/v0.1.0.md#release-notes) 与 [project-execution-plan.md](./docs/plan/project-execution-plan.md)。Phase 1 遗留与排期见 [v0.1.0 复盘与 Phase 1 排期](./docs/release/v0.1.0.md#retrospective)；原型对齐全序见 [Phase 1 原型对齐与真实性计划](./docs/plan/phase1-prototype-alignment.md)（阶段 A 已完成：默认真实 API、无静默 mock、项目上下文贯穿与真实运行列表已联调并通过 E2E，验证记录见该计划 §5）。
 
 安全边界：单用户、仅绑定 `127.0.0.1`、无认证/RBAC/多租户；真实环境开关与 Docker 沙箱默认关闭，Phase 0 默认只对内置 demo SUT 执行。
 
 ## 文档索引
 
-| 文档 | 用途 |
-|---|---|
-| [project-execution-plan.md](./docs/project-execution-plan.md) | 执行计划（v2.0）、DoD 与 MS0–MS6 门禁验收基准（由 Integrator 维护） |
-| [multi-agent-execution-plan.md](./docs/multi-agent-execution-plan.md) | 多智能体并行开发计划、lane 分工与执行记录（由 Integrator 维护） |
-| [release-notes-v0.1.0.md](./docs/release-notes-v0.1.0.md) | v0.1.0 版本内容、关键能力、门禁证据、已知边界与升级注意 |
-| [changelog.md](./docs/changelog.md) | G0–G6 里程碑变更记录 |
-| [prd-traceability.md](./docs/prd-traceability.md) | PRD / 功能基线章节与验收项 → 实现/测试/证据/报告/试点追踪 |
-| [architecture-deviations.md](./docs/architecture-deviations.md) | 实现相对架构 v0.3 / PRD 的偏差、依据与影响 |
-| [orchestration-decisions.md](./docs/orchestration-decisions.md) | MS3–MS6 多智能体 lane 分工、路由继承、review/修复取舍与遗留 |
-| [retrospective-v0.1.md](./docs/retrospective-v0.1.md) | T6-5 复盘（指标 vs 门槛、遗留与 Phase 1 建议；T6-5 维护） |
-| [operations.md](./docs/operations.md) | 安装、启动、升级、备份恢复、打包、Docker 与故障排查 |
-| [known-limitations.md](./docs/known-limitations.md) | 已知限制、验证边界与缓解方式 |
-| [pilot-g6-1.md](./docs/pilot-g6-1.md) / [pilot-g6-2.md](./docs/pilot-g6-2.md) | G6-1 试点接入 / G6-2 两旅程连续 3 次一致性运行与指标记账 |
-| [g3-8-golden-report.md](./docs/g3-8-golden-report.md) / [g5-3-benchmark-report.md](./docs/g5-3-benchmark-report.md) | 黄金集标定报告 / 种子缺陷基准（V9）报告 |
-| [ms3-api-contract.md](./docs/ms3-api-contract.md)、[ms4-api-contract.md](./docs/ms4-api-contract.md)、[ms5-api-contract.md](./docs/ms5-api-contract.md) | MS3 / MS4 / MS5 API 与 CLI 契约 |
-| [browser-use-upgrade.md](./docs/browser-use-upgrade.md) | browser-use / Playwright 版本锁定与升级流程 |
-| [ui-test-platform-feature-map.md](./docs/ui-test-platform-feature-map.md) | 产品功能基线（PRD-lite v0.6） |
-| [architecture-optimization-v0.3.md](./docs/architecture-optimization-v0.3.md) | 架构基线 v0.3 |
-| [task-orchestration-plan.md](./docs/task-orchestration-plan.md) | 任务类型 / 状态机 / 阶段编排设计 |
-| [generation-flows-by-source.md](./docs/generation-flows-by-source.md)、[test-scenario-sources.md](./docs/test-scenario-sources.md) | 生成入口与测试场景来源说明 |
-| [spike-g0-6-report.md](./docs/spike-g0-6-report.md)、[prototype-pm-review-v0.7.md](./docs/prototype-pm-review-v0.7.md) | G0-6 技术 spike 结论、原型评审 |
-| [project-workbench.html](./docs/project-workbench.html) | 执行看板（G0-0） |
+### 设计
+
+- [product-requirements.md](./docs/design/product-requirements.md) — PRD-lite v0.6，产品需求与设计基线
+- [architecture.md](./docs/design/architecture.md) — 系统架构、实施约束与设计决策
+- [prototype/index.html](./docs/design/prototype/index.html) — 交互原型（v0.9，已冻结为交互与文案规范）
+
+### 计划与执行
+
+- [project-execution-plan.md](./docs/plan/project-execution-plan.md) — 执行计划 v2.0、DoD 与 MS0–MS6 门禁验收基准
+- [multi-agent-execution-plan.md](./docs/plan/multi-agent-execution-plan.md) — 多智能体并行开发计划、lane 分工、执行记录与编排决策附录
+- [phase1-prototype-alignment.md](./docs/plan/phase1-prototype-alignment.md) — Phase 1 原型对齐与真实性计划（阶段 A/B/C、Eval 平台级偏差、验证门禁）
+
+### v0.1.0 发布与验收
+
+- [v0.1.0.md](./docs/release/v0.1.0.md) — v0.1.0 发布与验收总览（合并 6 份发布/验收文档）
+  - [发布说明](./docs/release/v0.1.0.md#release-notes) · [变更记录](./docs/release/v0.1.0.md#changelog) · [PRD 需求追溯](./docs/release/v0.1.0.md#prd-traceability)
+  - [架构与需求偏差](./docs/release/v0.1.0.md#architecture-deviations) · [已知限制与验证边界](./docs/release/v0.1.0.md#known-limitations) · [v0.1.0 复盘与 Phase 1 排期](./docs/release/v0.1.0.md#retrospective)
+
+### 契约
+
+- [ms3-api-contract.md](./docs/contracts/ms3-api-contract.md)
+- [ms4-api-contract.md](./docs/contracts/ms4-api-contract.md)
+- [ms5-api-contract.md](./docs/contracts/ms5-api-contract.md)
+
+### 验证报告与试点
+
+- [spike-g0-6-report.md](./docs/reports/spike-g0-6-report.md) — G0-6 技术 spike 结论
+- [g3-8-golden-report.md](./docs/reports/g3-8-golden-report.md) — 黄金集标定报告
+- [g5-3-benchmark-report.md](./docs/reports/g5-3-benchmark-report.md) — 种子缺陷基准（V9）报告
+- [pilot-g6-1.md](./docs/pilot/pilot-g6-1.md) — G6-1 试点接入
+- [pilot-g6-2.md](./docs/pilot/pilot-g6-2.md) — G6-2 两旅程连续 3 次一致性运行与指标记账
+
+### 运维
+
+- [operations.md](./docs/operations/operations.md) — 安装、启动、升级、备份恢复、打包、Docker 与故障排查
+- [browser-use-upgrade.md](./docs/operations/browser-use-upgrade.md) — browser-use / Playwright 版本锁定与升级流程
 
 ## 环境要求
 
@@ -95,7 +109,7 @@ make pilot-setup
 # 等价：uv run --directory backend python ../examples/pilot/setup_pilot.py [--api-base URL] [--base-url URL] [--prd PATH] [--environment-id ID]
 ```
 
-脚本幂等创建/复用试点项目、应用、环境、健康检查、凭据与 PRD 来源（当前试点应用为 `demo-sut`、环境 `demo`，详见 [pilot-g6-1.md](./docs/pilot-g6-1.md)）。注意：`pilot setup` 是上述脚本 / `make pilot-setup`，**不是** `traceproof pilot` 子命令；两旅程复跑脚本为 `examples/pilot/pilot_journeys.py`（见 [pilot-g6-2.md](./docs/pilot-g6-2.md)）。
+脚本幂等创建/复用试点项目、应用、环境、健康检查、凭据与 PRD 来源（当前试点应用为 `demo-sut`、环境 `demo`，详见 [pilot-g6-1.md](./docs/pilot/pilot-g6-1.md)）。注意：`pilot setup` 是上述脚本 / `make pilot-setup`，**不是** `traceproof pilot` 子命令；两旅程复跑脚本为 `examples/pilot/pilot_journeys.py`（见 [pilot-g6-2.md](./docs/pilot/pilot-g6-2.md)）。
 
 ## Web 页面（8 路由）
 
@@ -103,14 +117,16 @@ Vite + React 19 + TS 静态 SPA；`pnpm --dir web build` 产物由控制进程�
 
 | 路由 | 页面 | 当前能力 |
 |---|---|---|
-| `#/overview` | 项目总览 | 控制进程健康检查、总览与工作台入口 |
-| `#/workbench` | 生成工作台 | PRD 锚点 → AI 拆解候选 → Spec 草案评审 → 编译 / dry-run / 入库 |
-| `#/library` | 用例库 | 用例版本、断言库、定位器、测试集管理 |
-| `#/exec` | 执行中心 | 回归任务/Run 触发与查看、SSE 事件流 |
+| `#/overview` | 项目总览 | 控制进程健康检查、当前项目 KPI（基线用例/通过率/证据完整率/待人工确认）、最近运行与数据源/环境状态 |
+| `#/workbench` | 生成工作台 | 当前项目内 PRD 锚点 → AI 拆解候选 → Spec 草案评审 → 编译 / dry-run / 入库；PR/文档/CI 入口仍为 P1 占位 |
+| `#/library` | 用例库 | 当前项目的用例版本、断言库、定位器与测试集；新建用例、编辑 Spec、按用例/集合发起真实运行；删除/导入/集合基线受后端接口限制（禁用并说明） |
+| `#/exec` | 执行中心 | 当前项目真实运行列表与详情、按用例/集合创建回归（`POST /api/runs`）、SSE/轮询；接口失败显示错误，不降级 mock；`?mock=1` 为只读演示 |
 | `#/explore` | UI 自动化 | 真实模型经 browser-use 驱动 demo SUT 的演示页（可选/手动演示；独立 explore 任务仍未接入） |
-| `#/report` | 报告与证据 | 单 Run / 多 Run 报告、断言 expected/actual、证据包与人工确认 |
-| `#/sources` | 数据源 | 项目 / 应用 / 环境、凭据、PRD 来源等项目数据 |
-| `#/eval` | 评测与设置 | 评测结果与模型信息展示；**页面只读**，通过 API / CLI 触发评测（`POST /api/evals` 或 `traceproof eval`） |
+| `#/report` | 报告与证据 | 当前项目的单 Run / 多 Run 报告、断言 expected/actual、证据包与人工确认；支持 `task`/`run` 与 `taskId`/`runId` 深链 |
+| `#/sources` | 数据源 | 当前项目的应用 / 环境、凭据、PRD 来源等项目数据 CRUD（使用全局项目上下文） |
+| `#/eval` | 评测与设置 | 平台级 `seed-demo` 基准只读展示（不随项目隔离）；通过 API / CLI 触发评测（`POST /api/evals` 或 `traceproof eval`）；`?mock=1` 为演示数据 |
+
+> 数据源默认真实 API；仅当 URL 显式带 `?mock=1`（或 `?mock=true`）时展示演示数据，并在界面标注“演示数据”。
 
 前端检查与构建：
 
@@ -170,13 +186,13 @@ uv run --directory backend traceproof contracts list
 当前默认：`provider = "openai_compatible"`、`base_url = "https://tokens.store/v1"`、`model = "deepseek-v4.1-flash-1214"`、`api_key_env = "AI_DASHSCOPE_API_KEY"`。
 
 - 密钥通过环境变量提供，变量名以 `[model].api_key_env` 为准（当前为 `AI_DASHSCOPE_API_KEY`；**不是**旧 README 写的 `TRACEPROOF_MODEL_API_KEY`，旧写法已同步修正）。也可用 OS keyring（`[secrets] provider="keyring"`、service `traceproof`、key `model.default.api_key`）；容器/无桌面会话无 keyring，只能用环境变量。
-- 真实模型调用已冒烟验证（T6-3）：`POST /api/generate/decompose` 返回 HTTP 200（约 26.09s）并生成 3 个候选；但候选缺少 `steps`/`suggested_expected`/有效锚点、质量不足，未用于试点入库，登记为 **P1**（见 [release-notes-v0.1.0.md](./docs/release-notes-v0.1.0.md) 与 [pilot-g6-2.md](./docs/pilot-g6-2.md)）。真实模型链路的黄金集标定另见 [g3-8-golden-report.md](./docs/g3-8-golden-report.md)。
+- 真实模型调用已冒烟验证（T6-3）：`POST /api/generate/decompose` 返回 HTTP 200（约 26.09s）并生成 3 个候选；但候选缺少 `steps`/`suggested_expected`/有效锚点、质量不足，未用于试点入库，登记为 **P1**（见 [发布说明](./docs/release/v0.1.0.md#release-notes) 与 [pilot-g6-2.md](./docs/pilot/pilot-g6-2.md)）。真实模型链路的黄金集标定另见 [g3-8-golden-report.md](./docs/reports/g3-8-golden-report.md)。
 - `[budget] task_usd = 1.0`、`day_usd = 10.0`；触顶返回 `blocked/budget_exceeded`，不重试。
 
 ### `[runner]` 与 `[sandbox]`（默认仅 demo SUT；沙箱默认关闭）
 
 - `[runner]`：`parallel = 2`、`case_timeout_s = 120`、`max_retries = 1`（仅瞬时错误重试，断言失败不重试）、`allow_real_env = false`、`demo_base_url = "http://127.0.0.1:8790"`。Phase 0 默认唯一允许目标为 demo SUT；开启真实环境需先通过 V8 沙箱门禁并启用 Runner 沙箱。
-- `[sandbox]`：`enabled = false`（默认关闭）；启用后生产回归经每任务 Docker 容器执行，`image = "traceproof-runner:local"`、只读根文件系统、tmpfs、CPU/内存/超时限制、出网白名单 `demo-sut`。`make test-v8` 校验 V8 测试且要求 **0 skipped**。Runner 镜像与版本锁定见 [browser-use-upgrade.md](./docs/browser-use-upgrade.md)。
+- `[sandbox]`：`enabled = false`（默认关闭）；启用后生产回归经每任务 Docker 容器执行，`image = "traceproof-runner:local"`、只读根文件系统、tmpfs、CPU/内存/超时限制、出网白名单 `demo-sut`。`make test-v8` 校验 V8 测试且要求 **0 skipped**。Runner 镜像与版本锁定见 [browser-use-upgrade.md](./docs/operations/browser-use-upgrade.md)。
 
 ### `[evidence]`（保留策略与清理）
 
@@ -184,15 +200,15 @@ uv run --directory backend traceproof contracts list
 
 - `evidence verify`：重算全部证据包 manifest 哈希与每个 blob 的 sha256/size。
 - `evidence gc` / `evidence cleanup`：按分层保留策略清理过期且未被引用的 blob；manifest 与被引用的 blob 永不删除；`--dry-run` 只列出不删除。
-- 备份默认包含 DB、证据目录、cases-repo 与根 `config.toml`；详见 [operations.md](./docs/operations.md)。
+- 备份默认包含 DB、证据目录、cases-repo 与根 `config.toml`；详见 [operations.md](./docs/operations/operations.md)。
 
 ### 其它配置键
 
-`[server]`（`127.0.0.1:8765`）、`[worker]`（`concurrency=1`）、`[dry_run]`（`attempts=2`）、`[secrets]`、`[storage]`（`db_path="data/traceproof.db"`，即 `backend/data/traceproof.db`）、`[budget]`。逐键默认值与约束见 `config.toml` 与 [operations.md](./docs/operations.md) §5。
+`[server]`（`127.0.0.1:8765`）、`[worker]`（`concurrency=1`）、`[dry_run]`（`attempts=2`）、`[secrets]`、`[storage]`（`db_path="data/traceproof.db"`，即 `backend/data/traceproof.db`）、`[budget]`。逐键默认值与约束见 `config.toml` 与 [operations.md](./docs/operations/operations.md) §5。
 
 ## 运维、备份恢复与打包
 
-完整步骤、演练结果与故障排查见 [operations.md](./docs/operations.md)。最快入口（Makefile 目标已由 Integrator 在 `720de3c` 实际加入并核对）：
+完整步骤、演练结果与故障排查见 [operations.md](./docs/operations/operations.md)。最快入口（Makefile 目标已由 Integrator 在 `720de3c` 实际加入并核对）：
 
 | 操作 | Make 入口 | 直接脚本 / 说明 |
 |---|---|---|
@@ -207,9 +223,9 @@ uv run --directory backend traceproof contracts list
 备份恢复要点：
 
 - 备份 tar.gz 含 SQLite 在线快照、证据、cases-repo（含 `.git`）、`config.toml`、`manifest.json`；**不加密、不签名**，SQLite 与文件目录不是跨组件原子快照，严格一致性请先停写/停服务。备份文件含明文配置与数据，须限制权限。
-- 恢复先校验白名单、manifest 大小/SHA-256 与 SQLite `integrity_check`，再落到目标目录；目标非空且无 `--force` 退出码 3，归档损坏退出码 4；`--force` 在校验通过后才清空目标。恢复后务必用显式 `--config/--db/--evidence-root/--cases-repo` 与隔离端口启动（见 [operations.md](./docs/operations.md) §7）。
+- 恢复先校验白名单、manifest 大小/SHA-256 与 SQLite `integrity_check`，再落到目标目录；目标非空且无 `--force` 退出码 3，归档损坏退出码 4；`--force` 在校验通过后才清空目标。恢复后务必用显式 `--config/--db/--evidence-root/--cases-repo` 与隔离端口启动（见 [operations.md](./docs/operations/operations.md) §7）。
 - 打包为确定性 zip（固定时间戳 0644、路径排序、`PACKAGE-MANIFEST.json` 与 `<zip>.sha256`）；实测两次打包 397 文件且 SHA-256 一致（该数字为当时快照，本次文档更新后会变化，以实际重新执行输出为准）。
-- 已验证边界（2026-12-27，干净临时副本）：热缓存安装 11.7s + `doctor` 7/7（本地模型 stub，非真实密钥）；启动到健康 6.93s，评测 3.57s，总 10.59s；备份/恢复/坏归档/`--force` 安全性演练通过。**非**真实裸机冷缓存验证；**Linux/macOS bash 脚本未在真实发行版实跑**；**Docker 控制面镜像未构建**（registry 不可达，仅 `docker compose config --quiet` 通过），详见 [known-limitations.md](./docs/known-limitations.md) 与 [operations.md](./docs/operations.md) §9、§11。
+- 已验证边界（2026-12-27，干净临时副本）：热缓存安装 11.7s + `doctor` 7/7（本地模型 stub，非真实密钥）；启动到健康 6.93s，评测 3.57s，总 10.59s；备份/恢复/坏归档/`--force` 安全性演练通过。**非**真实裸机冷缓存验证；**Linux/macOS bash 脚本未在真实发行版实跑**；**Docker 控制面镜像未构建**（registry 不可达，仅 `docker compose config --quiet` 通过），详见 [已知限制](./docs/release/v0.1.0.md#known-limitations) 与 [operations.md](./docs/operations/operations.md) §9、§11。
 
 ## 测试与质量门
 
@@ -226,28 +242,36 @@ make e2e          # 对运行中的实例做 Playwright 冒烟（scripts/e2e_smo
 make clean        # 清理构建与缓存（保留 data/）
 ```
 
-> `make e2e` 已接线到 `scripts/e2e_smoke.py`（需控制进程运行且已有试点任务/证据与 Verdict；脚本只读业务数据，不提交人工确认）。本次 T6-4 未运行该冒烟，不计为已验证门禁证据；MS6 最终验收以 [project-execution-plan.md](./docs/project-execution-plan.md) 门禁、[pilot-g6-2.md](./docs/pilot-g6-2.md) 与 T6-6 记录为准。
+> `make e2e` 已接线到 `scripts/e2e_smoke.py`（需控制进程运行且已有试点任务/证据与 Verdict；脚本只读业务数据，不提交人工确认）。Phase 1 阶段 A 已按等价命令实跑通过（2026-12-27：8 路由、项目切换、Exec 真实运行列表、报告 `runId` 深链、证据与人工确认；见 [Phase 1 计划 §5](./docs/plan/phase1-prototype-alignment.md#5-执行记录)）。
 
 ### 已记录的关键门禁证据（2026-12-27）
 
-- **G6-2 试点（两旅程 × 连续 3 轮）**：J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1`；`RUN-261227-002`~`007` 共 6 次全 `pass`、**3/3 matched**、证据完整度 **1.0**（每包 5 项必备证据、`missing_required=[]`）；6 个 Verdict `VRD-261227-002`~`007` 均已确认、6 个人工待办 `HT-261227-002`~`007` 已解析、6 个任务 `succeeded`；`audit verify` 事件链 **213** 条、审计链 **96** 条 OK；V9 基准 `EVAL-261227-004`：`detection=1.0`（16/16）、`false_positive=0.0`（0/26）、`evidence=1.0`（42/42）、`repeat_consistency=1.0`、`cost=0.0 USD`。详见 [pilot-g6-2.md](./docs/pilot-g6-2.md)。
-- **G6-3 打包与运维**：见上文与 [operations.md](./docs/operations.md)。
-- **MS5 门禁**：记录于 [project-execution-plan.md](./docs/project-execution-plan.md) §5（定向 180 passed；全量 unit+contract+golden 1259 passed；integration 148 passed；V8/V9 等门禁逐项勾选）。本次 T6-4 只做文档与 CLI 帮助核对，未重跑全量测试。
+- **G6-2 试点（两旅程 × 连续 3 轮）**：J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1`；`RUN-261227-002`~`007` 共 6 次全 `pass`、**3/3 matched**、证据完整度 **1.0**（每包 5 项必备证据、`missing_required=[]`）；6 个 Verdict `VRD-261227-002`~`007` 均已确认、6 个人工待办 `HT-261227-002`~`007` 已解析、6 个任务 `succeeded`；`audit verify` 事件链 **213** 条、审计链 **96** 条 OK；V9 基准 `EVAL-261227-004`：`detection=1.0`（16/16）、`false_positive=0.0`（0/26）、`evidence=1.0`（42/42）、`repeat_consistency=1.0`、`cost=0.0 USD`。详见 [pilot-g6-2.md](./docs/pilot/pilot-g6-2.md)。
+- **G6-3 打包与运维**：见上文与 [operations.md](./docs/operations/operations.md)。
+- **MS5 门禁**：记录于 [project-execution-plan.md](./docs/plan/project-execution-plan.md) §5（定向 180 passed；全量 unit+contract+golden 1259 passed；integration 148 passed；V8/V9 等门禁逐项勾选）。该条为发布收口时记录，未重跑全量测试。
+- **Phase 1 阶段 A（2026-12-27）**：`ruff check`/`ruff format --check` 通过（224 files）；unit+contract+golden **1259 passed**（224.61s）；integration **150 passed**（331.42s）；契约新鲜度校验通过（13 contracts）；`pnpm typecheck`/`pnpm build` 通过；E2E PASS（3.09s，8 路由 + 项目切换 + `GET /api/runs` 真实运行列表 + 报告证据/人工确认）。
 
-## 已知边界摘要（完整列表见 [known-limitations.md](./docs/known-limitations.md)）
+## 已知边界摘要（完整列表见 [已知限制](./docs/release/v0.1.0.md#known-limitations)）
 
 - 单用户、仅回环、无认证/RBAC/多租户；SQLite 单机单写；cases-repo 是本地 Git 目录、无远端同步；无内置服务守护与日志轮转。
 - 真实环境开关 `runner.allow_real_env=false`、沙箱 `sandbox.enabled=false` 默认关闭；Phase 0 只对 demo SUT 运行；真实业务应用接入、账号/域名验证与试点缺陷注入顺延 Phase 1。
 - browser-use 真实模型链路只用于演示页及可选的生成探索验收；**没有**独立 explore 任务路由；评测页只读。
 - 真实模型拆解候选质量不足（P1）；Docker 控制面镜像/compose 栈未构建运行验证（P1）；`GET /api/runs/{id}` 的 summary 缺 run 级 verdict/verdicts（P2）；试点两旅程为正路径验收，检出率/误报率引用 V9 基准。
 - Linux/macOS 包装脚本未实跑；新机 30 分钟目标基于热缓存干净副本，非真实冷启动新机。
-- 发布与收口：`v0.1.0` 为本地带偏差发布 tag（demo/本地单用户，G6 第 1/3 项保留未勾选）；T6-6 最终门禁已在最终 HEAD 复验（1259 unit/contract/golden、148 integration、84 V8、13 contracts、E2E PASS、audit 213/96 OK）；T6-5 复盘见 [retrospective-v0.1.md](./docs/retrospective-v0.1.md)，剩余 P1/P2 与 Phase 1 路线见其 §5/§6。
+- 发布与收口：`v0.1.0` 为本地带偏差发布 tag（demo/本地单用户，G6 第 1/3 项保留未勾选）；T6-6 最终门禁已在最终 HEAD 复验（1259 unit/contract/golden、148 integration、84 V8、13 contracts、E2E PASS、audit 213/96 OK）；T6-5 复盘见 [v0.1.0 复盘与 Phase 1 排期](./docs/release/v0.1.0.md#retrospective)，剩余 P1/P2 与 Phase 1 路线见其 §5/§6。
 
 ## 目录结构（当前实现）
 
 ```text
 TraceProof/
-├─ docs/                   计划 / 基线 / 契约 / 试点 / 发布 / 运维 / 限制 / 复盘（T6-5）
+├─ docs/
+│  ├─ design/              产品需求、系统架构与交互原型
+│  ├─ plan/                执行计划、多智能体计划（含编排决策）
+│  ├─ contracts/           MS3–MS5 API/CLI 契约
+│  ├─ release/             v0.1.0 发布与验收总览
+│  ├─ reports/             技术 spike、黄金集标定与 V9 基准报告
+│  ├─ pilot/               G6-1/G6-2 试点记录
+│  └─ operations/          运维手册与 browser-use 升级
 ├─ examples/
 │  ├─ benchmark/           种子缺陷基准数据（seed-demo，8 缺陷 + 5 回归）
 │  ├─ cases/               手写/样例用例
@@ -302,4 +326,4 @@ TraceProof/
 
 ## 许可与状态
 
-内部自用工具；当前无公开发布包或 wheel，仅提供仓库 zip 打包（见运维手册）。Phase 0 之外的入口（独立 explore、diagnose、reconcile、多租户/云端/CI 深度集成等）与遗留 P1/P2 见 [architecture-deviations.md](./docs/architecture-deviations.md) 与 [known-limitations.md](./docs/known-limitations.md)。
+内部自用工具；当前无公开发布包或 wheel，仅提供仓库 zip 打包（见运维手册）。Phase 0 之外的入口（独立 explore、diagnose、reconcile、多租户/云端/CI 深度集成等）与遗留 P1/P2 见 [架构与需求偏差](./docs/release/v0.1.0.md#architecture-deviations) 与 [已知限制](./docs/release/v0.1.0.md#known-limitations)。

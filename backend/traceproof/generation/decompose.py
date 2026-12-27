@@ -1,6 +1,6 @@
 """AI 拆解（T3-6 / G3-3）：来源锚点 → 候选卡草稿 → 确认点。
 
-契约依据 `docs/ms3-api-contract.md` §1.3 / §3 与 `docs/multi-agent-execution-plan.md` T3-6：
+契约依据 `docs/contracts/ms3-api-contract.md` §1.3 / §3 与 `docs/plan/multi-agent-execution-plan.md` T3-6：
 
 - 模型调用只经 `ModelGateway` 结构化输出（schema 名 `decompose`，模块导入时登记真实
   `DecomposeOutput` 模型；`gateway/schemas.py` 的 `DecomposeOutput` 透传占位保留给

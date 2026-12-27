@@ -1,14 +1,19 @@
 /**
  * 用例库页（T4-3 / G4-6a · MS4 Wave 4.1）
  *
- * 视觉与结构对齐原型 docs/prototype/index.html 的 page-library：
+ * 视觉与结构对齐原型 docs/design/prototype/index.html 的 page-library：
  * 页头 + 4 KPI + .lib-grid（测试集树 / 用例表格）+ 原型式右侧抽屉 + 原型式模态框。
- * 数据层：web/src/api/library.ts（mock 先行，失败按 auto 降级；写集合走 createSet/saveSet）。
- * 用户能力：搜索 / 状态 / 优先级 / 最近判定筛选，集合新建与编辑成员，版本 diff，引用反查。
+ * 数据层：web/src/api/library.ts（默认只走真实 API，失败展示错误与重试）；
+ * 运行写入口复用 web/src/api/exec.ts 的 createRun / listRunEnvironments。
+ * 用户能力：项目上下文过滤、搜索 / 状态 / 优先级 / 最近判定筛选、集合新建与编辑成员、
+ * 新建用例与编辑 Spec、发起真实运行、版本 diff、引用反查。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '../components/Toast'
+import { useProject } from '../context/ProjectContext'
+import { createRun, listRunEnvironments } from '../api/exec'
 import {
+  ApiError,
   CASE_PRIORITIES,
   CASE_STATUS_LABEL,
   RULE_OP_LABEL,
@@ -19,29 +24,30 @@ import {
   TEST_SET_STATUSES,
   TEST_SET_STATUS_LABEL,
   checkSetRule,
+  createCase,
   createSet,
   diffCaseVersions,
   errorMessage,
-  getLibraryMockMode,
+  fetchCases,
   loadCaseDetail,
   loadCaseList,
   loadSetTree,
-  resetLibraryMock,
   ruleSummary,
+  saveCaseVersion,
   saveSet,
-  setLibraryMockMode,
 } from '../api/library'
 import type {
   BaselineDiff,
+  CaseAssertion,
   CaseDetailData,
   CaseEntity,
+  CasePriority,
   CaseSetRef,
   CaseSpec,
   CaseStatus,
+  CaseStep,
   CaseVersion,
   Citation,
-  LibraryMockMode,
-  LibrarySource,
   RuleCheck,
   SetCreate,
   SetPatch,
@@ -56,6 +62,10 @@ import '../styles/library.css'
 
 type CaseTab = 'spec' | 'locators' | 'diff' | 'trace'
 type SetModal = 'newSet' | 'editSet' | 'members' | 'baseline' | null
+type CaseModalState =
+  | { mode: 'create' }
+  | { mode: 'edit'; caseId: string; spec: CaseSpec; expectedVersion: number }
+  | null
 type StatusFilter = 'all' | 'active' | 'draft'
 type VerdictFilter = 'all' | 'fail' | 'error' | 'cv' | 'pass' | 'flaky' | 'draft'
 type VerdictFilterValue = Exclude<VerdictFilter, 'all'>
@@ -70,7 +80,50 @@ interface CaseFilters {
 const ALL_SET = 'all'
 const EMPTY_FILTERS: CaseFilters = { status: 'all', priority: 'all', verdict: 'all', q: '' }
 const CURRENT_SET_ID_RE = /^[a-z][a-z0-9_-]{1,39}$/
+const CASE_ID_RE = /^TC-[A-Z0-9][A-Z0-9-]{2,}$/
 const RULE_SAMPLE = '{"op":"filter","field":"tag","operator":"contains","values":["smoke"]}'
+const SCENARIO_TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'normal', label: 'normal · 正常路径' },
+  { value: 'boundary', label: 'boundary · 边界' },
+  { value: 'state', label: 'state · 状态' },
+  { value: 'combination', label: 'combination · 组合' },
+  { value: 'validation', label: 'validation · 校验' },
+  { value: 'exception', label: 'exception · 异常' },
+  { value: 'permission', label: 'permission · 权限' },
+  { value: 'data_state', label: 'data_state · 数据状态' },
+  { value: 'idempotency', label: 'idempotency · 幂等' },
+  { value: 'session', label: 'session · 会话' },
+  { value: 'display', label: 'display · 展示' },
+  { value: 'a11y', label: 'a11y · 可访问性' },
+]
+const DEFAULT_STEPS_TEMPLATE = JSON.stringify(
+  [
+    {
+      key: 's1',
+      action: '打开目标页面并完成核心操作',
+      target: '/',
+      input: {},
+    },
+  ],
+  null,
+  2,
+)
+const DEFAULT_ASSERTIONS_TEMPLATE = JSON.stringify(
+  [
+    {
+      key: 'a1',
+      kind: 'ui_state',
+      target: '页面.关键元素',
+      step_key: 's1',
+      comparator: 'eq',
+      expected: '期望结果',
+      basis: 'human_confirmed',
+      confirmed_by: 'web',
+    },
+  ],
+  null,
+  2,
+)
 const CASE_TABS: { key: CaseTab; label: string }[] = [
   { key: 'spec', label: '步骤与断言' },
   { key: 'locators', label: '定位器' },
@@ -78,10 +131,13 @@ const CASE_TABS: { key: CaseTab; label: string }[] = [
   { key: 'trace', label: '追踪' },
 ]
 const ASSERTION_KIND_LABEL: Record<string, string> = {
+  ui_text: 'UI 文本',
   ui_state: 'UI',
   network: 'Network',
-  db: 'DB',
   api_json: 'API JSON',
+  db: 'DB',
+  log: '日志',
+  visual: '视觉',
 }
 const BASIS_LABEL: Record<string, string> = {
   l1_source: 'L1 来源',
@@ -252,17 +308,16 @@ function basisLabel(basis: string | undefined | null): string {
   return BASIS_LABEL[basis] ?? basis
 }
 
+function generateCaseId(): string {
+  const now = new Date()
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0')
+  return `TC-${ymd}-${rand}`
+}
+
 /* ------------------------------------------------------------------ */
 /* 小组件                                                              */
 /* ------------------------------------------------------------------ */
-
-function SourceBadge({ source }: { source: LibrarySource }) {
-  return (
-    <span className={`badge ${source === 'mock' ? 'b-info' : 'b-pass'}`} title="当前数据来源">
-      {source === 'mock' ? 'mock 数据' : 'API 数据'}
-    </span>
-  )
-}
 
 function ChkRow({
   checked,
@@ -575,7 +630,7 @@ function LocatorsTab({ spec }: { spec: CaseSpec }) {
       {rows.length === 0 ? <div className="lib-empty lib-empty-inline">该用例的步骤与断言未提供 target，暂无可推导的定位器。</div> : null}
       <div className="callout">
         <span className="k">说明</span>
-        <span>定位器由步骤 / 断言的目标字段按 role=、testid、xpath 或 css 规则简单推导，仅作 mock 展示；真实定位器与最近运行结果待执行端（T4-6）补充。</span>
+        <span>定位器由步骤 / 断言的目标字段按 role=、testid、xpath 或 css 规则简单推导；当前接口未提供实测定位器数据，最近运行结果请以报告页为准。</span>
       </div>
     </>
   )
@@ -598,6 +653,7 @@ function DiffTab({
 }) {
   const from = versions.find((item) => String(item.version) === fromVersion) ?? null
   const to = versions.find((item) => String(item.version) === toVersion) ?? null
+  const comparable = from !== null && to !== null && from.spec_available !== false && to.spec_available !== false
   return (
     <>
       <div className="lib-diff-controls">
@@ -623,10 +679,20 @@ function DiffTab({
           </select>
         </label>
         <span className="lib-tab-summary lib-diff-summary">
-          {from && to ? `v${from.version} → v${to.version} · ${changes.length} 处结构化差异` : '请选择要比较的两个版本'}
+          {from && to
+            ? comparable
+              ? `v${from.version} → v${to.version} · ${changes.length} 处结构化差异`
+              : `v${from.version} → v${to.version} · 历史版本仅有摘要，无法对比 Spec`
+            : '请选择要比较的两个版本'}
         </span>
       </div>
-      {changes.length === 0 ? (
+      {!comparable ? (
+        <div className="lib-empty lib-empty-inline">
+          {from && to
+            ? '当前详情接口只返回当前版本的完整 Spec，历史版本仅提供版本摘要（版本号 / 状态 / 时间），无法对所选版本做逐字段 diff。'
+            : '请选择要比较的两个版本。'}
+        </div>
+      ) : changes.length === 0 ? (
         <div className="lib-empty lib-empty-inline">
           {from && to && from.version === to.version ? '当前选择的是同一个版本，请选择两个不同版本进行对比。' : '两个版本之间没有结构化差异。'}
         </div>
@@ -1101,20 +1167,370 @@ function NewSetModal({
   )
 }
 
+interface CaseDraft {
+  caseId: string
+  title: string
+  priority: CasePriority
+  scenarioType: string
+  journey: string
+  preconditions: string[]
+  tags: string[]
+  notes: string
+  steps: CaseStep[]
+  assertions: CaseAssertion[]
+}
+
+function CaseEditorModal({
+  mode,
+  initial,
+  saving,
+  error,
+  onClearError,
+  onCancel,
+  onSubmit,
+}: {
+  mode: 'create' | 'edit'
+  initial: CaseSpec | null
+  saving: boolean
+  error: string | null
+  onClearError: () => void
+  onCancel: () => void
+  onSubmit: (draft: CaseDraft) => void
+}) {
+  const [caseId, setCaseId] = useState(() => initial?.case_id ?? generateCaseId())
+  const [title, setTitle] = useState(() => initial?.title ?? '')
+  const [priority, setPriority] = useState<CasePriority>(() => {
+    const value = initial?.priority
+    return (CASE_PRIORITIES as readonly string[]).includes(value ?? '') ? (value as CasePriority) : 'P1'
+  })
+  const [scenarioType, setScenarioType] = useState(() => initial?.scenario_type ?? 'normal')
+  const [journey, setJourney] = useState(() => initial?.journey ?? '')
+  const [preconditionsText, setPreconditionsText] = useState(() => (initial?.preconditions ?? []).join('\n'))
+  const [tagsText, setTagsText] = useState(() => (initial?.tags ?? []).join(', '))
+  const [notes, setNotes] = useState(() => initial?.notes ?? '')
+  const [stepsText, setStepsText] = useState(() =>
+    mode === 'edit' ? JSON.stringify(initial?.steps ?? [], null, 2) : DEFAULT_STEPS_TEMPLATE,
+  )
+  const [assertionsText, setAssertionsText] = useState(() =>
+    mode === 'edit' ? JSON.stringify(initial?.assertions ?? [], null, 2) : DEFAULT_ASSERTIONS_TEMPLATE,
+  )
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const clearErrors = () => {
+    setFormError(null)
+    if (error) onClearError()
+  }
+
+  function parseJsonArray<T>(label: string, text: string): { ok: true; value: T[] } | { ok: false; message: string } {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch (parseError) {
+      return { ok: false, message: `${label} JSON 解析失败：${errorMessage(parseError)}` }
+    }
+    if (!Array.isArray(parsed)) return { ok: false, message: `${label}必须是 JSON 数组。` }
+    return { ok: true, value: parsed as T[] }
+  }
+
+  function handleSubmit() {
+    const nextCaseId = caseId.trim()
+    const nextTitle = title.trim()
+    if (!nextTitle) {
+      setFormError('请填写用例标题。')
+      return
+    }
+    if (!CASE_ID_RE.test(nextCaseId)) {
+      setFormError('用例编号需匹配 TC-…（大写字母/数字，如 TC-0142 / TC-SETTLE-01）。')
+      return
+    }
+    if (nextTitle.length > 200) {
+      setFormError('用例标题不能超过 200 个字符。')
+      return
+    }
+    const parsedSteps = parseJsonArray<CaseStep>('步骤', stepsText)
+    if (!parsedSteps.ok) {
+      setFormError(parsedSteps.message)
+      return
+    }
+    if (parsedSteps.value.length === 0) {
+      setFormError('步骤至少需要 1 条（后端 CaseSpec 要求 steps 非空）。')
+      return
+    }
+    const stepKeys = new Set<string>()
+    for (let index = 0; index < parsedSteps.value.length; index += 1) {
+      const step = parsedSteps.value[index]
+      if (typeof step !== 'object' || step === null || Array.isArray(step)) {
+        setFormError(`步骤第 ${index + 1} 项必须是对象。`)
+        return
+      }
+      const key = typeof step.key === 'string' ? step.key : ''
+      const action = typeof step.action === 'string' ? step.action : ''
+      if (!/^s\d+$/.test(key)) {
+        setFormError(`步骤第 ${index + 1} 项的 key 需匹配 s1 / s2 …（当前：${key || '空'}）。`)
+        return
+      }
+      if (stepKeys.has(key)) {
+        setFormError(`步骤 key 重复：${key}。`)
+        return
+      }
+      if (!action.trim()) {
+        setFormError(`步骤 ${key} 缺少 action（动作意图）。`)
+        return
+      }
+      stepKeys.add(key)
+    }
+    const parsedAssertions = parseJsonArray<CaseAssertion>('断言', assertionsText)
+    if (!parsedAssertions.ok) {
+      setFormError(parsedAssertions.message)
+      return
+    }
+    const assertionKeys = new Set<string>()
+    for (let index = 0; index < parsedAssertions.value.length; index += 1) {
+      const assertion = parsedAssertions.value[index]
+      if (typeof assertion !== 'object' || assertion === null || Array.isArray(assertion)) {
+        setFormError(`断言第 ${index + 1} 项必须是对象。`)
+        return
+      }
+      const key = typeof assertion.key === 'string' ? assertion.key : ''
+      if (!/^a\d+$/.test(key)) {
+        setFormError(`断言第 ${index + 1} 项的 key 需匹配 a1 / a2 …（当前：${key || '空'}）。`)
+        return
+      }
+      if (assertionKeys.has(key)) {
+        setFormError(`断言 key 重复：${key}。`)
+        return
+      }
+      assertionKeys.add(key)
+    }
+    const preconditions = preconditionsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+    const tags = tagsText
+      .split(/[,，]/)
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+    if (new Set(tags).size !== tags.length) {
+      setFormError('标签不能重复（按逗号分隔）。')
+      return
+    }
+    setFormError(null)
+    onSubmit({
+      caseId: nextCaseId,
+      title: nextTitle,
+      priority,
+      scenarioType,
+      journey: journey.trim(),
+      preconditions,
+      tags,
+      notes: notes.trim(),
+      steps: parsedSteps.value,
+      assertions: parsedAssertions.value,
+    })
+  }
+
+  const shownError = formError ?? error
+
+  return (
+    <ModalShell
+      title={mode === 'create' ? '新建用例' : `编辑 Spec · ${initial?.case_id ?? caseId}`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn sm ghost" onClick={onCancel} disabled={saving}>
+            取消
+          </button>
+          <button type="button" className="btn sm primary" onClick={handleSubmit} disabled={saving}>
+            {saving ? '提交中…' : mode === 'create' ? '创建用例' : '保存新版本'}
+          </button>
+        </>
+      }
+    >
+      <div className="callout">
+        <span className="k">说明</span>
+        <span>
+          {mode === 'create'
+            ? '提交 POST /api/cases + 当前项目；保存为 draft v1。'
+            : '提交 POST /api/cases/{case_id}/versions，携带当前版本号做乐观并发校验；旧版本保留，新版本为 draft。'}
+        </span>
+      </div>
+      <div className="form-grid">
+        <div>
+          <div className="field-label">用例编号 case_id *</div>
+          <input
+            className="inp"
+            value={caseId}
+            maxLength={64}
+            readOnly={mode === 'edit'}
+            aria-label="用例编号"
+            onChange={(event) => {
+              clearErrors()
+              setCaseId(event.target.value)
+            }}
+          />
+        </div>
+        <div>
+          <div className="field-label">优先级</div>
+          <select
+            className="inp"
+            value={priority}
+            aria-label="优先级"
+            onChange={(event) => {
+              clearErrors()
+              setPriority(event.target.value as CasePriority)
+            }}
+          >
+            {PRIORITY_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <div className="field-label">场景类型</div>
+          <select
+            className="inp"
+            value={scenarioType}
+            aria-label="场景类型"
+            onChange={(event) => {
+              clearErrors()
+              setScenarioType(event.target.value)
+            }}
+          >
+            {SCENARIO_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <div className="field-label">旅程（可选）</div>
+          <input
+            className="inp"
+            value={journey}
+            maxLength={120}
+            placeholder="例如 J1 结算主路径"
+            aria-label="旅程"
+            onChange={(event) => {
+              clearErrors()
+              setJourney(event.target.value)
+            }}
+          />
+        </div>
+      </div>
+      <div className="field-label">标题 *</div>
+      <input
+        className="inp"
+        value={title}
+        maxLength={200}
+        placeholder="例如 优惠券叠加后结算金额正确"
+        aria-label="用例标题"
+        onChange={(event) => {
+          clearErrors()
+          setTitle(event.target.value)
+        }}
+      />
+      <div className="field-label">前置条件（每行一条，可选）</div>
+      <textarea
+        className="inp"
+        rows={3}
+        value={preconditionsText}
+        placeholder="例如：用户已登录并已领取满减券"
+        aria-label="前置条件"
+        onChange={(event) => {
+          clearErrors()
+          setPreconditionsText(event.target.value)
+        }}
+      />
+      <div className="form-grid">
+        <div>
+          <div className="field-label">标签（逗号分隔，可选）</div>
+          <input
+            className="inp"
+            value={tagsText}
+            placeholder="smoke, checkout"
+            aria-label="标签"
+            onChange={(event) => {
+              clearErrors()
+              setTagsText(event.target.value)
+            }}
+          />
+        </div>
+        <div>
+          <div className="field-label">备注（可选）</div>
+          <input
+            className="inp"
+            value={notes}
+            maxLength={2000}
+            aria-label="备注"
+            onChange={(event) => {
+              clearErrors()
+              setNotes(event.target.value)
+            }}
+          />
+        </div>
+      </div>
+      <div className="field-label">步骤 JSON（数组，key 形如 s1；至少 1 条）</div>
+      <textarea
+        className="inp lib-code lib-rule-textarea"
+        rows={8}
+        spellCheck={false}
+        value={stepsText}
+        aria-label="步骤 JSON"
+        onChange={(event) => {
+          clearErrors()
+          setStepsText(event.target.value)
+        }}
+      />
+      <div className="field-label">断言 JSON（数组，key 形如 a1；expected 非空时会校验 basis / confirmed_by）</div>
+      <textarea
+        className="inp lib-code lib-rule-textarea"
+        rows={10}
+        spellCheck={false}
+        value={assertionsText}
+        aria-label="断言 JSON"
+        onChange={(event) => {
+          clearErrors()
+          setAssertionsText(event.target.value)
+        }}
+      />
+      <p className="lib-note">
+        断言结构：{'{'}key, kind, target, step_key?, comparator, expected, basis?, citation? / confirmed_by?{'}'}；
+        空断言仅允许留在 draft，入库/评审守卫可能拒绝，错误会按后端返回原样展示。
+      </p>
+      {shownError ? (
+        <div className="lib-modal-error" role="alert">
+          {shownError}
+        </div>
+      ) : null}
+    </ModalShell>
+  )
+}
+
 /* ------------------------------------------------------------------ */
 /* 页面                                                                */
 /* ------------------------------------------------------------------ */
 
 export function LibraryPage() {
   const { toast } = useToast()
-  const [mode, setMode] = useState<LibraryMockMode>(() => getLibraryMockMode())
+  const { currentProject, status: projectStatus, error: projectError } = useProject()
+  const projectId = currentProject?.id ?? null
+  const projectReady = projectStatus === 'ready' && projectId !== null
+  const projectStatusMessage =
+    projectStatus === 'loading'
+      ? '正在加载项目列表…'
+      : projectStatus === 'error'
+        ? `项目列表加载失败：${projectError ?? '未知错误'}`
+        : projectId === null
+          ? '尚未创建项目：请先在左侧项目切换器中创建或选择项目，再查看用例库。'
+          : null
 
   /* ---- 测试集树 ---- */
   const [tree, setTree] = useState<SetTreeNode[]>([])
   const [treeLoading, setTreeLoading] = useState(true)
   const [treeError, setTreeError] = useState<string | null>(null)
-  const [treeSource, setTreeSource] = useState<LibrarySource | null>(null)
-  const [treeFallback, setTreeFallback] = useState<string | null>(null)
   const [treeReload, setTreeReload] = useState(0)
   const [selectedSetId, setSelectedSetId] = useState<string>(ALL_SET)
   const pendingSelectSetId = useRef<string | null>(null)
@@ -1124,8 +1540,6 @@ export function LibraryPage() {
   const [caseTotal, setCaseTotal] = useState(0)
   const [caseLoading, setCaseLoading] = useState(true)
   const [caseError, setCaseError] = useState<string | null>(null)
-  const [caseSource, setCaseSource] = useState<LibrarySource | null>(null)
-  const [caseFallback, setCaseFallback] = useState<string | null>(null)
   const [caseReload, setCaseReload] = useState(0)
   const [filters, setFilters] = useState<CaseFilters>(EMPTY_FILTERS)
   const [caseIndex, setCaseIndex] = useState<Record<string, CaseEntity>>({})
@@ -1135,7 +1549,6 @@ export function LibraryPage() {
   const [caseDetail, setCaseDetail] = useState<CaseDetailData | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
-  const [detailFallback, setDetailFallback] = useState<string | null>(null)
   const [detailReload, setDetailReload] = useState(0)
   const [caseTab, setCaseTab] = useState<CaseTab>('spec')
   const [diffFrom, setDiffFrom] = useState('')
@@ -1143,6 +1556,7 @@ export function LibraryPage() {
 
   /* ---- 模态框与草稿 ---- */
   const [modal, setModal] = useState<SetModal>(null)
+  const [caseModal, setCaseModal] = useState<CaseModalState>(null)
   const [draftName, setDraftName] = useState('')
   const [draftDescription, setDraftDescription] = useState('')
   const [draftStatus, setDraftStatus] = useState<TestSetStatus>('enabled')
@@ -1150,6 +1564,7 @@ export function LibraryPage() {
   const [draftRuleText, setDraftRuleText] = useState('')
   const [modalError, setModalError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [runBusyKey, setRunBusyKey] = useState<string | null>(null)
 
   /* ---- 派生数据 ---- */
   const selectedNode = useMemo(() => tree.find((node) => node.set.id === selectedSetId) ?? null, [tree, selectedSetId])
@@ -1214,12 +1629,13 @@ export function LibraryPage() {
     })
   }, [caseList, filters, normalizedQuery, selectedMemberIds, setMembership, setDisplayNameById])
 
-  const kpiPending = caseLoading && caseList.length === 0
-  const kpiUnavailable = caseError !== null && caseList.length === 0
+  const kpiPending = projectReady && caseLoading && caseList.length === 0
+  const kpiUnavailable = (caseError !== null && caseList.length === 0) || !projectReady
   const allCount = Math.max(caseTotal, caseList.length)
   const activeCount = useMemo(() => caseList.filter((item) => item.status === 'active').length, [caseList])
   const draftCount = useMemo(() => caseList.filter((item) => item.status === 'draft').length, [caseList])
   const flakyCount = useMemo(() => caseList.filter((item) => (item.flaky_rate ?? 0) > 0).length, [caseList])
+  const flakyStatsAvailable = caseList.some((item) => typeof item.flaky_rate === 'number')
   const kpiDisplay = (value: number): string | number => (kpiPending ? '…' : kpiUnavailable ? '—' : value)
   const statusChipCount = (value: StatusFilter): number => (value === 'all' ? allCount : value === 'active' ? activeCount : draftCount)
 
@@ -1243,7 +1659,10 @@ export function LibraryPage() {
   const diffBase = diffFrom ? versionsAsc.find((version) => String(version.version) === diffFrom) ?? null : null
   const diffTarget = diffTo ? versionsAsc.find((version) => String(version.version) === diffTo) ?? null : null
   const diffChanges = useMemo(
-    () => (diffBase && diffTarget ? diffCaseVersions(diffBase, diffTarget) : []),
+    () =>
+      diffBase && diffTarget && diffBase.spec_available !== false && diffTarget.spec_available !== false
+        ? diffCaseVersions(diffBase, diffTarget)
+        : [],
     [diffBase, diffTarget],
   )
   const drawerOpen = selectedCaseId !== null
@@ -1306,16 +1725,39 @@ export function LibraryPage() {
 
   /* ---- 数据加载：测试集树 ---- */
   useEffect(() => {
+    setTree([])
+    setTreeError(null)
+    setTreeLoading(false)
+    setCaseList([])
+    setCaseTotal(0)
+    setCaseError(null)
+    setCaseLoading(false)
+    setCaseIndex({})
+    setFilters(EMPTY_FILTERS)
+    setSelectedSetId(ALL_SET)
+    pendingSelectSetId.current = null
+    setSelectedCaseId(null)
+    setCaseDetail(null)
+    setDetailError(null)
+    setDetailLoading(false)
+    setDiffFrom('')
+    setDiffTo('')
+    setModal(null)
+    setCaseModal(null)
+    setModalError(null)
+    setRunBusyKey(null)
+  }, [projectId, projectReady])
+
+  useEffect(() => {
+    if (!projectReady || !projectId) return
     const controller = new AbortController()
     setTreeLoading(true)
     setTreeError(null)
-    loadSetTree({}, { mode, signal: controller.signal })
+    loadSetTree({ project_id: projectId }, { mode: 'real', signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return
         const nodes = result.data.nodes ?? []
         setTree(nodes)
-        setTreeSource(result.source)
-        setTreeFallback(result.fallbackReason ?? null)
         const pending = pendingSelectSetId.current
         setSelectedSetId((previous) => {
           if (pending && nodes.some((node) => node.set.id === pending)) {
@@ -1329,8 +1771,6 @@ export function LibraryPage() {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setTree([])
-        setTreeSource(null)
-        setTreeFallback(null)
         setSelectedSetId(ALL_SET)
         setTreeError(errorMessage(error))
       })
@@ -1338,21 +1778,20 @@ export function LibraryPage() {
         if (!controller.signal.aborted) setTreeLoading(false)
       })
     return () => controller.abort()
-  }, [mode, treeReload])
+  }, [projectId, projectReady, treeReload])
 
   /* ---- 数据加载：用例列表 ---- */
   useEffect(() => {
+    if (!projectReady || !projectId) return
     const controller = new AbortController()
     setCaseLoading(true)
     setCaseError(null)
-    loadCaseList({ limit: 200 }, { mode, signal: controller.signal })
+    loadCaseList({ project_id: projectId, limit: 200 }, { mode: 'real', signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return
         const items = result.data.items ?? []
         setCaseList(items)
         setCaseTotal(result.data.total > 0 ? result.data.total : items.length)
-        setCaseSource(result.source)
-        setCaseFallback(result.fallbackReason ?? null)
         setCaseIndex((previous) => {
           const next: Record<string, CaseEntity> = { ...previous }
           for (const item of items) next[item.id] = item
@@ -1363,8 +1802,6 @@ export function LibraryPage() {
         if (controller.signal.aborted) return
         setCaseList([])
         setCaseTotal(0)
-        setCaseSource(null)
-        setCaseFallback(null)
         setCaseIndex({})
         setCaseError(errorMessage(error))
       })
@@ -1372,11 +1809,11 @@ export function LibraryPage() {
         if (!controller.signal.aborted) setCaseLoading(false)
       })
     return () => controller.abort()
-  }, [mode, caseReload])
+  }, [projectId, projectReady, caseReload])
 
   /* ---- 数据加载：用例详情 ---- */
   useEffect(() => {
-    if (!selectedCaseId) {
+    if (!projectReady || !selectedCaseId) {
       setCaseDetail(null)
       setDetailError(null)
       setDetailLoading(false)
@@ -1386,12 +1823,16 @@ export function LibraryPage() {
     setDetailLoading(true)
     setDetailError(null)
     setCaseDetail(null)
-    loadCaseDetail(selectedCaseId, { mode, signal: controller.signal })
+    loadCaseDetail(selectedCaseId, { mode: 'real', signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return
         setCaseDetail(result.data)
-        setDetailFallback(result.fallbackReason ?? null)
         setCaseIndex((previous) => ({ ...previous, [result.data.detail.case.id]: result.data.detail.case }))
+        setCaseList((previous) =>
+          previous.map((item) =>
+            item.id === result.data.detail.case.id ? { ...item, ...result.data.detail.case } : item,
+          ),
+        )
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -1402,7 +1843,7 @@ export function LibraryPage() {
         if (!controller.signal.aborted) setDetailLoading(false)
       })
     return () => controller.abort()
-  }, [mode, selectedCaseId, detailReload])
+  }, [projectId, projectReady, selectedCaseId, detailReload])
 
   /* ---- 版本 diff 默认选择：当前版本 vs 前一个版本 ---- */
   useEffect(() => {
@@ -1497,10 +1938,6 @@ export function LibraryPage() {
     setDraftRefs([])
   }
 
-  function notifyPending(action: string, message: string) {
-    toast('info', `${action}：${message}`)
-  }
-
   function openNewSet() {
     setModalError(null)
     setModal('newSet')
@@ -1537,40 +1974,11 @@ export function LibraryPage() {
     setModalError(null)
   }
 
-  function handleModeChange(next: LibraryMockMode) {
-    if (next === mode) return
-    setLibraryMockMode(next)
-    setMode(next)
-    setSelectedCaseId(null)
-    setCaseDetail(null)
-    setModal(null)
-    setModalError(null)
-    toast('info', `数据源已切换为 ${next}`)
-  }
-
   function handleRefresh() {
     setTreeReload((value) => value + 1)
     setCaseReload((value) => value + 1)
     if (selectedCaseId) setDetailReload((value) => value + 1)
     toast('info', '正在刷新用例库数据…')
-  }
-
-  function handleResetMock() {
-    if (typeof window !== 'undefined' && !window.confirm('重置 mock 数据？所有本地 mock 修改将丢失。')) return
-    resetLibraryMock()
-    pendingSelectSetId.current = null
-    setTreeReload((value) => value + 1)
-    setCaseReload((value) => value + 1)
-    if (selectedCaseId) setDetailReload((value) => value + 1)
-    toast('ok', 'mock 数据已重置')
-  }
-
-  function reconcileWriteSource(source: LibrarySource) {
-    if (source === 'mock' && mode === 'auto' && treeSource === 'api') {
-      setLibraryMockMode('mock')
-      setMode('mock')
-      toast('warn', '写接口已降级为 mock；为保持读写一致，数据源已切换为 mock 模式')
-    }
   }
 
   async function handleSaveSet(scope: 'settings' | 'members') {
@@ -1630,15 +2038,10 @@ export function LibraryPage() {
     }
     setSaving(true)
     try {
-      const result = await saveSet(selectedSet.id, patch, { mode, mock: treeSource === 'mock' })
-      reconcileWriteSource(result.source)
+      const result = await saveSet(selectedSet.id, patch, { mode: 'real' })
       setModal(null)
       setModalError(null)
-      if (result.source === 'mock' && mode !== 'mock') {
-        toast('warn', result.fallbackReason ?? '已保存到本地 mock 状态（集合成员变更不影响用例版本）')
-      } else {
-        toast('ok', `已保存测试集「${result.data.name}」；集合成员 / 规则变化不影响用例版本`)
-      }
+      toast('ok', `已保存测试集「${result.data.name}」；集合成员 / 规则变化不影响用例版本`)
       setTreeReload((value) => value + 1)
       if (selectedCaseId) setDetailReload((value) => value + 1)
     } catch (error) {
@@ -1652,22 +2055,217 @@ export function LibraryPage() {
     setModalError(null)
     setSaving(true)
     try {
-      const result = await createSet(input, { mode, mock: treeSource === 'mock' })
-      reconcileWriteSource(result.source)
+      const result = await createSet(input, { mode: 'real' })
       pendingSelectSetId.current = result.data.id
       setModal(null)
       setModalError(null)
-      if (result.source === 'mock' && mode !== 'mock') {
-        toast('warn', result.fallbackReason ?? '已创建到本地 mock 状态')
-      } else {
-        toast('ok', `已创建测试集「${result.data.name}」`)
-      }
+      toast('ok', `已创建测试集「${result.data.name}」`)
       setTreeReload((value) => value + 1)
     } catch (error) {
       setModalError(errorMessage(error))
     } finally {
       setSaving(false)
     }
+  }
+
+  /* ---- 用例写流程：新建 / 编辑 Spec ---- */
+  function openCreateCase() {
+    if (!projectReady) {
+      toast('warn', projectStatusMessage ?? '请先选择项目')
+      return
+    }
+    setModalError(null)
+    setCaseModal({ mode: 'create' })
+  }
+
+  function openEditCase() {
+    if (!projectReady) return
+    if (!activeDetail || !currentVersion) {
+      toast('warn', '用例详情尚未加载完成，请稍后重试。')
+      return
+    }
+    setModalError(null)
+    setCaseModal({
+      mode: 'edit',
+      caseId: activeDetail.detail.case.id,
+      spec: currentVersion.spec,
+      expectedVersion: currentVersion.version,
+    })
+  }
+
+  function handleCloseCaseModal() {
+    if (saving) return
+    setCaseModal(null)
+    setModalError(null)
+  }
+
+  function caseErrorMessage(error: unknown): string {
+    const message = errorMessage(error)
+    if (error instanceof ApiError && error.status === 409) {
+      return `版本冲突（409）：${message}。请关闭弹窗刷新详情后重试。`
+    }
+    return message
+  }
+
+  async function handleSubmitCase(draft: CaseDraft) {
+    if (!caseModal || !projectId || saving) return
+    setModalError(null)
+    setSaving(true)
+    try {
+      if (caseModal.mode === 'create') {
+        const now = new Date().toISOString()
+        const spec: CaseSpec = {
+          case_id: draft.caseId,
+          version: 1,
+          status: 'draft',
+          title: draft.title,
+          priority: draft.priority,
+          scenario_type: draft.scenarioType,
+          authority: 'L1',
+          origin: { source_type: 'manual', source_id: null, citation: null, note: 'web 用例库' },
+          tags: draft.tags,
+          journey: draft.journey || null,
+          preconditions: draft.preconditions,
+          data: {},
+          steps: draft.steps,
+          assertions: draft.assertions,
+          notes: draft.notes || null,
+          created_at: now,
+          created_by: 'web',
+        }
+        const detail = await createCase({ project_id: projectId, spec, actor: 'web' })
+        const createdId = detail.case.id
+        setCaseModal(null)
+        setModalError(null)
+        setCaseDetail({ detail, references: { case_id: createdId, sets: [] } })
+        setCaseIndex((previous) => ({ ...previous, [createdId]: detail.case }))
+        setCaseTab('spec')
+        setSelectedCaseId(createdId)
+        setTreeReload((value) => value + 1)
+        setCaseReload((value) => value + 1)
+        toast('ok', `已创建用例 ${createdId}（v${detail.current_version}）`)
+      } else {
+        const base = caseModal.spec
+        const spec: CaseSpec = {
+          case_id: caseModal.caseId,
+          version: caseModal.expectedVersion + 1,
+          status: 'draft',
+          title: draft.title,
+          priority: draft.priority,
+          scenario_type: draft.scenarioType,
+          authority: base.authority ?? 'L1',
+          origin: base.origin ?? { source_type: 'manual', source_id: null, citation: null, note: 'web 用例库' },
+          tags: draft.tags,
+          journey: draft.journey || null,
+          preconditions: draft.preconditions,
+          data: base.data ?? {},
+          steps: draft.steps,
+          assertions: draft.assertions,
+          notes: draft.notes || null,
+          created_at: base.created_at ?? new Date().toISOString(),
+          created_by: base.created_by ?? 'web',
+        }
+        const result = await saveCaseVersion(
+          caseModal.caseId,
+          { spec, actor: 'web', expected_version: caseModal.expectedVersion },
+          {},
+        )
+        setCaseModal(null)
+        setModalError(null)
+        setDetailReload((value) => value + 1)
+        setCaseReload((value) => value + 1)
+        setTreeReload((value) => value + 1)
+        const stages = result.downstream?.reset_stages ?? []
+        const suffix = stages.length > 0 ? `；下游已标记重置：${stages.join('、')}` : ''
+        toast('ok', `已保存用例 ${caseModal.caseId} 新版本 v${result.version.version}${suffix}`)
+      }
+    } catch (error) {
+      setModalError(caseErrorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /* ---- 真实运行：用例 / 集合 / 全部用例 ---- */
+  async function startRun(key: string, scope: { set_id: string } | { case_ids: string[] }) {
+    if (runBusyKey) return
+    if (!projectReady) {
+      toast('warn', projectStatusMessage ?? '请先选择项目')
+      return
+    }
+    const env = listRunEnvironments().find((option) => option.allowed)
+    if (!env) {
+      toast('err', '没有可用的运行环境（环境白名单中没有 allowed 的项），无法创建运行。')
+      return
+    }
+    setRunBusyKey(key)
+    try {
+      const created = await createRun({ env: env.id, ...scope })
+      toast('ok', `运行已创建：${created.run_id}${created.task_id ? `（任务 ${created.task_id}）` : ''}`)
+      window.location.hash = '#/exec'
+    } catch (error) {
+      toast('err', `创建运行失败：${errorMessage(error)}`)
+    } finally {
+      setRunBusyKey(null)
+    }
+  }
+
+  async function handleRunCase() {
+    if (!selectedCaseId || runBusyKey) return
+    await startRun(`case:${selectedCaseId}`, { case_ids: [selectedCaseId] })
+  }
+
+  async function handleRunSet() {
+    if (!selectedSet || runBusyKey) return
+    await startRun(`set:${selectedSet.id}`, { set_id: selectedSet.id })
+  }
+
+  async function handleRunAll() {
+    if (runBusyKey) return
+    if (!projectReady || !projectId) {
+      toast('warn', projectStatusMessage ?? '请先选择项目')
+      return
+    }
+    if (caseList.length === 0 && caseTotal === 0) {
+      toast('warn', '当前项目暂无用例，无法按 full 运行；请先新建用例或选择测试集。')
+      return
+    }
+    if (caseTotal <= caseList.length) {
+      await startRun('all', { case_ids: caseList.map((item) => item.id) })
+      return
+    }
+    // 列表最多加载 200 条；整库超过 200 条时分页补齐 case_ids，避免漏跑。
+    setRunBusyKey('all-prefetch')
+    try {
+      const ids = caseList.map((item) => item.id)
+      let offset = caseList.length
+      for (let pageNo = 0; pageNo < 50 && offset < caseTotal; pageNo += 1) {
+        const page = await fetchCases({ project_id: projectId, limit: 200, offset })
+        if (page.items.length === 0) break
+        for (const item of page.items) {
+          if (!ids.includes(item.id)) ids.push(item.id)
+        }
+        offset += page.items.length
+      }
+      setRunBusyKey(null)
+      if (ids.length === 0) {
+        toast('warn', '当前项目暂无用例，无法按 full 运行。')
+        return
+      }
+      await startRun('all', { case_ids: ids })
+    } catch (error) {
+      setRunBusyKey(null)
+      toast('err', `获取完整用例列表失败：${errorMessage(error)}`)
+    }
+  }
+
+  function handleViewReport() {
+    if (!projectReady) {
+      toast('warn', projectStatusMessage ?? '请先选择项目')
+      return
+    }
+    toast('info', '已打开当前项目报告入口，可在报告页选择该用例最近的任务 / 运行。')
+    window.location.hash = '#/report'
   }
 
   /* ---- 渲染准备 ---- */
@@ -1702,6 +2300,15 @@ export function LibraryPage() {
   }
 
   const tableRows = (() => {
+    if (!projectReady) {
+      return (
+        <tr>
+          <td colSpan={10}>
+            <div className="lib-empty lib-loading">{projectStatusMessage ?? '请先选择项目'}</div>
+          </td>
+        </tr>
+      )
+    }
     if (caseError) {
       return (
         <tr>
@@ -1816,14 +2423,17 @@ export function LibraryPage() {
           <button
             type="button"
             className="btn sm"
-            onClick={() => notifyPending('导入用例', '批量导入与「导入为草稿」接口尚未接入（POST /api/cases 契约已预留）。')}
+            disabled
+            title="后端未提供批量导入用例接口，当前不可用"
           >
             导入
           </button>
           <button
             type="button"
             className="btn sm primary"
-            onClick={() => notifyPending('新建用例', '用例写接口尚未接入（POST /api/cases 契约已预留）。')}
+            onClick={openCreateCase}
+            disabled={!projectReady}
+            title={projectReady ? '新建用例（POST /api/cases）' : '请先选择项目'}
           >
             ＋ 新建用例
           </button>
@@ -1848,39 +2458,37 @@ export function LibraryPage() {
         </div>
         <div className="kpi">
           <div className="kpi-label">flaky 标签中</div>
-          <div className="kpi-value">{kpiDisplay(flakyCount)}</div>
-          <div className="kpi-note">flaky 率 &gt; 0 · 保留风险视图（不改判、不隐藏）</div>
+          <div className="kpi-value">{kpiPending ? '…' : kpiUnavailable ? '—' : flakyStatsAvailable ? flakyCount : '—'}</div>
+          <div className="kpi-note">
+            flaky 率 &gt; 0 · {flakyStatsAvailable ? '保留风险视图（不改判、不隐藏）' : '当前接口未提供 flaky 统计'}
+          </div>
         </div>
       </div>
 
       <div className="lib-util">
-        <span className="lib-util-label">数据源</span>
-        <select
-          className="lib-select"
-          value={mode}
-          onChange={(event) => handleModeChange(event.target.value as LibraryMockMode)}
-          aria-label="数据源模式"
-        >
-          <option value="auto">auto · 后端优先，失败降级 mock</option>
-          <option value="mock">mock · 仅本地数据</option>
-          <option value="real">real · 仅真实后端</option>
-        </select>
+        <span className="lib-util-label">项目</span>
+        <span className="badge b-info">{currentProject?.name ?? '未选择项目'}</span>
         <button type="button" className="btn sm ghost" onClick={handleRefresh}>
           刷新
         </button>
-        <button type="button" className="btn sm ghost" onClick={handleResetMock}>
-          重置 mock
-        </button>
-        <span className="lib-util-spacer" />
-        {treeSource ? <SourceBadge source={treeSource} /> : null}
-        {caseSource && caseSource !== treeSource ? <SourceBadge source={caseSource} /> : null}
       </div>
+      {!projectReady && projectStatusMessage ? (
+        <div className="lib-inline-warn" role="status">
+          {projectStatusMessage}
+        </div>
+      ) : null}
 
       <div className="lib-grid">
         <aside className="card set-tree" aria-label="测试集">
           <div className="set-head">
             <b>测试集</b>
-            <button type="button" className="btn sm ghost" onClick={openNewSet}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={openNewSet}
+              disabled={!projectReady}
+              title={projectReady ? '新建测试集（POST /api/sets）' : '请先选择项目'}
+            >
               ＋ 新建
             </button>
           </div>
@@ -1894,7 +2502,9 @@ export function LibraryPage() {
               <span className="set-name">全部用例</span>
               <em>{allCount}</em>
             </button>
-            {treeLoading && tree.length === 0 ? (
+            {!projectReady ? (
+              <div className="lib-empty lib-tree-loading">{projectStatusMessage ?? '请先选择项目'}</div>
+            ) : treeLoading && tree.length === 0 ? (
               <div className="lib-empty lib-tree-loading">加载测试集…</div>
             ) : treeError ? (
               <div className="lib-empty lib-tree-error">
@@ -1946,7 +2556,8 @@ export function LibraryPage() {
                       <span className="badge b-plain">视图</span>
                     </h3>
                     <div className="sb-desc">
-                      用例库内全部未删除用例（draft / reviewed / active / deprecated）；仅作浏览视图，不参与执行。
+                      用例库内全部未删除用例（draft / reviewed / active / deprecated），不参与集合规则求值；
+                      按 full 运行时会以当前项目用例列表创建运行。
                     </div>
                     <div className="set-meta">
                       <div>
@@ -1971,9 +2582,15 @@ export function LibraryPage() {
                     <button
                       type="button"
                       className="btn sm primary"
-                      onClick={() => notifyPending('按 full 运行', '运行写接口尚未接入；正式模式将按 full 集生成运行清单。')}
+                      onClick={() => void handleRunAll()}
+                      disabled={!projectReady || runBusyKey !== null || caseList.length === 0}
+                      title={
+                        caseList.length === 0
+                          ? '当前项目暂无用例，无法按 full 运行'
+                          : '以当前项目全部用例 id 提交 POST /api/runs'
+                      }
                     >
-                      ▶ 按 full 运行
+                      {runBusyKey === 'all' || runBusyKey === 'all-prefetch' ? '提交中…' : '▶ 按 full 运行'}
                     </button>
                   </div>
                 </>
@@ -2023,7 +2640,7 @@ export function LibraryPage() {
                         <b>
                           {selectedNode?.baseline
                             ? `${selectedNode.baseline.manifest.id} · ${selectedNode.baseline.manifest.entries.length} 条`
-                            : '—'}
+                            : '当前接口不支持集合基线'}
                         </b>
                       </div>
                       <div>
@@ -2060,9 +2677,11 @@ export function LibraryPage() {
                         <button
                           type="button"
                           className="btn sm primary"
-                          onClick={() => notifyPending('按此集运行', `集合 ${selectedSet.name}：运行写接口尚未接入。`)}
+                          onClick={() => void handleRunSet()}
+                          disabled={!projectReady || runBusyKey !== null}
+                          title={projectReady ? '以 set_id 提交 POST /api/runs' : '请先选择项目'}
                         >
-                          ▶ 按此集运行
+                          {runBusyKey === `set:${selectedSet.id}` ? '提交中…' : '▶ 按此集运行'}
                         </button>
                       </>
                     ) : (
@@ -2081,9 +2700,11 @@ export function LibraryPage() {
                         <button
                           type="button"
                           className="btn sm primary"
-                          onClick={() => notifyPending('按此集运行', `集合 ${selectedSet.name}：运行写接口尚未接入。`)}
+                          onClick={() => void handleRunSet()}
+                          disabled={!projectReady || runBusyKey !== null}
+                          title={projectReady ? '以 set_id 提交 POST /api/runs' : '请先选择项目'}
                         >
-                          ▶ 按此集运行
+                          {runBusyKey === `set:${selectedSet.id}` ? '提交中…' : '▶ 按此集运行'}
                         </button>
                       </>
                     )}
@@ -2100,7 +2721,6 @@ export function LibraryPage() {
               )}
             </div>
             <div className="card-b lib-list-body">
-              {caseFallback || treeFallback ? <div className="lib-fallback-note">{caseFallback ?? treeFallback}</div> : null}
               <div className="toolbar">
                 <label className="lib-search">
                   <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -2242,30 +2862,39 @@ export function LibraryPage() {
                 <button
                   type="button"
                   className="btn sm danger"
-                  onClick={() => notifyPending('删除用例', '删除接口尚未接入；用例被集合引用，未执行删除。')}
+                  disabled
+                  title="后端未提供删除用例接口，当前不可用"
                 >
                   删除用例
                 </button>
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() => notifyPending('编辑 Spec', '需要 POST /api/cases/{case_id}/versions，当前尚未接入。')}
+                  onClick={openEditCase}
+                  disabled={!projectReady || !currentVersion || detailLoading || saving}
+                  title={
+                    currentVersion ? '编辑当前 Spec 并追加新版本' : '用例详情尚未加载完成，暂不可编辑'
+                  }
                 >
                   编辑 Spec
                 </button>
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() => notifyPending('查看报告', '运行记录与报告接口尚未接入。')}
+                  onClick={handleViewReport}
+                  disabled={!projectReady}
+                  title="打开当前项目报告页（可在报告页选择该用例最近的任务 / 运行）"
                 >
                   查看报告
                 </button>
                 <button
                   type="button"
                   className="btn sm primary"
-                  onClick={() => notifyPending('运行该用例', '运行写接口尚未接入。')}
+                  onClick={() => void handleRunCase()}
+                  disabled={!projectReady || runBusyKey !== null || !selectedCaseId}
+                  title={projectReady ? '以 case_ids 提交 POST /api/runs' : '请先选择项目'}
                 >
-                  运行该用例
+                  {runBusyKey === `case:${selectedCaseId ?? ''}` ? '提交中…' : '运行该用例'}
                 </button>
               </div>
             </div>
@@ -2293,7 +2922,6 @@ export function LibraryPage() {
                 ))}
               </div>
               <div className="tabpane on" role="tabpanel" id="case-pane" aria-labelledby={`case-tab-${caseTab}`}>
-                {detailFallback ? <div className="lib-fallback-note">{detailFallback}</div> : null}
                 {detailLoading && !activeDetail ? (
                   <div className="lib-empty lib-loading">加载用例详情…</div>
                 ) : detailError && !activeDetail ? (
@@ -2333,6 +2961,25 @@ export function LibraryPage() {
             </div>
           </aside>
         </div>
+      ) : null}
+
+      {caseModal ? (
+        <CaseEditorModal
+          key={
+            caseModal.mode === 'edit'
+              ? `edit-${caseModal.caseId}-${caseModal.expectedVersion}`
+              : 'create'
+          }
+          mode={caseModal.mode}
+          initial={caseModal.mode === 'edit' ? caseModal.spec : null}
+          saving={saving}
+          error={modalError}
+          onClearError={() => setModalError(null)}
+          onCancel={handleCloseCaseModal}
+          onSubmit={(draft) => {
+            void handleSubmitCase(draft)
+          }}
+        />
       ) : null}
 
       {modal === 'newSet' ? (
@@ -2485,14 +3132,8 @@ export function LibraryPage() {
             <button type="button" className="btn sm ghost" onClick={clearDraftRefs}>
               清空选择
             </button>
-            <button
-              type="button"
-              className="btn sm ghost"
-              onClick={() => notifyPending('新建用例并加入', '用例写接口尚未接入，暂不能从成员编辑器中新建用例。')}
-            >
-              ＋ 新建用例并加入
-            </button>
           </div>
+          <p className="lib-note">需要新用例时，请先在页面右上角「＋ 新建用例」，再回到此处勾选加入当前集合。</p>
           {caseList.length > 0 ? (
             <div className="chk-list">
               {caseList.map((item) => (
@@ -2567,12 +3208,12 @@ export function LibraryPage() {
               <DiffChips diff={selectedNode.baseline.diff} />
               <BaselineDiffDetails diff={selectedNode.baseline.diff} />
               <p className="lib-note">
-                基线是集合成员与版本的快照；当前差异 = 集合当前求值 vs 基线清单。真实 API 暂无集合级基线接口（契约缺口），因此该视图目前只在 mock 数据下可用。
+                基线是集合成员与版本的快照；当前差异 = 集合当前求值 vs 基线清单。当前接口不支持集合基线查询，这里仅展示真实接口返回的基线数据。
               </p>
             </>
           ) : (
             <div className="lib-empty">
-              当前集合没有基线清单。真实 API 暂无集合级基线接口（契约缺口）；mock 数据集仅为核心回归与结算专项提供基线。
+              未建立基线：当前接口不支持集合基线（只有按运行清单 / 运行查询基线差异的接口）。
             </div>
           )}
         </ModalShell>

@@ -2,7 +2,7 @@
 
 > 日期：2026-12-27；范围：MS6 / T6-3 / G6-2；驱动脚本：`examples/pilot/pilot_journeys.py`。
 > 控制进程：`http://127.0.0.1:8765`；demo SUT：`http://127.0.0.1:8790`。
-> 试点项目/应用/环境/PRD 源见 `docs/pilot-g6-1.md`（项目 `traceproof`，应用 `demo-sut`，环境 `demo`，源 `SRC-WE4EXZ9Y`）。
+> 试点项目/应用/环境/PRD 源见 `docs/pilot/pilot-g6-1.md`（项目 `traceproof`，应用 `demo-sut`，环境 `demo`，源 `SRC-WE4EXZ9Y`）。
 
 ## 1. 生成阶段（PRD 锚点 → 草稿 → 评审 → 编译 → dry-run → 入库）
 

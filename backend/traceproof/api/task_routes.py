@@ -122,6 +122,7 @@ def create_task(
 def list_tasks(
     request: Request,
     status: str | None = Query(default=None, description="按状态过滤，如 pending_execution / running"),
+    project_id: str | None = Query(default=None, max_length=40, description="按项目过滤"),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, Any]:
     store = _store(request)
@@ -132,7 +133,7 @@ def list_tasks(
         except ValueError:
             allowed = ", ".join(item.value for item in TaskStatus)
             raise InvalidInputError(f"未知任务状态 {status!r}（可选：{allowed}）") from None
-    tasks = store.list_tasks(status=status_value, limit=limit)
+    tasks = store.list_tasks(status=status_value, project_id=project_id, limit=limit)
     return {"tasks": tasks, "total": len(tasks)}
 
 

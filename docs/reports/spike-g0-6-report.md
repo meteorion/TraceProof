@@ -154,7 +154,7 @@ w2（owner=w2, lease_ttl=2.0, --stage-delay=0.1, --poll-interval=0.05, --once；
 | `backend/tests/unit/test_spike_s2_runner.py` `test_spike_s4_lease.py` `test_spike_routes.py` | 新增 3 个单元测试文件（+33 用例，unit+contract 合计 172） |
 | `backend/tests/integration/conftest.py` `test_spike_s1_env.py` `test_spike_s2_shards.py` `test_spike_s3_host_worker.py` `test_spike_s4_recovery.py` | 共享 demo SUT 夹具 + S1–S4 集成测试（+6 用例，integration 合计 26） |
 | `Makefile` | `test-int` 改为 `uv run --directory backend --group runner pytest -q tests/integration`（S1 校验需要 runner 组） |
-| `README.md` / `docs/spike-g0-6-report.md` | 状态与 G0-6 章节；本报告 |
+| `README.md` / `docs/reports/spike-g0-6-report.md` | 状态与 G0-6 章节；本报告 |
 
 ## 对后续里程碑的输入
 
@@ -169,4 +169,4 @@ w2（owner=w2, lease_ttl=2.0, --stage-delay=0.1, --poll-interval=0.05, --once；
   ```bash
   uv run --directory backend playwright install chromium   # 或 --group runner
   ```
-- 未提交改动：`docs/prototype/index.html`（他人既存改动，与本工作包无关，未纳入本次提交）。
+- 未提交改动：`docs/design/prototype/index.html`（他人既存改动，与本工作包无关，未纳入本次提交）。

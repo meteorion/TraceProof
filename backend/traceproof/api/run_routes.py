@@ -1,12 +1,15 @@
-"""运行 API（G4-5 / T4-8）：创建回归 Run 与查询运行详情。
+"""运行 API（G4-5 / T4-8）：创建回归 Run、查询运行列表与运行详情。
 
-契约 `docs/ms4-api-contract.md` §3.5：
+契约 `docs/contracts/ms4-api-contract.md` §3.5：
 - `POST /api/runs`：`set_id` / `manifest_id` / `case_ids` 三选一 + `env` 必填 + 可选 `task_id`。
   * `set_id` → 求值测试集合并生成新清单（mode=set）；
   * `manifest_id` → 按历史清单重放，新建 mode=replay 清单并钉住版本；
   * `case_ids` → 按用例当前版本生成清单（mode=cases）。
   新的 Run 以 `status="queued"` 入队；**不自动开始执行**，由
   `POST /api/tasks/{task_id}/start` 或 CLI `traceproof run --start` 启动该任务下全部待执行 Run。
+- `GET /api/runs`：按 `project_id`（经 `RunRow.task_id -> TaskRow.project_id`）与 `status`
+  过滤运行列表，`created_at desc, id desc` 排序，返回 `{items, total}`（`total` 为 limit 前总数）。
+  每项与 `GET /api/runs/{run_id}` 详情同形。
 - `GET /api/runs/{run_id}`：运行状态、聚合摘要、各用例执行的 attempts / verdict_id。
 
 Phase 0 环境策略：只允许 demo SUT。`config.runner.allow_real_env=False` 时向真实环境
@@ -18,9 +21,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from traceproof.api.ms4_deps import get_store
 from traceproof.assets.manifests import (
@@ -68,6 +72,9 @@ _EMPTY_SUMMARY_KEYS: tuple[str, ...] = (
     "blocked",
     "cannot_verify",
 )
+
+#: 运行状态合法值（与 `web/src/api/exec.ts` 的 `RunStatus` 及回归执行器写入值一致）。
+_RUN_STATUSES: tuple[str, ...] = ("queued", "running", "completed", "failed", "cancelled")
 
 
 # ------------------------------------------------------------------ 请求模型
@@ -370,6 +377,78 @@ def _attempt_to_api(row: AttemptRow) -> dict[str, Any]:
     }
 
 
+def _load_case_executions(
+    session: Session, run_ids: list[str]
+) -> tuple[dict[str, list[CaseExecutionRow]], dict[str, list[AttemptRow]]]:
+    """批量加载若干 Run 的 case_execution 与 attempt，避免列表查询逐 Run N+1。"""
+    executions_by_run: dict[str, list[CaseExecutionRow]] = {}
+    attempts_by_execution: dict[str, list[AttemptRow]] = {}
+    if not run_ids:
+        return executions_by_run, attempts_by_execution
+    execution_rows = list(
+        session.scalars(
+            select(CaseExecutionRow).where(CaseExecutionRow.run_id.in_(run_ids)).order_by(CaseExecutionRow.id)
+        )
+    )
+    for row in execution_rows:
+        executions_by_run.setdefault(row.run_id, []).append(row)
+    execution_ids = [row.id for row in execution_rows]
+    if execution_ids:
+        attempts = list(
+            session.scalars(
+                select(AttemptRow)
+                .where(AttemptRow.case_execution_id.in_(execution_ids))
+                .order_by(AttemptRow.case_execution_id, AttemptRow.attempt_no)
+            )
+        )
+        for attempt in attempts:
+            attempts_by_execution.setdefault(attempt.case_execution_id, []).append(attempt)
+    return executions_by_run, attempts_by_execution
+
+
+def _run_to_api(
+    run_row: RunRow,
+    execution_rows: list[CaseExecutionRow],
+    attempts_by_execution: dict[str, list[AttemptRow]],
+) -> dict[str, Any]:
+    """把 RunRow + 其 case_execution / attempt 序列化为 API 对象（详情与列表共用）。"""
+    if execution_rows:
+        summary = _summarize_statuses([row.status for row in execution_rows])
+    else:
+        # 兼容 MS2 旧路径（无 CaseExecutionRow 的 Run）：沿用已存摘要。
+        summary = dict(_loads(run_row.summary_json, {}))
+
+    case_executions = []
+    for execution in execution_rows:
+        attempts = attempts_by_execution.get(execution.id, [])
+        case_executions.append(
+            {
+                "id": execution.id,
+                "case_id": execution.case_id,
+                "case_version": execution.case_version,
+                "priority": execution.priority,
+                "status": execution.status,
+                "flaky": bool(execution.flaky),
+                "attempts": [_attempt_to_api(attempt) for attempt in attempts],
+                "verdict_id": execution.verdict_id,
+            }
+        )
+
+    return {
+        "run_id": run_row.id,
+        "task_id": run_row.task_id,
+        "manifest_id": run_row.manifest_id,
+        "env": run_row.env,
+        "status": run_row.status,
+        "summary": summary,
+        "cost_usd": float(run_row.cost_usd or 0.0),
+        "created_at": _iso(run_row.created_at),
+        "started_at": _iso(run_row.started_at),
+        "ended_at": _iso(run_row.ended_at),
+        "case_executions": case_executions,
+    }
+
+
 # ------------------------------------------------------------------ 路由
 
 
@@ -433,6 +512,52 @@ def create_run(payload: RunCreatePayload, request: Request) -> dict[str, Any]:
     )
 
 
+@router.get("/runs")
+def list_runs(
+    request: Request,
+    project_id: str | None = Query(default=None, max_length=40, description="按项目过滤（经任务归属）"),
+    status: str | None = Query(
+        default=None,
+        max_length=16,
+        description="按运行状态过滤：queued / running / completed / failed / cancelled",
+    ),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """查询运行列表（契约 §3.5）：`created_at desc, id desc` 稳定排序。
+
+    `project_id` 通过 `RunRow.task_id -> TaskRow.project_id` 过滤，无任务或未知项目的运行不返回；
+    `total` 是应用过滤后、`limit` 之前的匹配总数。列表项与 `GET /api/runs/{run_id}` 同形。
+    """
+    store = get_store(request)
+    if status is not None and status not in _RUN_STATUSES:
+        allowed = ", ".join(_RUN_STATUSES)
+        raise InvalidInputError(
+            f"未知运行状态 {status!r}（可选：{allowed}）",
+            details={"field": "status", "value": status, "allowed": list(_RUN_STATUSES)},
+        )
+
+    conditions = []
+    if project_id:
+        project_task_ids = select(TaskRow.id).where(TaskRow.project_id == project_id)
+        conditions.append(RunRow.task_id.in_(project_task_ids))
+    if status is not None:
+        conditions.append(RunRow.status == status)
+
+    with store._session() as session:
+        count_stmt = select(func.count()).select_from(RunRow)
+        if conditions:
+            count_stmt = count_stmt.where(*conditions)
+        total = int(session.scalar(count_stmt) or 0)
+
+        stmt = select(RunRow)
+        if conditions:
+            stmt = stmt.where(*conditions)
+        rows = list(session.scalars(stmt.order_by(RunRow.created_at.desc(), RunRow.id.desc()).limit(limit)))
+        executions_by_run, attempts_by_execution = _load_case_executions(session, [row.id for row in rows])
+        items = [_run_to_api(row, executions_by_run.get(row.id, []), attempts_by_execution) for row in rows]
+    return {"items": items, "total": total}
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, request: Request) -> dict[str, Any]:
     """查询运行状态、聚合摘要与 case_executions（含 attempts / verdict_id）。"""
@@ -441,58 +566,5 @@ def get_run(run_id: str, request: Request) -> dict[str, Any]:
         run_row = session.get(RunRow, run_id)
         if run_row is None:
             raise NotFoundError("run", run_id)
-        execution_rows = list(
-            session.scalars(
-                select(CaseExecutionRow)
-                .where(CaseExecutionRow.run_id == run_id)
-                .order_by(CaseExecutionRow.id)
-            )
-        )
-        execution_ids = [row.id for row in execution_rows]
-        attempts_by_execution: dict[str, list[AttemptRow]] = {}
-        if execution_ids:
-            attempts = list(
-                session.scalars(
-                    select(AttemptRow)
-                    .where(AttemptRow.case_execution_id.in_(execution_ids))
-                    .order_by(AttemptRow.case_execution_id, AttemptRow.attempt_no)
-                )
-            )
-            for attempt in attempts:
-                attempts_by_execution.setdefault(attempt.case_execution_id, []).append(attempt)
-
-        if execution_rows:
-            summary = _summarize_statuses([row.status for row in execution_rows])
-        else:
-            # 兼容 MS2 旧路径（无 CaseExecutionRow 的 Run）：沿用已存摘要。
-            summary = dict(_loads(run_row.summary_json, {}))
-
-        case_executions = []
-        for execution in execution_rows:
-            attempts = attempts_by_execution.get(execution.id, [])
-            case_executions.append(
-                {
-                    "id": execution.id,
-                    "case_id": execution.case_id,
-                    "case_version": execution.case_version,
-                    "priority": execution.priority,
-                    "status": execution.status,
-                    "flaky": bool(execution.flaky),
-                    "attempts": [_attempt_to_api(attempt) for attempt in attempts],
-                    "verdict_id": execution.verdict_id,
-                }
-            )
-
-        return {
-            "run_id": run_row.id,
-            "task_id": run_row.task_id,
-            "manifest_id": run_row.manifest_id,
-            "env": run_row.env,
-            "status": run_row.status,
-            "summary": summary,
-            "cost_usd": float(run_row.cost_usd or 0.0),
-            "created_at": _iso(run_row.created_at),
-            "started_at": _iso(run_row.started_at),
-            "ended_at": _iso(run_row.ended_at),
-            "case_executions": case_executions,
-        }
+        executions_by_run, attempts_by_execution = _load_case_executions(session, [run_id])
+        return _run_to_api(run_row, executions_by_run.get(run_id, []), attempts_by_execution)

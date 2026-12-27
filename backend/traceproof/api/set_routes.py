@@ -1,6 +1,6 @@
 """测试集（集合）API（G4-3，工作包 T4-6）。
 
-端点（对齐 `docs/ms4-api-contract.md` §2 / §3.3）：
+端点（对齐 `docs/contracts/ms4-api-contract.md` §2 / §3.3）：
 
 - `GET /api/sets`：按 `project_id` / `kind` / `status` 过滤（`archived` 可查询）→ `{items, total}`；
 - `POST /api/sets`（201）：创建集合（静态只存 `test_set_ref`；动态只存 `test_set_rule`）；

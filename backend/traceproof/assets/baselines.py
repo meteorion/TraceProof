@@ -1,6 +1,6 @@
 """基线（I4）与清单差异（G4-4，工作包 T4-7）。
 
-契约（`docs/ms4-api-contract.md` §3.4）：
+契约（`docs/contracts/ms4-api-contract.md` §3.4）：
 
 - 基线只指向某份已存在的运行清单（`manifest_id`），不复制用例 / 集合内容；
 - `manifest_id` 不存在 → `404 not_found`；

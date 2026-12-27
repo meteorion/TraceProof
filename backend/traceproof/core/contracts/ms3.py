@@ -1,6 +1,6 @@
 """MS3 API 契约（冻结面）：项目 / 来源 / 候选确认 / CaseSpec 草稿 / 编译 / 模型内部调用。
 
-这些模型是 `docs/ms3-api-contract.md` 的可执行对应物；各后端 lane 直接复用，
+这些模型是 `docs/contracts/ms3-api-contract.md` 的可执行对应物；各后端 lane 直接复用，
 不要各自复制或改名。它们不进入 `schema_export.SCHEMA_MODELS`（v0 公共契约保持 13 项）。
 """
 

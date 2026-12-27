@@ -1,6 +1,6 @@
 """G3-5 browser-use Adapter（探索取证薄版，T3-3）。
 
-职责边界（与 `docs/ms3-api-contract.md` §1.3 / §6.1 对齐）：
+职责边界（与 `docs/contracts/ms3-api-contract.md` §1.3 / §6.1 对齐）：
 
 - **有界执行**：步数（`ExplorePlan.max_steps`）与时间（`ExplorePlan.time_budget_s`）双预算；
   超限即停并返回已收集证据，`status` 取 `budget_exhausted`（或 `failed` / `skipped`）且带
@@ -477,7 +477,7 @@ def _default_driver_factory() -> ExploreDriver:
 class BrowserUseExplorerAdapter:
     """browser-use 探索 Adapter（可注入驱动 / 网关 / 时钟）。
 
-    与 `docs/multi-agent-execution-plan.md` T3-3 对齐：`explore()` 永不抛异常（返回
+    与 `docs/plan/multi-agent-execution-plan.md` T3-3 对齐：`explore()` 永不抛异常（返回
     `status=failed/skipped/budget_exhausted` + `reason`）；`discover_candidates()` 需要网关时
     只走 `ModelGateway.complete`，预算触顶的 `BudgetExceeded` 不吞、冒泡给编排层。
     """

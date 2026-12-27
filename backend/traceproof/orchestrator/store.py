@@ -983,11 +983,19 @@ class OrchestrationStore(EvidenceReportMixin):
             stmt = stmt.limit(limit)
             return [_human_to_dict(row) for row in session.scalars(stmt)]
 
-    def list_tasks(self, *, status: TaskStatus | str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    def list_tasks(
+        self,
+        *,
+        status: TaskStatus | str | None = None,
+        project_id: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
         with self._session() as session:
             stmt = select(TaskRow).order_by(TaskRow.created_at.desc(), TaskRow.id.desc())
             if status is not None:
                 stmt = stmt.where(TaskRow.status == TaskStatus(status).value)
+            if project_id:
+                stmt = stmt.where(TaskRow.project_id == project_id)
             rows = list(session.scalars(stmt.limit(limit)))
             out: list[dict[str, Any]] = []
             for row in rows:

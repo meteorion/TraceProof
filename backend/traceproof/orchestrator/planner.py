@@ -1,4 +1,4 @@
-"""按任务类型生成阶段模板与确认去向（MS1，对齐 `docs/task-orchestration-plan.md` §4）。
+"""按任务类型生成阶段模板与确认去向（MS1，对齐 `docs/design/architecture.md` 附录 E §4）。
 
 Phase 0 只启用 `generate` / `regression` / `eval`；其它任务类型创建时直接拒绝。
 阶段的人工节点用 `human_kind` 标记：worker 遇到这类阶段会创建 `HumanTask` 并让任务停在

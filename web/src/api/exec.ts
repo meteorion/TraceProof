@@ -1,20 +1,20 @@
 /**
  * 执行中心 API（MS4 / T4-5 G4-6b）：运行、测试集规划、基线差异与 mock 数据。
  *
- * 契约：`docs/ms4-api-contract.md` §3.3（测试集）/ §3.4（基线 diff）/ §3.5（运行）。
- * 真实调用统一经 `./client` 的 `api`（`api.request` 的薄封装）；后端尚未接线
- * （501 `ms4_not_implemented`、路由 404/405、网络不可达）时按接口族自动降级为
- * 内存 mock，并在 `getExecDataSource()` 暴露当前运行数据源：
+ * 契约：`docs/contracts/ms4-api-contract.md` §3.3（测试集）/ §3.4（基线 diff）/ §3.5（运行）。
+ * 真实调用统一经 `./client` 的 `api`（`api.request` 的薄封装）。默认只使用真实 API，
+ * 任何真实错误都原样抛给页面展示与重试，不做静默降级；仅当 URL 显式带 `?mock=1`
+ * 或 `?mock=true` 时进入只读演示模式（本地 mock 数据，不提供写入口），由
+ * `getExecDataSource()` 暴露当前数据源：
  * - api：页面只读复用 `./sse.ts` 的 `useEventStream`，并辅以低频轮询；
- * - mock：`advanceMockRuns()` 由页面定时器推进，并产出 CORE_EVENTS 风格事件。
+ * - mock：仅显式演示模式下由页面定时器推进展示，不触发任何真实写请求。
  *
- * 契约缺口（mock 先行）：
- * - 契约未定义运行列表查询，这里尝试 `GET /api/runs`（`{items,total}`），
- *   404/405/501/不可达时降级为 mock 列表；
- * - 契约未定义“集合 → 上一个基线清单号 / 预估成本”查询：mock 直接提供；
- *   真实模式只用 `GET /api/sets/{set_id}/resolve` 的解析条目数，基线与成本为占位/估算；
- * - 契约 `GET /api/runs/{run_id}` 未含集合展示字段，mock 补充 `set_id/set_name/set_kind`
- *   与耗时/时间字段（均为可选，真实后端缺省时页面显示 `—`）。
+ * 契约说明：
+ * - 运行列表查询为 `GET /api/runs?limit=&project_id=&status=`（`{items,total}`）；
+ * - 集合列表查询为 `GET /api/sets?project_id=`；
+ * - 契约未定义“集合 → 上一个基线清单号 / 预估成本”查询：真实模式只用
+ *   `GET /api/sets/{set_id}/resolve` 的解析条目数，基线与成本为占位/估算；
+ * - 契约 `GET /api/runs/{run_id}` 未含集合展示字段，真实后端缺省时页面显示 `—`。
  */
 
 import { ApiError, api, errorMessage } from './client'
@@ -251,24 +251,17 @@ export interface MockExecEvent {
 const MOCK_LATENCY_MS = 130
 const RUN_PARALLEL = 2
 const UNIT_CASE_COST_USD = 0.03
-const MOCK_DATE = '261226'
 
-const pad3 = (value: number): string => String(value).padStart(3, '0')
 const round4 = (value: number): number => Math.round(value * 10000) / 10000
 const nowIso = (): string => new Date().toISOString()
 
-// ---------------------------------------------------------------- 数据源 / 降级策略
+// ---------------------------------------------------------------- 数据源（默认真实 API，显式 mock 只读）
 
 export type ExecDataSource = 'api' | 'mock'
 
-type ExecFamily = 'runs' | 'sets'
-
 let forcedMock: boolean | null = null
 
-const degraded: Record<ExecFamily, boolean> = { runs: false, sets: false }
-
-let lastFallbackMessage: string | null = null
-
+/** 仅 URL 显式 `?mock=1` / `?mock=true` 时为 true；默认始终使用真实 API。 */
 function isForcedMock(): boolean {
   if (forcedMock !== null) return forcedMock
   forcedMock = false
@@ -283,40 +276,19 @@ function isForcedMock(): boolean {
   return forcedMock
 }
 
-/**
- * 当前“运行”数据源：一旦 `/api/runs` 族降级为 mock，会保持粘性直到 `retryExecApi()`，
- * 避免部分接口真实、部分接口 mock 混用导致列表/详情不一致。
- */
+/** 当前数据源：默认 `api`；仅显式 `?mock=1` 演示模式返回 `mock`（只读）。 */
 export function getExecDataSource(): ExecDataSource {
-  return isForcedMock() || degraded.runs ? 'mock' : 'api'
+  return isForcedMock() ? 'mock' : 'api'
 }
 
-/** 清除降级标记与 `?mock=1` 强制（页面“重试 API 接线”按钮使用）。 */
+/** 清除 `?mock` 参数缓存（不会触发任何降级，也不再存在粘性状态）。 */
 export function retryExecApi(): void {
-  forcedMock = false
-  degraded.runs = false
-  degraded.sets = false
-  lastFallbackMessage = null
+  forcedMock = null
 }
 
-/**
- * 仅当真实 API 曾失败并降级为 mock 时返回轻量提示；`?mock=1` 强制演示模式返回 null，
- * 避免正常演示布局出现调试说明。
- */
+/** 兼容旧调用点：静默降级已移除，不再产生回退提示。 */
 export function getExecFallbackMessage(): string | null {
-  if (isForcedMock() || !degraded.runs) return null
-  return lastFallbackMessage ?? '实时接口暂不可用，当前展示本地演示数据。'
-}
-
-function isUnwiredError(error: unknown, allowNotFound: boolean): boolean {
-  if (!(error instanceof ApiError)) return false
-  if (error.kind === 'aborted') return false
-  if (error.code === 'ms4_not_implemented') return true
-  if (error.status === 501 || error.status === 405) return true
-  if (error.kind === 'network' || error.kind === 'timeout') return true
-  if (error.kind === 'invalid_response') return true
-  if (allowNotFound && error.status === 404) return true
-  return false
+  return null
 }
 
 function mockDelay<T>(fn: () => T | Promise<T>): Promise<T> {
@@ -329,23 +301,6 @@ function mockDelay<T>(fn: () => T | Promise<T>): Promise<T> {
       }
     }, MOCK_LATENCY_MS)
   })
-}
-
-async function callFamily<T>(
-  family: ExecFamily,
-  real: () => Promise<T>,
-  mock: () => T | Promise<T>,
-  options: { allowNotFound?: boolean } = {},
-): Promise<T> {
-  if (isForcedMock() || degraded[family]) return mockDelay(() => mock())
-  try {
-    return await real()
-  } catch (error) {
-    if (!isUnwiredError(error, options.allowNotFound === true)) throw error
-    degraded[family] = true
-    lastFallbackMessage = `实时接口暂不可用（${errorMessage(error)}），当前展示本地演示数据。`
-    return mockDelay(() => mock())
-  }
 }
 
 // ---------------------------------------------------------------- mock 静态种子
@@ -1271,102 +1226,6 @@ function mockGetBaselineDiff(runId: string): BaselineDiff {
   }
 }
 
-function mockCreateRun(body: RunCreateRequest): RunCreateResponse {
-  const state = ensureMock()
-  const kindCount = ('set_id' in body ? 1 : 0) + ('manifest_id' in body ? 1 : 0) + ('case_ids' in body ? 1 : 0)
-  if (kindCount !== 1) {
-    throw new ApiError('必须且只能提供 set_id / manifest_id / case_ids 之一', { status: 422, code: 'validation_error' })
-  }
-  if (!isEnvAllowed(body.env)) {
-    throw new ApiError(`环境 ${body.env} 不在 MS4 允许范围（allow_real_env=false，仅允许 demo SUT）`, {
-      status: 422,
-      code: 'validation_error',
-      details: { env: body.env, allow_real_env: false },
-    })
-  }
-
-  let setId: string | null = null
-  let members: MemberRef[]
-  if ('set_id' in body) {
-    const set = getMockSet(body.set_id)
-    if (!set) {
-      throw new ApiError(`测试集不存在：${body.set_id}`, { status: 404, code: 'not_found' })
-    }
-    if (set.status === 'archived') {
-      throw new ApiError(`测试集 ${set.id} 已归档（archived），不可用于新运行`, {
-        status: 409,
-        code: 'invalid_state',
-        details: { set_id: set.id, status: set.status },
-      })
-    }
-    members = MOCK_SET_MEMBERS[set.id] ?? []
-    setId = set.id
-    if (!members.length) {
-      throw new ApiError(`测试集 ${set.id} 解析结果为空（0 条），无法创建运行`, {
-        status: 422,
-        code: 'validation_error',
-      })
-    }
-  } else if ('manifest_id' in body) {
-    const manifest = state.manifests.get(body.manifest_id)
-    if (!manifest) {
-      throw new ApiError(`清单不存在：${body.manifest_id}`, { status: 404, code: 'not_found' })
-    }
-    members = manifest.members
-    setId = manifest.set_id
-    if (!members.length) {
-      throw new ApiError(`清单 ${manifest.manifest_id} 为空，无法创建运行`, { status: 422, code: 'validation_error' })
-    }
-  } else {
-    const unique = [...new Set(body.case_ids)]
-    if (!unique.length) {
-      throw new ApiError('case_ids 不能为空', { status: 422, code: 'validation_error' })
-    }
-    const unknown = unique.find(caseId => !(caseId in CASE_VERSIONS))
-    if (unknown) {
-      throw new ApiError(`未知用例：${unknown}`, { status: 422, code: 'validation_error', details: { case_id: unknown } })
-    }
-    members = unique.map(currentMember)
-  }
-
-  state.manifestSeq += 1
-  const manifestId = `MAN-${MOCK_DATE}-${pad3(state.manifestSeq)}`
-  const createdAt = nowIso()
-  state.manifests.set(manifestId, { manifest_id: manifestId, set_id: setId, created_at: createdAt, members })
-  state.runSeq += 1
-  const runId = `RUN-${MOCK_DATE}-${pad3(state.runSeq)}`
-  const set = setId ? getMockSet(setId) : undefined
-  const cases = members.map((member) => buildQueuedCase(runId, manifestId, member))
-  const run: RunOut = {
-    run_id: runId,
-    task_id: `TASK-${MOCK_DATE}-${pad3(state.runSeq)}`,
-    manifest_id: manifestId,
-    env: body.env,
-    status: 'queued',
-    summary: summarizeCases(cases),
-    cost_usd: 0,
-    case_executions: cases,
-    set_id: setId,
-    set_name: set?.name ?? null,
-    set_kind: set?.kind ?? null,
-    created_at: createdAt,
-    started_at: null,
-    ended_at: null,
-    duration_ms: null,
-    error: null,
-    run_type: typeFromHints(setId, set?.name ?? null),
-    trigger: 'manual',
-  }
-  state.runs.push(run)
-  pushEvent(
-    state,
-    runId,
-    'run.manifest.created',
-    `清单 ${manifestId} 已生成：${members.length} 条用例${setId ? `（集合 ${setId}）` : '（自定义 case_ids）'}`,
-  )
-  return { run_id: runId, manifest_id: manifestId, task_id: run.task_id, status: 'queued', created_at: createdAt }
-}
-
 // ---------------------------------------------------------------- 导出的查询辅助
 
 export function summarizeCases(cases: CaseExecutionOut[]): RunSummary {
@@ -1688,32 +1547,27 @@ export function deriveFlakyCases(runs: RunOut[]): FlakyItem[] {
       isolated_days: 3,
     }))
     .sort((a, b) => b.flaky_rate_pct - a.flaky_rate_pct || a.case_id.localeCompare(b.case_id))
-  // 真实 API 已有 flaky 明细时只展示真实数据；mock / 降级 / API 缺失明细时用导出样例兜底。
-  if (!isForcedMock() && !degraded.runs && fromRuns.length > 0) return fromRuns
+  // 真实 API 模式只展示真实数据（缺失则为空，不再混入样例）；仅显式演示模式补充样例。
+  if (!isForcedMock()) return fromRuns
   const have = new Set(fromRuns.map(item => item.case_id))
   return [...fromRuns, ...MOCK_FLAKY_CASES.filter(item => !have.has(item.case_id))].sort(
     (a, b) => b.flaky_rate_pct - a.flaky_rate_pct || a.case_id.localeCompare(b.case_id),
   )
 }
 
-// ---------------------------------------------------------------- 真实端点封装（带降级）
+// ---------------------------------------------------------------- 端点封装（显式 mock 只读演示，默认真实 API）
 
-export function listSets(signal?: AbortSignal): Promise<TestSetList> {
-  return callFamily(
-    'sets',
-    () => api.get<TestSetList>('/sets', { signal }),
-    () => mockListSets(),
-    { allowNotFound: true },
-  )
+export function listSets(projectId: string | null, signal?: AbortSignal): Promise<TestSetList> {
+  if (isForcedMock()) return mockDelay(() => mockListSets())
+  return api.get<TestSetList>('/sets', {
+    query: { project_id: projectId ?? undefined },
+    signal,
+  })
 }
 
 export function resolveTestSet(setId: string, signal?: AbortSignal): Promise<SetResolveOut> {
-  return callFamily(
-    'sets',
-    () => api.get<SetResolveOut>(`/sets/${encodeURIComponent(setId)}/resolve`, { signal }),
-    () => mockResolveSet(setId),
-    { allowNotFound: true },
-  )
+  if (isForcedMock()) return mockDelay(() => mockResolveSet(setId))
+  return api.get<SetResolveOut>(`/sets/${encodeURIComponent(setId)}/resolve`, { signal })
 }
 
 /**
@@ -1721,8 +1575,8 @@ export function resolveTestSet(setId: string, signal?: AbortSignal): Promise<Set
  * 契约暂无“上一个基线 / 预估成本”查询，真实来源下分别显示占位与估算。
  */
 export async function getRunPlanning(setId: string, signal?: AbortSignal): Promise<RunPlanning> {
+  if (isForcedMock()) return mockDelay(() => mockPlanning(setId))
   const resolved = await resolveTestSet(setId, signal)
-  if (isForcedMock() || degraded.sets) return mockPlanning(setId)
   const members = Array.isArray(resolved.members) ? resolved.members : []
   const warnings = [...(resolved.warnings ?? [])]
   warnings.push('契约暂无“集合 → 上一个基线清单号 / 预估成本”查询：基线留空，预估成本按 0.03 USD/条估算')
@@ -1738,35 +1592,29 @@ export async function getRunPlanning(setId: string, signal?: AbortSignal): Promi
   }
 }
 
-/** 契约未定义运行列表：尝试 `GET /api/runs`，未接线时降级 mock。 */
-export function listRuns(signal?: AbortSignal): Promise<RunList> {
-  return callFamily(
-    'runs',
-    async () => {
-      const result = await api.get<RunList>('/runs', { signal })
-      if (!result || !Array.isArray(result.items)) {
-        throw new ApiError('运行列表响应格式不符（缺少 items）', {
-          status: 200,
-          code: 'invalid_response',
-          kind: 'invalid_response',
-        })
-      }
-      return {
-        items: result.items,
-        total: typeof result.total === 'number' ? result.total : result.items.length,
-      }
-    },
-    () => mockListRuns(),
-    { allowNotFound: true },
-  )
+/** `GET /api/runs?limit=200&project_id=`；真实错误原样抛出，供页面展示与重试。 */
+export async function listRuns(projectId: string | null, signal?: AbortSignal): Promise<RunList> {
+  if (isForcedMock()) return mockDelay(() => mockListRuns())
+  const result = await api.get<RunList>('/runs', {
+    query: { project_id: projectId ?? undefined, limit: 200 },
+    signal,
+  })
+  if (!result || !Array.isArray(result.items)) {
+    throw new ApiError('运行列表响应格式不符（缺少 items）', {
+      status: 200,
+      code: 'invalid_response',
+      kind: 'invalid_response',
+    })
+  }
+  return {
+    items: result.items,
+    total: typeof result.total === 'number' ? result.total : result.items.length,
+  }
 }
 
 export function getRun(runId: string, signal?: AbortSignal): Promise<RunOut> {
-  return callFamily(
-    'runs',
-    () => api.get<RunOut>(`/runs/${encodeURIComponent(runId)}`, { signal }),
-    () => mockGetRun(runId),
-  )
+  if (isForcedMock()) return mockDelay(() => mockGetRun(runId))
+  return api.get<RunOut>(`/runs/${encodeURIComponent(runId)}`, { signal })
 }
 
 function buildIdempotencyKey(body: RunCreateRequest): string {
@@ -1778,32 +1626,15 @@ function buildIdempotencyKey(body: RunCreateRequest): string {
   return `exec-${scope}-${random}`
 }
 
+/** 创建运行：始终调用真实 `POST /api/runs`，任何错误原样抛出、绝不回退 mock。 */
 export function createRun(body: RunCreateRequest): Promise<RunCreateResponse> {
-  return callFamily(
-    'runs',
-    () => api.post<RunCreateResponse>('/runs', body, { idempotencyKey: buildIdempotencyKey(body) }),
-    () => mockCreateRun(body),
-  )
+  return api.post<RunCreateResponse>('/runs', body, { idempotencyKey: buildIdempotencyKey(body) })
 }
 
-/**
- * 基线差异：运行族处于 mock 时走 mock 计算；运行族来自真实 API 时不混用 mock 差异，
- * 若 diff 接口尚未接线则抛出明确的不可用错误。
- */
+/** 基线差异：仅显式演示模式走 mock 计算；真实模式原样抛出接口错误。 */
 export function getBaselineDiff(runId: string, signal?: AbortSignal): Promise<BaselineDiff> {
-  if (isForcedMock() || degraded.runs) return mockDelay(() => mockGetBaselineDiff(runId))
-  return api.get<BaselineDiff>(`/runs/${encodeURIComponent(runId)}/baseline-diff`, { signal }).catch((error: unknown) => {
-    if (error instanceof ApiError && isUnwiredError(error, true)) {
-      throw new ApiError('基线差异接口尚未接线或不可达（运行数据来自真实 API，未混用 mock 差异）', {
-        status: error.status,
-        code: 'baseline_diff_unavailable',
-        kind: 'http',
-        details: error.details,
-        traceId: error.traceId,
-      })
-    }
-    throw error
-  })
+  if (isForcedMock()) return mockDelay(() => mockGetBaselineDiff(runId))
+  return api.get<BaselineDiff>(`/runs/${encodeURIComponent(runId)}/baseline-diff`, { signal })
 }
 
 // ---------------------------------------------------------------- 快捷范围入口（原型「测试类型与入口」4 卡）

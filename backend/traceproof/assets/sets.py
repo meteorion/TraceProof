@@ -1,6 +1,7 @@
 """测试集（集合）领域服务与纯函数（T4-6 / G4-3）。
 
-对齐 ``docs/ms4-api-contract.md`` §2 / §3.3 / §4 与 ``docs/multi-agent-execution-plan.md`` T4-6：
+对齐 ``docs/contracts/ms4-api-contract.md`` §2 / §3.3 / §4
+与 ``docs/plan/multi-agent-execution-plan.md`` T4-6：
 
 - 静态集只存 ``test_set_ref`` 引用（不复制用例、不升用例版本）；动态集只存
   ``test_set_rule`` 规则树（``filter`` / ``ref`` / ``union`` / ``diff``），保存时校验形状、

@@ -3,8 +3,10 @@
  * 三块只读内容：① 种子缺陷基准的最新指标结果（6 项指标 + 阈值提示）；
  * ② 最近评测列表与选中详情（metric_items 表 + config 快照）；
  * ③ 模型与版本信息（EvalModelInfo，不含密钥字段）。
- * 后端 T5-5 评测接口已接入；api/eval.ts 仅在显式 `?mock=1` 或网络/服务端 5xx
- * 时降级到 mock 并明确标注“演示数据”。运行通过 API/CLI 发起，本页只读展示。
+ * 后端 T5-5 评测接口已接入；api/eval.ts 仅在显式 `?mock=1|true` 时使用本地演示数据，
+ * 真实请求失败（网络 / 404 / 5xx）会在页面展示错误与重试，不自动降级。
+ * 评测是平台级 `seed-demo` 基准：后端 EvalRunRow 无项目归属，本页只展示当前项目
+ * 上下文作参考，不按项目过滤、不伪造项目级数据。运行通过 API/CLI 发起，本页只读。
  */
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -13,7 +15,6 @@ import {
   formatMetricDetails,
   formatMetricValue,
   getEvalDataSource,
-  getEvalFallbackMessage,
   getEvalModelInfo,
   getEvalRunDetail,
   listEvalRuns,
@@ -31,6 +32,7 @@ import {
 } from '../api/eval'
 import { ApiError } from '../api/client'
 import { readApiError, type ApiErrorInfo } from '../api/projects'
+import { useProject } from '../context/ProjectContext'
 import '../styles/eval.css'
 
 // ---------------------------------------------------------------- 展示映射 / 工具
@@ -162,7 +164,7 @@ function detailMetricItems(detail: EvalRunDetail): { items: EvalMetric[]; derive
 function SourceBadge({ source }: { source: EvalDataSource | null }) {
   if (!source) return null
   return source === 'mock' ? (
-    <span className="badge b-cv" title="真实接口不可用，当前展示本地 mock 演示数据">
+    <span className="badge b-cv" title="显式 ?mock=1|true 演示模式：展示本地 mock 演示数据">
       演示数据
     </span>
   ) : (
@@ -351,6 +353,11 @@ function ModelInfoBlock({ info }: { info: EvalModelInfo }) {
 // ---------------------------------------------------------------- 页面
 
 export function EvalPage() {
+  const {
+    currentProject,
+    status: projectStatus,
+    error: projectError,
+  } = useProject()
   const [runs, setRuns] = useState<EvalRunSummary[] | null>(null)
   const [runsLoading, setRunsLoading] = useState(true)
   const [runsError, setRunsError] = useState<ApiErrorInfo | null>(null)
@@ -363,7 +370,6 @@ export function EvalPage() {
     runs: EvalDataSource | null
     modelInfo: EvalDataSource | null
   } | null>(null)
-  const [fallbackMessage, setFallbackMessage] = useState<string | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -372,11 +378,10 @@ export function EvalPage() {
   const [detailError, setDetailError] = useState<ApiErrorInfo | null>(null)
   const [detailTick, setDetailTick] = useState(0)
 
-  /** 清除降级标记并重新请求列表/模型信息（只读操作，无写入）。 */
+  /** 清除显式演示模式覆盖并重新请求列表/模型信息（只读操作，无写入）。 */
   const retryAll = (): void => {
     retryEvalApi()
     setSources(null)
-    setFallbackMessage(null)
     setReloadTick(tick => tick + 1)
   }
 
@@ -384,7 +389,7 @@ export function EvalPage() {
     setDetailTick(tick => tick + 1)
   }
 
-  // 列表 + 模型信息并行加载；补齐数据源与降级提示。
+  // 列表 + 模型信息并行加载；补齐数据源标记。
   useEffect(() => {
     let cancelled = false
     const controller = new AbortController()
@@ -393,7 +398,6 @@ export function EvalPage() {
     setRunsError(null)
     setModelLoading(true)
     setModelError(null)
-    setFallbackMessage(null)
 
     void (async () => {
       const [runsResult, modelResult] = await Promise.allSettled([
@@ -433,7 +437,6 @@ export function EvalPage() {
         modelInfo:
           modelResult.status === 'fulfilled' || modelDataSource === 'mock' ? modelDataSource : null,
       })
-      setFallbackMessage(getEvalFallbackMessage())
     })()
 
     return () => {
@@ -483,6 +486,13 @@ export function EvalPage() {
   const modelSource = sources?.modelInfo ?? null
   const isMock = runsSource === 'mock' || modelSource === 'mock'
   const allLive = runsSource === 'api' && modelSource === 'api'
+  const projectLabel = currentProject
+    ? `${currentProject.name}（${currentProject.id}）`
+    : projectStatus === 'loading'
+      ? '正在加载项目…'
+      : projectStatus === 'error'
+        ? `项目列表加载失败（${projectError ?? '未知错误'}）`
+        : '暂无项目'
 
   return (
     <div className="eval-page">
@@ -491,6 +501,7 @@ export function EvalPage() {
           <h1 className="page-title">评测与设置</h1>
           <p className="page-sub">
             种子缺陷基准的最新结果、最近评测与模型版本信息；运行由 API/CLI 发起，本页只读展示。
+            {' '}当前项目：{projectLabel}
           </p>
         </div>
         <div className="head-actions">
@@ -506,21 +517,30 @@ export function EvalPage() {
         </div>
       </div>
 
+      <div className="eval-demo" role="status">
+        <span className="badge b-info">平台级</span>
+        <div className="eval-demo-body">
+          <div className="eval-demo-title">平台级基准（不随项目隔离）</div>
+          <p className="eval-demo-text">
+            评测为平台级 <span className="mono">seed-demo</span> 基准：后端评测运行不带项目归属，
+            本页数据不按当前项目过滤。当前项目上下文：{projectLabel}（仅作展示，不影响评测数据）。
+          </p>
+        </div>
+      </div>
+
       {sources && isMock ? (
         <div className="eval-demo" role="status">
           <span className="badge b-cv">DEMO</span>
           <div className="eval-demo-body">
             <div className="eval-demo-title">演示数据 · 本地 mock fixture</div>
             <p className="eval-demo-text">
-              {fallbackMessage ??
-                '当前为显式演示模式（?mock=1），页面展示本地 mock fixture；去掉 mock 参数或点击“重试 API”即可切回真实接口。'}
+              当前为显式演示模式（?mock=1|true），页面展示本地 mock fixture；去掉 mock 参数或点击“改用实时 API”即可切回真实接口。
+              演示数据仅用于界面展示，不代表真实评测结论。
             </p>
           </div>
-          {fallbackMessage ? (
-            <button type="button" className="btn sm" onClick={retryAll}>
-              重试 API 接线
-            </button>
-          ) : null}
+          <button type="button" className="btn sm" onClick={retryAll}>
+            改用实时 API
+          </button>
         </div>
       ) : null}
 

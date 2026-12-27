@@ -1,13 +1,13 @@
 # TraceProof 多智能体并行开发执行计划
 
 > 制定日期：2026-12-26
-> 唯一验收真源：`docs/project-execution-plan.md`（里程碑、G 编号、门禁、WBS 验收标准均不修改；本文件只做并行编排）
-> 架构参考：`docs/architecture-optimization-v0.3.md`、`docs/task-orchestration-plan.md`、`docs/spike-g0-6-report.md`
+> 唯一验收真源：`docs/plan/project-execution-plan.md`（里程碑、G 编号、门禁、WBS 验收标准均不修改；本文件只做并行编排）
+> 架构参考：`docs/design/architecture.md`（含任务编排附录 E）、`docs/reports/spike-g0-6-report.md`
 
 ## 0. 结论摘要
 
 - **当前基线（2026-12-27，T6-6 收口）**：MS0–MS6 全部实现并已提交；最终发布 commit 带本地 tag **`v0.1.0`**（带偏差发布，demo/本地单用户范围）。最终 HEAD 复验：`ruff check`/`format --check` 通过（224 files）、unit+contract+golden **1259 passed**、integration **148 passed**、V8 定向 **84 passed**（0 skipped）、contracts export check 13 项、web `typecheck`/`build` 通过、`e2e_smoke.py` PASS（`version=0.1.0`、8 路由）、`audit verify` 213/96 OK；`doctor` 带 `AI_DASHSCOPE_API_KEY` 时 7/7（独立校验 shell 未带该变量时 model 项 FAIL）。G0/G1/G2/G3/G4/G5 门禁已勾；G6 第 2/4/5 项已勾，第 1/3 项因新机冷启动未实测保留未勾。
-- **剩余工作量**：Phase 0 收口已完成并打带偏差 tag；剩余进入 Phase 1（真实新机/容器/CI 基线、真实环境接入、模型生成质量、缺陷注入与运维韧性），按 [retrospective-v0.1.md](./retrospective-v0.1.md) §5–§6 的 M0（发布收口已执行）/M1–M4 排期推进。
+- **剩余工作量**：Phase 0 收口已完成并打带偏差 tag；剩余进入 Phase 1（真实新机/容器/CI 基线、真实环境接入、模型生成质量、缺陷注入与运维韧性），按 [v0.1.0 复盘与 Phase 1 排期](../release/v0.1.0.md#retrospective) §5–§6 的 M0（发布收口已执行）/M1–M4 排期推进。
 - **并行策略**：
   1. 每个里程碑先做一次短前置（`T*-P0`：迁移、依赖、路由骨架、接口契约冻结、fixture、CLI 桩），把所有共享文件一次性定型，消灭多智能体写冲突；
   2. 里程碑内按“文件所有权互不重叠”的 lane 并发执行，同一消息并发派发；
@@ -56,7 +56,7 @@
 | `backend/traceproof/orchestrator/*` | 各里程碑指定单 owner（见任务卡） | 其余 lane 只读；跨模块调用走服务接口 |
 | `web/src/api/client.ts`、`web/src/router/routes.ts`、`web/src/index.css` | Integrator | 页面样式由各页面 TSX 直接 `import '../styles/xxx.css'`，不改 `index.css`；已有路由对应页面已存在，不改 `routes.ts` |
 | `web/src/pages/<页面>.tsx` + 对应 `web/src/api/<domain>.ts` + `web/src/styles/<domain>.css` | 单个前端 lane | 一个页面只归一个 lane；两个前端 lane 不共享这些文件 |
-| `docs/multi-agent-execution-plan.md`（本文件） | Integrator | 任务状态/决策由 Integrator 更新 |
+| `docs/plan/multi-agent-execution-plan.md`（本文件） | Integrator | 任务状态/决策由 Integrator 更新 |
 
 ### 2.2 测试与运行隔离（避免并发互相干扰）
 
@@ -115,7 +115,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 
 ## 4. 任务卡
 
-> 以下每张任务卡均以 `docs/project-execution-plan.md` 对应 G 条目的验收标准为准；此处只补充并行拆分、文件所有权、依赖与命令。时间均为粗估。
+> 以下每张任务卡均以 `docs/plan/project-execution-plan.md` 对应 G 条目的验收标准为准；此处只补充并行拆分、文件所有权、依赖与命令。时间均为粗估。
 
 ### Wave 0 — MS2 收尾（串行）
 
@@ -142,8 +142,8 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 - **owner/档位**：Integrator / high
 - **依赖**：T0-1
 - **工作内容**：
-  1. **迁移 0003_ms3**（唯一 revision）：按 `docs/architecture-optimization-v0.3.md` §4.3 与 MS3 WBS 落表：`project`、`application`、`environment`、`credential_ref`、`source`、候选/确认点持久化、CaseSpec 草稿/评审/版本/stale 状态、模型调用记账表（如 `model_usage`，供 G3-1 预算与记账）；同步 `db/models.py`；验证新库 `upgrade head` 与已有库升级。
-  2. **依赖与配置**：`backend/pyproject.toml` + `uv.lock` 添加 `openai`、`keyring`；按 `docs/spike-g0-6-report.md` 已验证版本**精确 pin** `browser-use`（并记录版本）；`config.toml`/`config.py` 预置 gateway（provider/base_url/model/超时/预算上限：单任务 $1、每日 $10）、keychain/secret 配置键。
+  1. **迁移 0003_ms3**（唯一 revision）：按 `docs/design/architecture.md` §4.3 与 MS3 WBS 落表：`project`、`application`、`environment`、`credential_ref`、`source`、候选/确认点持久化、CaseSpec 草稿/评审/版本/stale 状态、模型调用记账表（如 `model_usage`，供 G3-1 预算与记账）；同步 `db/models.py`；验证新库 `upgrade head` 与已有库升级。
+  2. **依赖与配置**：`backend/pyproject.toml` + `uv.lock` 添加 `openai`、`keyring`；按 `docs/reports/spike-g0-6-report.md` 已验证版本**精确 pin** `browser-use`（并记录版本）；`config.toml`/`config.py` 预置 gateway（provider/base_url/model/超时/预算上限：单任务 $1、每日 $10）、keychain/secret 配置键。
   3. **路由骨架**：新建并注册到 `api/app.py`：
      - `api/project_routes.py`（G3-2：projects/apps/envs/health/sources）
      - `api/decompose_routes.py`（G3-3：candidates/confirm）
@@ -151,11 +151,11 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
      - `api/compile_routes.py`（G3-6：compile/dry-run/commit）
      - `api/internal_routes.py`（G3-1：`POST /internal/model`，如需）
      统一复用 `api/errors.py` 的错误信封。
-  4. **接口与契约冻结**：产出 `docs/ms3-api-contract.md`：每个端点的请求/响应 JSON、状态码、错误信封；候选卡、确认动作、CaseSpec 草稿、评审动作、编译/dry-run/commit 的 Pydantic schema；`ModelGateway.complete(task_id, schema, messages, budget)` 接口及异常（如 `BudgetExceeded`）；**fake gateway fixture**（`backend/tests/fixtures/fake_gateway.py`）与样本 PRD/候选/草稿 fixture，供并行 lane 使用；前端 mock 数据结构约定。
+  4. **接口与契约冻结**：产出 `docs/contracts/ms3-api-contract.md`：每个端点的请求/响应 JSON、状态码、错误信封；候选卡、确认动作、CaseSpec 草稿、评审动作、编译/dry-run/commit 的 Pydantic schema；`ModelGateway.complete(task_id, schema, messages, budget)` 接口及异常（如 `BudgetExceeded`）；**fake gateway fixture**（`backend/tests/fixtures/fake_gateway.py`）与样本 PRD/候选/草稿 fixture，供并行 lane 使用；前端 mock 数据结构约定。
   5. **前端骨架**：确认 `SourcesPage.tsx`、`WorkbenchPage.tsx` 路由已存在；约定前端 lane 各自创建 `web/src/api/projects.ts`、`web/src/api/generation.ts` 和页面级 CSS，从页面 TSX 直接 import CSS。
   6. **CLI/Makefile 桩**：`cli.py` 增加 `traceproof task create --type generate` 所需参数校验/命令接线（或先建桩）；Makefile 增加 `eval-golden` 目标占位。
   7. **fixtures**：统一测试临时 DB/evidence dir 的 fixture；不写共享 `data/`。
-- **独占可写文件**：`backend/traceproof/db/models.py`、`backend/migrations/versions/0003_ms3_*.py`、`backend/pyproject.toml`、`backend/uv.lock`、`backend/traceproof/api/app.py`、上述新建路由文件、`backend/traceproof/config.py`、`config.toml`、`backend/traceproof/cli.py`、`backend/tests/fixtures/*`、`docs/ms3-api-contract.md`、`web/src/api/client.ts`（仅必要时）、`web/src/router/routes.ts`（仅必要时）、`Makefile`。
+- **独占可写文件**：`backend/traceproof/db/models.py`、`backend/migrations/versions/0003_ms3_*.py`、`backend/pyproject.toml`、`backend/uv.lock`、`backend/traceproof/api/app.py`、上述新建路由文件、`backend/traceproof/config.py`、`config.toml`、`backend/traceproof/cli.py`、`backend/tests/fixtures/*`、`docs/contracts/ms3-api-contract.md`、`web/src/api/client.ts`（仅必要时）、`web/src/router/routes.ts`（仅必要时）、`Makefile`。
 - **验收**：`make check` 通过；`alembic` 升级 head 通过；契约文档与 fixture 齐全；提交或作为可合并基线留给下一波。
 - **粗估**：1 天。
 
@@ -176,7 +176,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 - **依赖**：T3-P0
 - **独占可写文件**：`backend/traceproof/core/projects.py`、`backend/traceproof/core/secrets.py`、`backend/traceproof/generation/sources.py`、`backend/traceproof/api/project_routes.py`、`backend/tests/unit/test_projects*.py`、`backend/tests/unit/test_secrets*.py`、`backend/tests/unit/test_sources*.py`、相关集成测试
 - **必须实现**：project/application/environment CRUD + 健康检查（`POST /api/environments/{id}/health`）；密钥入 OS keychain（`keyring`），API 只写不读回、日志脱敏，提供 `get_secret` 接口给 gateway/工具层；PRD 粘贴/上传，解析章节/行号/原句锚点并持久化到 `source`；数据源配置最小版后端。
-- **验收**：定向单测/集成测试通过；`make check` 定向文件通过；密钥不出现在响应/日志（测试断言）；API 与 `docs/ms3-api-contract.md` 一致。
+- **验收**：定向单测/集成测试通过；`make check` 定向文件通过；密钥不出现在响应/日志（测试断言）；API 与 `docs/contracts/ms3-api-contract.md` 一致。
 - **粗估**：2 天。
 
 #### T3-3 G3-5 browser-use Adapter（探索取证薄版）
@@ -191,14 +191,14 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 - **owner/档位**：Frontend / high
 - **依赖**：T3-P0 契约冻结（可 mock 先行）；最终联调在 Wave 3.3
 - **独占可写文件**：`web/src/pages/SourcesPage.tsx`、`web/src/api/projects.ts`、`web/src/styles/sources.css`
-- **必须实现**：项目/应用/环境列表与表单、密钥只写输入、健康检查按钮与状态；不改 `client.ts`/`routes.ts`/`index.css`；API 类型对齐 `docs/ms3-api-contract.md`。
+- **必须实现**：项目/应用/环境列表与表单、密钥只写输入、健康检查按钮与状态；不改 `client.ts`/`routes.ts`/`index.css`；API 类型对齐 `docs/contracts/ms3-api-contract.md`。
 - **验收**：`pnpm --dir web typecheck` 通过；mock 状态下无阻塞；联调后端后功能可用。
 - **粗估**：1–1.5 天。
 
 #### T3-5 G3-8 黄金集与标定评估器（数据 + 评估逻辑；真实标定在 Wave 3.3 续）
 - **owner/档位**：Quality/Test / high
 - **依赖**：T3-P0；真实运行依赖 T3-1/T3-2/T3-6 与模型 key
-- **独占可写文件**：`examples/golden/*`（10–20 条 AC 黄金集）、`backend/traceproof/generation/golden_eval.py`、`backend/tests/golden/*`、`docs/g3-8-golden-report.md`
+- **独占可写文件**：`examples/golden/*`（10–20 条 AC 黄金集）、`backend/traceproof/generation/golden_eval.py`、`backend/tests/golden/*`、`docs/reports/g3-8-golden-report.md`
 - **必须实现**：黄金集含 AC 原文、引用锚点、预期候选覆盖、是否无依据 expected 标记；指标计算器：引用准确率、候选采纳率、空断言拦截率、无依据 expected 泄漏数；用合成 fixture 测试指标逻辑；在 Wave 3.1 完成数据与评估器单测，Wave 3.3 接真实拆解输出运行并出报告。
 - **验收**：数据格式校验/评估器单测通过；Wave 3.3 报告给出每指标数值并对比 MS3 门槛（引用准确率 ≥95%、空断言拦截 100%、无依据泄漏 0）。
 - **粗估**：1.5 天（数据+评估器）+ 0.5–1 天（真实标定，在 3.3）。
@@ -265,7 +265,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 - **工作内容**：
   1. **迁移 0004_ms4**：`case_entity`、`case_version`、`assertion_def`、`locator`、`test_set`、`test_set_ref`、`test_set_rule`、`baseline`、`case_execution`、`attempt`（若 MS2 尚无）等；同步 models；验证升级。
   2. **路由骨架**（注册到 `app.py`）：`api/case_routes.py`（G4-1）、`api/assertion_routes.py`（G4-2）、`api/set_routes.py`（G4-3）、`api/manifest_routes.py`（G4-4）、`api/run_routes.py`（G4-5）。
-  3. **契约冻结**：`docs/ms4-api-contract.md`（请求/响应、状态码、错误信封、集合求值输入输出、manifest/baseline 结构、run 结果结构）；fixtures：集合规则样例、用例版本样例、manifest/baseline 样例。
+  3. **契约冻结**：`docs/contracts/ms4-api-contract.md`（请求/响应、状态码、错误信封、集合求值输入输出、manifest/baseline 结构、run 结果结构）；fixtures：集合规则样例、用例版本样例、manifest/baseline 样例。
   4. **CLI/配置桩**：`traceproof run --set ... --start` 命令接线桩；runner 并发/重试/超时配置键（默认并行 2）在 `config.py`/`config.toml` 预置。
   5. **测试 fixture**：临时 SQLite/临时 cases-repo/临时 manifest。
 - **验收**：`make check` 通过；迁移可升级/回退；契约文档/fixture 就绪。
@@ -311,7 +311,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 - **owner/档位**：Frontend / high
 - **依赖**：T4-P0 契约（mock 先行）
 - **独占可写文件**：`web/src/pages/ExecPage.tsx`、`web/src/api/exec.ts`、`web/src/styles/exec.css`
-- **必须实现**：运行弹窗（选集合、环境、清单号/成本展示）；SSE 实时进度消费（只读复用 `api/sse.ts`，不改）；运行行展示清单号；报告绑定入口；与 `docs/ms4-api-contract.md` 对齐。
+- **必须实现**：运行弹窗（选集合、环境、清单号/成本展示）；SSE 实时进度消费（只读复用 `api/sse.ts`，不改）；运行行展示清单号；报告绑定入口；与 `docs/contracts/ms4-api-contract.md` 对齐。
 - **验收**：`pnpm --dir web typecheck` 通过；mock 完整；联调后 V6/V7 界面可用。
 - **粗估**：1.5–2 天。
 
@@ -368,7 +368,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
   1. **迁移 0005_ms5**：`seed_defect`、`eval_run`、`eval_metric`（及基准所需字段）；同步 models；验证升级。
   2. **依赖/配置**：沙箱配置键（镜像名、只读根、tmpfs、CPU/内存/超时、出网白名单、真实环境开关默认 `false`）；证据保留配置（全量 30 天、摘要 180 天、哈希长期）确认或补齐；`[model]` 配置状态确认。
   3. **路由/CLI/Makefile**：新建并注册 `api/eval_routes.py`（G5-3/G5-4）；`cli.py` 增加 `traceproof eval --benchmark seed-demo --start` 与证据清理命令（如 `traceproof evidence cleanup`）的桩/接线；替换 Makefile `bench` 占位为调用真实目标。
-  4. **契约/数据**：`docs/ms5-api-contract.md`（eval 运行/指标/模型版本只读信息、DTO）；fixture：基准结果样例；`examples/benchmark/` 骨架（与 demo SUT 的 8 个缺陷开关对应）；契约测试骨架。
+  4. **契约/数据**：`docs/contracts/ms5-api-contract.md`（eval 运行/指标/模型版本只读信息、DTO）；fixture：基准结果样例；`examples/benchmark/` 骨架（与 demo SUT 的 8 个缺陷开关对应）；契约测试骨架。
 - **验收**：`make check` 通过；迁移升级通过；CLI/Makefile 桩存在；契约文档就绪。
 - **粗估**：0.5–1 天。
 
@@ -387,7 +387,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 #### T5-2 G5-2 browser-use 版本锁定 + 契约测试
 - **owner/档位**：Runner/Test / high
 - **依赖**：T5-P0；读取 T5-1 产出的镜像（版本 pin 在 T3-P0 已精确锁定）
-- **独占可写文件**：`backend/tests/contract/test_browser_use_contract.py`、`docs/browser-use-upgrade.md`（升级演练/README 草稿）、`docker/runner.digest`（若采用独立 digest 记录文件）；镜像 pin/依赖修改提交给 Integrator
+- **独占可写文件**：`backend/tests/contract/test_browser_use_contract.py`、`docs/operations/browser-use-upgrade.md`（升级演练/README 草稿）、`docker/runner.digest`（若采用独立 digest 记录文件）；镜像 pin/依赖修改提交给 Integrator
 - **必须实现**：验证 `browser-use` 精确 patch pin + `uv.lock`；记录镜像 digest；Adapter 契约测试（含版本/接口断言）；升级演练步骤文档。
 - **验收**：契约测试通过；pin 与 digest 记录齐全；与 T5-1 协同完成（不改 T5-1 独占文件，如有冲突提给 Integrator）。
 - **粗估**：1 天。
@@ -404,7 +404,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 - **owner/档位**：Frontend / high
 - **依赖**：T5-P0 契约（mock 先行）；联调在 Wave 5.3
 - **独占可写文件**：`web/src/pages/EvalPage.tsx`、`web/src/api/eval.ts`、`web/src/styles/eval.css`
-- **必须实现**：基准结果/最近评测/模型与版本信息只读展示；对齐 `docs/ms5-api-contract.md`；不改共享文件。
+- **必须实现**：基准结果/最近评测/模型与版本信息只读展示；对齐 `docs/contracts/ms5-api-contract.md`；不改共享文件。
 - **验收**：`pnpm --dir web typecheck` 通过；联调后只读展示正常。
 - **粗估**：1–1.5 天。
 
@@ -415,7 +415,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 #### T5-5 G5-3 种子缺陷基准与指标
 - **owner/档位**：Quality/Backend / high
 - **依赖**：T5-1（沙箱）、G4-3/G4-4（已通过门禁）、G3-1（模型）
-- **独占可写文件**：`backend/traceproof/evaluation/*`（新包：benchmark 运行/指标）、`backend/traceproof/api/eval_routes.py`、`examples/benchmark/*`、`backend/tests/unit/test_benchmark*.py`、`backend/tests/integration/test_benchmark*.py`、`docs/g5-3-benchmark-report.md`
+- **独占可写文件**：`backend/traceproof/evaluation/*`（新包：benchmark 运行/指标）、`backend/traceproof/api/eval_routes.py`、`examples/benchmark/*`、`backend/tests/unit/test_benchmark*.py`、`backend/tests/integration/test_benchmark*.py`、`docs/reports/g5-3-benchmark-report.md`
 - **必须实现**：demo SUT 8 缺陷开关 + 回归集；`traceproof eval --benchmark seed-demo --start` 一键评测生成 `eval_run`/`eval_metric`：检出率/误报率/证据完整率/成本/人工耗时；同条件重复一致；记录模型/版本/镜像 digest。
 - **验收**：V9 指标达标（检出率 ≥70%、误报率 ≤10%、证据完整率 100%、重复一致）；命令输出与报告落盘。
 - **粗估**：2–3 天。
@@ -452,7 +452,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 ##### T6-2 G6-3 打包与运维
 - **owner/档位**：Docs/Infra / high
 - **依赖**：MS5 门禁；可与 T6-1 并行
-- **独占可写文件**：`docker/control.Dockerfile`、`scripts/` 下打包/安装/备份脚本（若需）、`docs/operations.md`（或 README 运维章节草稿）、`docs/known-limitations.md`；`Makefile` 由 Integrator 修改
+- **独占可写文件**：`docker/control.Dockerfile`、`scripts/` 下打包/安装/备份脚本（若需）、`docs/operations/operations.md`（或 README 运维章节草稿）、`docs/release/v0.1.0.md`；`Makefile` 由 Integrator 修改
 - **工作内容**：一键安装/启动；备份恢复说明；已知限制；按 README 在新机（干净临时环境）30 分钟内完成 `doctor` + demo 流程的可执行步骤与实测记录。
 - **验收**：新机/干净环境按步骤可在 30 分钟内完成 doctor + demo；打包脚本可复现；恢复步骤经过演练；与 G6-4 明确分工（README 最终合并由 T6-4 完成）。
 - **粗估**：1.5–2.5 天。
@@ -479,7 +479,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 ##### T6-5 G6-5 复盘
 - **owner/档位**：Quality/Reviewer 或 Integrator / low–high
 - **依赖**：T6-3
-- **独占可写文件**：`docs/retrospective-v0.1.md`
+- **独占可写文件**：`docs/release/v0.1.0.md`
 - **工作内容**：指标 vs 原定门槛对照；遗留 P1/P2 与风险归档；Phase 1 排期建议。
 - **验收**：复盘文档完整，遗留项有 owner/优先级/下一阶段建议。
 - **粗估**：0.5 天。
@@ -488,7 +488,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 
 ##### T6-6 MS6 最终门禁验收
 - **owner/档位**：Integrator / high
-- **动作**：逐条核对 `docs/project-execution-plan.md` §2.3 DoD；2 条旅程连续 3 次一致；新机 README 30 分钟 doctor + demo 实测记录；v0.1.0 tag 与文档同步；遗留清单归档与 Phase 1 排期确认；最终 `make check` + 全套测试/基准证据；提交并记录发布 commit/tag。
+- **动作**：逐条核对 `docs/plan/project-execution-plan.md` §2.3 DoD；2 条旅程连续 3 次一致；新机 README 30 分钟 doctor + demo 实测记录；v0.1.0 tag 与文档同步；遗留清单归档与 Phase 1 排期确认；最终 `make check` + 全套测试/基准证据；提交并记录发布 commit/tag。
 - **验收**：MS6 门禁全通过，无未勾选门禁项。
 - **粗估**：1 天。
 
@@ -496,7 +496,7 @@ MS6 试点与发布（门禁：DoD + 两条旅程×3 次一致 + 新机 30 分�
 
 ## 5. 接口与契约冻结（MS3+）
 
-> 详细请求/响应 JSON 在 `docs/ms3-api-contract.md`、`docs/ms4-api-contract.md`、`docs/ms5-api-contract.md` 由各 `T*-P0` 产出；本节冻结路由文件所有权与关键语义，避免多 lane 改同一文件。
+> 详细请求/响应 JSON 在 `docs/contracts/ms3-api-contract.md`、`docs/contracts/ms4-api-contract.md`、`docs/contracts/ms5-api-contract.md` 由各 `T*-P0` 产出；本节冻结路由文件所有权与关键语义，避免多 lane 改同一文件。
 
 ### 5.1 API 路由所有权（MS3 `T3-P0` 建立骨架）
 
@@ -620,10 +620,10 @@ make e2e           # MS6 前接入（按 G6 计划）
 - 仓库：E:\WorkSpace\GitHub\TraceProof（当前基线 commit：<hash>）
 - 已合并前置：<T*-P0 / 依赖任务>
 - 参考文档（只读）：
-  - docs/project-execution-plan.md（验收以对应 G 条目为准）
-  - docs/multi-agent-execution-plan.md（本任务卡 §...、文件所有权）
+  - docs/plan/project-execution-plan.md（验收以对应 G 条目为准）
+  - docs/plan/multi-agent-execution-plan.md（本任务卡 §...、文件所有权）
   - docs/ms*-api-contract.md（接口契约）
-  - docs/architecture-optimization-v0.3.md
+  - docs/design/architecture.md
 
 ### 目标与范围
 - 只实现：<G 目标摘要 + 关键验收点>
@@ -632,7 +632,7 @@ make e2e           # MS6 前接入（按 G6 计划）
 - 不执行 git commit；完成后返回改动清单、测试输出、已知限制。
 
 ### 关键约束
-- 不改 `docs/project-execution-plan.md` 的门禁/标准；
+- 不改 `docs/plan/project-execution-plan.md` 的门禁/标准；
 - 测试用 tmp_path/临时 DB，不写 backend/data/traceproof.db；
 - 不修改共享文件（如确需变更，在报告中提出，由 Integrator 修改）；
 - 遵守 AGENTS.md 全局规则（不空转、修复轮 ≤1）。
@@ -655,23 +655,91 @@ make e2e           # MS6 前接入（按 G6 计划）
 | 2026-12-26 | 规划 | 制定本多智能体并行计划 | 已按用户确认进入执行 |
 | 2026-12-26 | T0-1 | MS2 基线提交 `a07677c`（39 files, +9730/-93）；`ruff check`/`ruff format --check` 通过；unit+contract 429 passed；contracts export check 通过（13 schema）；`pnpm --dir web typecheck`/`build` 通过；integration 51 passed；G2-4 报告页冒烟 14/14 通过 | 修复集成测试子进程 Windows 管道编码（conftest 为子进程设置 `PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8`）；更新 MS1 测试对 schema head `0002_ms2_report` 和新表的断言 |
 | 2026-12-26 | T0-2 | 已知限制登记：报告页确认/否决/改判只追加审计，不自动 resolve `human_task`，任务停留 `human_confirm/waiting_human`；默认不顺手改 | 产品确认需要联动时单开 0.5 天任务，调用 `POST /api/human-tasks/{id}/resolve` 并处理重复审计语义 |
-| 2026-12-26 | T3-P0 | 提交 `c2806ba`：迁移 `0003_ms3_generation` + `ms3.py` 契约 + ModelGateway 冻结接口与 fake gateway fixture + 5 个路由骨架（注册到 `create_app`）+ 样本 PRD/候选/草稿 fixture + CLI generate 校验桩 + `eval-golden` 占位 + `docs/ms3-api-contract.md`；`make check` 等效检查通过（ruff、429 unit/contract、contracts export 13 个、web typecheck/build）；新库 upgrade→downgrade→upgrade 通过，已有库 `0002_ms2_report`→`0003_ms3_generation` 升级通过；integration 51 passed；新增契约冒烟 5 passed | `openai==2.54.0` / `keyring==25.7.0` pin；`browser-use==0.11.1` 已在 runner 组 pin；接口冻结与 lane 独占范围见 `docs/ms3-api-contract.md` §6/§8 |
+| 2026-12-26 | T3-P0 | 提交 `c2806ba`：迁移 `0003_ms3_generation` + `ms3.py` 契约 + ModelGateway 冻结接口与 fake gateway fixture + 5 个路由骨架（注册到 `create_app`）+ 样本 PRD/候选/草稿 fixture + CLI generate 校验桩 + `eval-golden` 占位 + `docs/contracts/ms3-api-contract.md`；`make check` 等效检查通过（ruff、429 unit/contract、contracts export 13 个、web typecheck/build）；新库 upgrade→downgrade→upgrade 通过，已有库 `0002_ms2_report`→`0003_ms3_generation` 升级通过；integration 51 passed；新增契约冒烟 5 passed | `openai==2.54.0` / `keyring==25.7.0` pin；`browser-use==0.11.1` 已在 runner 组 pin；接口冻结与 lane 独占范围见 `docs/contracts/ms3-api-contract.md` §6/§8 |
 | 2026-12-26 | T3 Wave 3.1 | 提交 `e4ee11c`（38 files, +11132/-15）：T3-1 ModelGateway（provider/runtime/schemas/usage + keyring 接密钥）、T3-2 项目/应用/环境/密钥/来源 + 24 路由 + 锚点解析、T3-3 browser-use 探索 Adapter + 候选去重、T3-4 数据源配置页、T3-5 黄金集（16 条）与评估器 + `eval-golden` 接入 Makefile；全量 `ruff check`/`ruff format --check` 通过（123 files）；unit+contract+golden **596 passed**；integration **51 passed**；web `typecheck`/`build` 通过 | lead 修复 `errors.py` trace_id 非法值导致错误信封 500 的问题并加契约测试；`test_logging.py` 加 trace_id 复位；T3-2 记录来源标题非唯一、upload 同步读内存、健康检查 3xx=ok 等限制；真实模型与黄金集标定留待 Wave 3.3 |
 | 2026-12-26 | T3 Wave 3.2 | 提交 `a3a5233`（23 files, +16408/-13）：T3-6 拆解/候选确认（decompose.py、candidates.py、decompose_routes 5 端点 + 38 测试）、T3-7 CaseSpec 守卫/草稿/评审/diff（guards.py、spec_draft.py、spec_routes 7 端点 + 26 测试）、T3-8 编译/dry-run/入库/回滚（compiler.py、dry_run.py、cases_repo.py、compile_routes + 95 测试含集成 2）、T3-9 生成工作台 UI（WorkbenchPage 3605 行、generation.ts 2079 行、workbench.css + mock 冒烟 15 项）；全量 `ruff check`/`ruff format --check` 通过（139 files）；unit+contract+golden **753 passed**；integration **53 passed**；web `typecheck`/`build` 通过 | 真实模型 key 仍未配置（G3-1/G3-8 待 Wave 3.3）；T3-9 未做真实浏览器点按（仅 typecheck/build/mock 冒烟）；T3-6 新增 `"decompose"` schema 名保留 `DecomposeOutput` 透传占位；T3-7 下游关联基于 case_id token；T3-8 回滚后同版本不可再编译、cases-repo 默认 `examples/cases-repo` |
-| 2026-12-26 | T3-10 Wave 3.3（部分） | 提交 `44df4fd`：orchestrator worker 捕获 `BudgetExceeded` → 阶段/任务 `failed` + `error.code=budget_exceeded` + `error.details.blocked=true` 且不重试（按 `docs/ms3-api-contract.md` §6.2 的 v0 TaskStatus 映射）；新增集成测试 `test_ms3_budget_blocked.py`（单任务/单日预算 2 例）与 `test_ms3_v2_full_chain.py`（示例 PRD 两条 AC → 候选引用 → 确认 → 草稿 → 评审 → 编译 → 真实 Runner dry-run → 入库 active v1）；复核 V3/V4 既有单测（`test_guards.py` 四道守卫、`test_spec_draft.py` 下游重置/stale/waiting_human）；全量 `ruff check`/`ruff format --check` 通过（151 files）、contracts export 13 个通过、unit+contract+golden **753 passed**、integration **56 passed**、web `typecheck`/`build` 通过；CLI 门禁命令创建 generate 任务成功（`TASK-261226-001`，`waiting_human`） | **MS3 门禁未全过**：`traceproof doctor` 报 `model` FAIL（`model.base_url/model.model` 为空，无模型 API key），真实模型标定无法运行；因此黄金集指标、首轮人工耗时/草稿采纳率未记账，`docs/project-execution-plan.md` G3 门禁项保持未勾选；待配置 `[model]` + `TRACEPROOF_MODEL_API_KEY` 后按 T3-10 第 4 步补跑并回填 |
-| 2026-12-26 | T3-10 Wave 3.3（G3-8 真实入口） | 提交 `a3d5555`：新增 `backend/traceproof/generation/golden_run.py`（真实 gateway 调 `DecomposeOutput` → 候选/守卫映射 → `GenerationResult` → `evaluate_and_write`；CLI 退出码 0/1/2）与 `backend/tests/golden/test_golden_run.py`（4 passed，含 fake gateway 端到端、引用 miss、JSON 往返、锚点上下文）；`Makefile` 新增 `golden-calibrate` 并保留 `eval-golden` 帮助；未配置模型时 CLI 实测退出码 2（无假数值输出）；全量 `ruff check`/`ruff format --check` 通过（153 files）、unit+contract+golden **757 passed**、integration **56 passed**、contracts export 13 个通过、web `typecheck`/`build` 通过；更新 `docs/g3-8-golden-report.md` §5/§6 | 真实模型 key 仍缺，G3 真实标定数值仍未记账；配置 `[model]` + `TRACEPROOF_MODEL_API_KEY` 后运行 `make golden-calibrate`，再回填 `docs/g3-8-golden-report.md` 与 `docs/project-execution-plan.md` G3 门禁 |
+| 2026-12-26 | T3-10 Wave 3.3（部分） | 提交 `44df4fd`：orchestrator worker 捕获 `BudgetExceeded` → 阶段/任务 `failed` + `error.code=budget_exceeded` + `error.details.blocked=true` 且不重试（按 `docs/contracts/ms3-api-contract.md` §6.2 的 v0 TaskStatus 映射）；新增集成测试 `test_ms3_budget_blocked.py`（单任务/单日预算 2 例）与 `test_ms3_v2_full_chain.py`（示例 PRD 两条 AC → 候选引用 → 确认 → 草稿 → 评审 → 编译 → 真实 Runner dry-run → 入库 active v1）；复核 V3/V4 既有单测（`test_guards.py` 四道守卫、`test_spec_draft.py` 下游重置/stale/waiting_human）；全量 `ruff check`/`ruff format --check` 通过（151 files）、contracts export 13 个通过、unit+contract+golden **753 passed**、integration **56 passed**、web `typecheck`/`build` 通过；CLI 门禁命令创建 generate 任务成功（`TASK-261226-001`，`waiting_human`） | **MS3 门禁未全过**：`traceproof doctor` 报 `model` FAIL（`model.base_url/model.model` 为空，无模型 API key），真实模型标定无法运行；因此黄金集指标、首轮人工耗时/草稿采纳率未记账，`docs/plan/project-execution-plan.md` G3 门禁项保持未勾选；待配置 `[model]` + `TRACEPROOF_MODEL_API_KEY` 后按 T3-10 第 4 步补跑并回填 |
+| 2026-12-26 | T3-10 Wave 3.3（G3-8 真实入口） | 提交 `a3d5555`：新增 `backend/traceproof/generation/golden_run.py`（真实 gateway 调 `DecomposeOutput` → 候选/守卫映射 → `GenerationResult` → `evaluate_and_write`；CLI 退出码 0/1/2）与 `backend/tests/golden/test_golden_run.py`（4 passed，含 fake gateway 端到端、引用 miss、JSON 往返、锚点上下文）；`Makefile` 新增 `golden-calibrate` 并保留 `eval-golden` 帮助；未配置模型时 CLI 实测退出码 2（无假数值输出）；全量 `ruff check`/`ruff format --check` 通过（153 files）、unit+contract+golden **757 passed**、integration **56 passed**、contracts export 13 个通过、web `typecheck`/`build` 通过；更新 `docs/reports/g3-8-golden-report.md` §5/§6 | 真实模型 key 仍缺，G3 真实标定数值仍未记账；配置 `[model]` + `TRACEPROOF_MODEL_API_KEY` 后运行 `make golden-calibrate`，再回填 `docs/reports/g3-8-golden-report.md` 与 `docs/plan/project-execution-plan.md` G3 门禁 |
 | 2026-12-26 | T3-10 Wave 3.3 集中 review 修复 | 提交 `85876e8`（25 files, +2707/-288）：修复 review 的 P1-1/P1-2 与 P2-1/P2-2/P3-1/F1–F6——`SpecDraftCreate.task_id` → `case_entity.source_task_id`（迁移 `0004_ms3_case_source_task`）建立真实链路 case↔task 关联，V4 按 case 粒度重置并新增端到端集成测试 `test_ms3_v4_reset_chain.py`（无手工 seed 下游）；decompose 按任务 `budget.limit_usd` + 恒用配置单日上限；gateway 并发预算预留/结算与 502 不回显模型原文；compile/dry-run 同事务写 artifact 并做失败补偿；golden_run 显式记录未映射候选与 usage、默认 24 字符 `task_scope`；`config.toml` 配 DashScope。全量校验：`ruff check`/`format --check` 通过（155 files）、unit+contract+golden **783 passed**、integration **57 passed**、contracts export 13 个通过、web `typecheck`/`build` 通过；迁移 0003→0004→0003 实测列增删通过；3 个硬编码旧 head 的 MS1 集成测试改为 `head_revision()` 后通过 | MS3 门禁 5/7 有自动化证据（V2/V3/V4、预算 blocked 不重试、编译单提交）；**仍阻塞**：有效模型 key（`AI_DASHSCOPE_API_KEY` 现值 401）导致黄金集真实标定与首轮人工耗时/草稿采纳率未记账；T3-9 真实浏览器点按未做。已知限制：预算预留孤儿行无回收、per-case 锁仅进程内、跨 case 并发 git 提交存在竞态风险 |
-| 2026-12-26 | T3-10 Wave 3.3（真实模型标定） | 提交 `0e913ca`：`config.toml` 切换至 `https://tokens.store/v1` / `deepseek-v4.1-flash`（密钥变量 `AI_DASHSCOPE_API_KEY`，不落文件）；`traceproof doctor` 实测 7 通过 / 0 警告 / 0 失败；真实运行 `golden_run`（2026-12-26 21:53:32–21:54:26+08:00，约 54 秒）产出 `data/golden-generation.json` / `data/golden-report.json`（`run_id=RUN-GOLDEN-261226-135339-5d66a4`、`passed=True`）：`citation_accuracy=16/16=1.0`（≥0.95）、`empty_assertion_interception_rate=3/3=1.0`、`unsupported_expected_leaks=0`、`adoption_rate=5/14=0.3571`（信息性目标 0.60 未达，不门禁）、`candidate_adoption_rate=16/16=1.0`、`usage_cost_usd=0.005091`（`recorded_calls=2`）；逐 AC 差异明细与限制记入 `docs/g3-8-golden-report.md` §5；`docs/project-execution-plan.md` G3 门禁项全部勾选 | 真实模型单次标定已跑通并解除 MS3 阻塞；`adoption_rate` 未达信息性目标、人工编辑工时未单列（待 MS6 试点补充）；`data/` 产物已被 `.gitignore` 忽略、未提交 |
-| 2026-12-26 | T4-P0 MS4 公共前置 | 提交 `c4ca321`（21 files, +1268/-1）：迁移 `0005_ms4_prep`（从 `0004_ms3_case_source_task` 顺延；新表 `assertion_def` / `locator` / `test_set` / `test_set_ref` / `test_set_rule` / `baseline` / `case_execution` / `attempt` / `human_confirmation`，`case_entity` 增 `tags_json/owner/journey`）+ models；注册 5 个路由文件（case/assertion/set/manifest/run，共 16 个端点，T4-P0 统一返回 `501 ms4_not_implemented` 错误信封，`manifest_id` 查询复用 `report_routes.py`）；`docs/ms4-api-contract.md` v1.0 冻结 + `examples/ms4/fixtures/`（静态/动态集合、用例版本、manifest+baseline）与 README；`runner.max_retries=1` 配置键；新增 `test_ms4_prep.py`（迁移往返 + 16 路由 501）与 `test_ms4_fixtures.py`；`ruff check` / `format --check` 通过、contracts export 13 个通过、unit+contract+golden **786 passed**、targeted 集成 18 passed、MS1 API + MS2 集成 9 passed、web `typecheck`/`build` 通过 | MS4 公共前置就绪，下一步进入 Wave 4.1（T4-1/T4-2/T4-3/T4-4/T4-5 并行） |
+| 2026-12-26 | T3-10 Wave 3.3（真实模型标定） | 提交 `0e913ca`：`config.toml` 切换至 `https://tokens.store/v1` / `deepseek-v4.1-flash`（密钥变量 `AI_DASHSCOPE_API_KEY`，不落文件）；`traceproof doctor` 实测 7 通过 / 0 警告 / 0 失败；真实运行 `golden_run`（2026-12-26 21:53:32–21:54:26+08:00，约 54 秒）产出 `data/golden-generation.json` / `data/golden-report.json`（`run_id=RUN-GOLDEN-261226-135339-5d66a4`、`passed=True`）：`citation_accuracy=16/16=1.0`（≥0.95）、`empty_assertion_interception_rate=3/3=1.0`、`unsupported_expected_leaks=0`、`adoption_rate=5/14=0.3571`（信息性目标 0.60 未达，不门禁）、`candidate_adoption_rate=16/16=1.0`、`usage_cost_usd=0.005091`（`recorded_calls=2`）；逐 AC 差异明细与限制记入 `docs/reports/g3-8-golden-report.md` §5；`docs/plan/project-execution-plan.md` G3 门禁项全部勾选 | 真实模型单次标定已跑通并解除 MS3 阻塞；`adoption_rate` 未达信息性目标、人工编辑工时未单列（待 MS6 试点补充）；`data/` 产物已被 `.gitignore` 忽略、未提交 |
+| 2026-12-26 | T4-P0 MS4 公共前置 | 提交 `c4ca321`（21 files, +1268/-1）：迁移 `0005_ms4_prep`（从 `0004_ms3_case_source_task` 顺延；新表 `assertion_def` / `locator` / `test_set` / `test_set_ref` / `test_set_rule` / `baseline` / `case_execution` / `attempt` / `human_confirmation`，`case_entity` 增 `tags_json/owner/journey`）+ models；注册 5 个路由文件（case/assertion/set/manifest/run，共 16 个端点，T4-P0 统一返回 `501 ms4_not_implemented` 错误信封，`manifest_id` 查询复用 `report_routes.py`）；`docs/contracts/ms4-api-contract.md` v1.0 冻结 + `examples/ms4/fixtures/`（静态/动态集合、用例版本、manifest+baseline）与 README；`runner.max_retries=1` 配置键；新增 `test_ms4_prep.py`（迁移往返 + 16 路由 501）与 `test_ms4_fixtures.py`；`ruff check` / `format --check` 通过、contracts export 13 个通过、unit+contract+golden **786 passed**、targeted 集成 18 passed、MS1 API + MS2 集成 9 passed、web `typecheck`/`build` 通过 | MS4 公共前置就绪，下一步进入 Wave 4.1（T4-1/T4-2/T4-3/T4-4/T4-5 并行） |
 | 2026-12-26 | MS4 Wave 4.1 | 提交 `3dbb436`（23 files, +18444/-68）：T4-1/T4-2（用例与断言库/定位器 + 路由 + 单测/集成）、T4-3/T4-4（清单并行分片与重试/flaky 独立重跑）、T4-5（执行/用例库页面与 API 层，含原型对齐返工）；定向 **173 passed**；`web typecheck`/`build` 通过 | 多轮返工后页面按原型截图复核通过 |
 | 2026-12-26 | MS4 Wave 4.2 | 提交 `3ea5588`（13 files, +4640/-48）：T4-6 集合规则求值（`assets/sets.py` + `set_routes` 4 端点）、T4-7 运行清单与基线（`assets/manifests.py`、`assets/baselines.py` + 3 端点）；`ruff check`/`format --check` 通过；MS4 相关 **153 passed** | T4-8 并行等待 R4-6/R4-7 接口 |
-| 2026-12-27 | MS4 Wave 4.3 | 提交 `d1d5d66`（8 files, +2196/-113）：T4-8 `POST /api/runs`、`GET /api/runs/{id}`、`orchestrator/regression.py` 多 Run 编排与写回、CLI `run`；补齐 `ms2_store.build_report` 多用例聚合（`case_results[]` 当前判定/证据/成本、`by_outcome`/`total_verdicts` 按用例执行计、`total_cost_usd`）并更新 `docs/ms4-api-contract.md`；新增 `test_ms4_runs_api.py`（5 场景，含单 Run 多用例聚合）与 `test_regression_runs.py`；`ruff check`/`format --check` 通过（187 files）；MS4 相关 + MS2 回归 **305 passed**；`test_ms4_runs_api.py` **5 passed** | 报表/聚合未触碰 `web/`（用户正在调整 UI）；`docs/prototype/index.html` 与 `docs/prototype-pm-review-v0.7.md` 保留未提交 |
-| 2026-12-27 | MS4 T4-9 门禁 + 原型 v0.7–v0.9 对齐 | 提交 `76da85f`（33 files, +6052/-199）：按用户更新的原型与 `docs/prototype-pm-review-v0.7.md` 对齐 UI（项目上下文/切换器/新建项目、工作台/用例库/执行中心/报告页、评测占位与文案、五态 error/断言级证据/JUnit 说明）；后端新增 `traceproof/reporting.py` 与报告指标扩展（`effective_pass_rate`、断言级 `required_evidence`/`evidence_satisfied`）、JUnit XML 端点与导出，更新 `docs/ms4-api-contract.md` v1.2；修复门禁缺陷：`sets.resolve_set` 复用 session 消除 `set_id+task_id` 嵌套 `BEGIN IMMEDIATE` 自锁、归档集合运行返回 `409 invalid_state`、`Run.summary.verdicts` 五态累计进入任务 `run_summary`；`docs/project-execution-plan.md` G4 门禁全部勾选。校验：`ruff check`/`format --check`（193 files）、contracts export 13 个、unit+contract+golden **1057 passed**、integration **126 passed**、MS4 定向 **134 passed**、web `typecheck`/`build` 通过 | 原型 `docs/prototype/index.html` 与 PM 说明已随提交入库；MS5 尚未开始；真实浏览器点按仍未做 |
-| 2026-12-27 | MS5 T5-P0 公共前置 | 提交 `2767976`（18 files, +882/-12）：迁移 `0006_ms5_prep`（计划写 `0005_ms5`，因 head 已是 `0005_ms4_prep` 按序顺延；新表 `seed_defect`/`eval_run`/`eval_metric` + models）；`api/eval_routes.py` 登记 `POST /api/evals`、`GET /api/evals`、`GET /api/evals/model-info`、`GET /api/evals/{eval_id}` 四端点统一返回 `501 ms5_not_implemented`（`details.work_package=T5-5`）；`core/contracts/eval.py` DTO（不进 v0 schema 导出，保持 13 项）；`docs/ms5-api-contract.md` v1.0 + `examples/benchmark/`（8 缺陷 catalog 对应 demo SUT 开关、`sample-result.json`）；`[sandbox]` 配置段（镜像/只读根/tmpfs/CPU/内存/超时/出网白名单，真实环境开关仍为 `runner.allow_real_env=false`）与 `evidence.hash_retention_days=0`（长期保留）；CLI `eval` 桩 + `evidence cleanup` 别名；`make bench` 改为调用 `traceproof eval --benchmark $(BENCHMARK) --start`。校验：`ruff check`/`format --check` 通过（198 files）、contracts export 13 个通过、unit+contract+golden **1063 passed**、integration **133 passed**（修复 `test_ms1_store` 表集合与 `test_ms4_prep` 硬编码旧 head）、web `typecheck`/`build` 通过 | 真实基准评测实现留待 T5-5；Docker 沙箱实现留待 T5-1；评测路由当前为 501 桩；契约文档与 fixture 已冻结 |
-| 2026-12-27 | MS5 Wave 5.1–5.2 + 真实 browser-use 演示 + 原型 v0.7–v0.9 对齐 | 提交 `8efaebc`（62 files）：T5-1 Docker 沙箱（`runners/sandbox.py`/`traceproof_runner/sandbox_job.py`/代理与真实镜像 `docker/runner.Dockerfile`，`docker/runner.digest` 回填本机 image_id）；T5-2 browser-use/playwright 精确 pin、`uv.lock` 与 `test_browser_use_contract.py` + `docs/browser-use-upgrade.md`；T5-3 证据分层保留（`evidence/retention.py`、`store.py`、CLI 清理）；T5-4 评测与设置页（`web/src/pages/EvalPage.tsx`、`web/src/api/eval.ts`）；T5-5 种子缺陷基准（`evaluation/`、`api/eval_routes.py` 5 端点、`cli eval`、`docs/g5-3-benchmark-report.md`：repeat=2 检出率 16/16、误报 0/26、证据完整 42/42、一致性 1.0、门禁通过）；V8 沙箱接入生产 execution 与门禁负向测试；新增 `ExploreDemoPage` + `/api/explore-demo/*`，真实 `deepseek-v4.1-flash-1214`（`https://tokens.store/v1`）经 browser-use 驱动 demo SUT 跑通：9 步全 `ok`、8 张截图、52.5s，优惠券 CUT30 + 会员折扣后实付 ¥169.20 已支付；修复探索步骤无 URL 时被误标 `domain_not_allowed`。同时按原型对齐 Overview/Report/Workbench/Topbar。校验：`ruff check`/`format --check` 通过（224 files）、contracts export 13 个、unit+contract+golden **1259 passed**、integration **148 passed**、web `typecheck`/`build` 通过、真实浏览器与可见页面截图复核通过 | MS5 退出共 `T5-6` 仍需汇总 V8/V9/版本锁定/保留清理门禁证据并勾选 G5；真实环境开关保持默认关闭；评测页仍只读；演示页为 Phase 0 可选 `generate` 探索/手动演示的 browser-use 真实链路，独立 `explore` 任务仍不做 |
-| 2026-12-27 | MS5 T5-6 门禁 + MS6 G6-1 试点接入 | 提交 `8efaebc` 后续文档：`docs/project-execution-plan.md` G5 五项勾选并登记验收证据（MS5 定向 **180 passed**；`EVAL-261227-004` detection=1.0/false_positive=0.0/evidence=1.0/consistency=1.0；unit+contract+golden 1259 passed、integration 148 passed）；按用户指示试点项目采用当前开发项目 **TraceProof** 自身目标，复制并试点被测应用为内置 demo SUT（外部应用未就绪，按计划降级并顺延）：新增 `examples/pilot/setup_pilot.py`（幂等创建项目 `traceproof` / 应用 `demo-sut` / 环境 `demo` / 凭据引用 `CRD-000001` / PRD 源 `SRC-WE4EXZ9Y` 锚点 36；刷新 health check `ok`、HTTP 200、60ms；secret 仅 keyring 不回显）与 `docs/pilot-g6-1.md`，`Makefile` 新增 `pilot-setup`；浏览器刷新复核项目切换器/总览显示 `TraceProof · 本地 demo SUT`、数据源 1 个/锚点 36/密钥 1 个、环境健康。J1/J2 生成入口 `traceproof task create --type generate --project traceproof --env demo --entry prd --file examples/prd/settlement.md`，回归入口 `traceproof run --set <set> --env demo --start`（集合由用例库/API 创建） | T6-2/G6-3 打包运维、T6-3/G6-2 两条旅程生成→回归→报告连续 3 次一致、T6-4/T6-5/T6-6 尚未开始；试点外部真实应用/账号与真实域名按 `docs/pilot-g6-1.md` §5 顺延 |
-| 2026-12-27 | T6-2 G6-3 打包与运维 | 子代理完成 + Integrator 整合：新增 `docker/control.Dockerfile`（多阶段、非 root uid 10001、HEALTHCHECK、数据卷）、`docker/compose.yaml`、`docker/control.Dockerfile.dockerignore`、`docs/operations.md`、`docs/known-limitations.md`、`scripts/{setup,start_local,backup,restore,package}.py` 及 `install/start/backup/restore` 的 `.ps1`/`.sh` 包装；将 `python-multipart==0.0.37` 提升为 `backend/pyproject.toml` 直接依赖并刷新 `uv.lock`，移除 `scripts/setup.py` 与 Dockerfile 中临时补装。验证：脚本 `ruff check`/`py_compile` 通过；打包两次同 SHA-256（397 文件）；备份/恢复演练与坏归档错误码通过；热缓存干净临时副本 `install.ps1 --doctor-best-effort` 耗时 11.7s、doctor 7/7 PASS、启动+eval 10.59s | Docker build 因无法访问 Docker Hub 失败（镜像/容器未验证，P1 归档）；Linux/macOS bash 脚本未实际执行（无 bash/WSL）；「30 分钟新机」为热缓存临时副本，非真实新机；README 运维入口待 T6-4 合并 |
-| 2026-12-27 | T6-3 G6-2 试点运行与缺陷修复 | 提交 pilot 驱动脚本 `examples/pilot/pilot_journeys.py` 与报告 `docs/pilot-g6-2.md`；修复 P0：demo SUT `GET /__demo/reset` + 用例首步重置、集合回归 enqueue 后调用 `start`、J2 `scenario_type=exception`、spec 重跑逻辑、去掉 `POST /api/runs` 禁止字段；J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1` 经 PRD 锚点草稿→评审→编译→dry-run(2 attempts)→commit（cases-repo `6c94cc5` / `6698fc7`）；3 轮 6 次回归 `RUN-261227-002`~`007` 全部 `pass`、3/3 断言匹配、证据完整度 1.0、证据包 5 项；确认 verdict `VRD-261227-002`~`007`、解析人工待办 `HT-261227-002`~`007`，6 个任务 `succeeded`；`traceproof audit verify` 事件链 213 条/审计链 96 条 OK；`project-execution-plan.md` G6-2 门禁勾选 | 真实模型 `POST /api/generate/decompose` 返回 200（26.09s）生成 3 个候选，但标题冗长、steps 为空、无锚点，未采纳（质量 P1 归档）；试点两条旅程为正路径，检出/误报沿用 V9 `EVAL-261227-004`；run summary 缺 run 级 verdict 字段（P2）；模型候选质量、Docker 构建与试点缺陷注入列为 Phase 1 待办 |
+| 2026-12-27 | MS4 Wave 4.3 | 提交 `d1d5d66`（8 files, +2196/-113）：T4-8 `POST /api/runs`、`GET /api/runs/{id}`、`orchestrator/regression.py` 多 Run 编排与写回、CLI `run`；补齐 `ms2_store.build_report` 多用例聚合（`case_results[]` 当前判定/证据/成本、`by_outcome`/`total_verdicts` 按用例执行计、`total_cost_usd`）并更新 `docs/contracts/ms4-api-contract.md`；新增 `test_ms4_runs_api.py`（5 场景，含单 Run 多用例聚合）与 `test_regression_runs.py`；`ruff check`/`format --check` 通过（187 files）；MS4 相关 + MS2 回归 **305 passed**；`test_ms4_runs_api.py` **5 passed** | 报表/聚合未触碰 `web/`（用户正在调整 UI）；`docs/design/prototype/index.html` 与 PM 评审说明（后并入 `docs/design/product-requirements.md` 附录 C）保留未提交 |
+| 2026-12-27 | MS4 T4-9 门禁 + 原型 v0.7–v0.9 对齐 | 提交 `76da85f`（33 files, +6052/-199）：按用户更新的原型与 PM 评审说明（后并入 `docs/design/product-requirements.md` 附录 C）对齐 UI（项目上下文/切换器/新建项目、工作台/用例库/执行中心/报告页、评测占位与文案、五态 error/断言级证据/JUnit 说明）；后端新增 `traceproof/reporting.py` 与报告指标扩展（`effective_pass_rate`、断言级 `required_evidence`/`evidence_satisfied`）、JUnit XML 端点与导出，更新 `docs/contracts/ms4-api-contract.md` v1.2；修复门禁缺陷：`sets.resolve_set` 复用 session 消除 `set_id+task_id` 嵌套 `BEGIN IMMEDIATE` 自锁、归档集合运行返回 `409 invalid_state`、`Run.summary.verdicts` 五态累计进入任务 `run_summary`；`docs/plan/project-execution-plan.md` G4 门禁全部勾选。校验：`ruff check`/`format --check`（193 files）、contracts export 13 个、unit+contract+golden **1057 passed**、integration **126 passed**、MS4 定向 **134 passed**、web `typecheck`/`build` 通过 | 原型 `docs/design/prototype/index.html` 与 PM 说明已随提交入库；MS5 尚未开始；真实浏览器点按仍未做 |
+| 2026-12-27 | MS5 T5-P0 公共前置 | 提交 `2767976`（18 files, +882/-12）：迁移 `0006_ms5_prep`（计划写 `0005_ms5`，因 head 已是 `0005_ms4_prep` 按序顺延；新表 `seed_defect`/`eval_run`/`eval_metric` + models）；`api/eval_routes.py` 登记 `POST /api/evals`、`GET /api/evals`、`GET /api/evals/model-info`、`GET /api/evals/{eval_id}` 四端点统一返回 `501 ms5_not_implemented`（`details.work_package=T5-5`）；`core/contracts/eval.py` DTO（不进 v0 schema 导出，保持 13 项）；`docs/contracts/ms5-api-contract.md` v1.0 + `examples/benchmark/`（8 缺陷 catalog 对应 demo SUT 开关、`sample-result.json`）；`[sandbox]` 配置段（镜像/只读根/tmpfs/CPU/内存/超时/出网白名单，真实环境开关仍为 `runner.allow_real_env=false`）与 `evidence.hash_retention_days=0`（长期保留）；CLI `eval` 桩 + `evidence cleanup` 别名；`make bench` 改为调用 `traceproof eval --benchmark $(BENCHMARK) --start`。校验：`ruff check`/`format --check` 通过（198 files）、contracts export 13 个通过、unit+contract+golden **1063 passed**、integration **133 passed**（修复 `test_ms1_store` 表集合与 `test_ms4_prep` 硬编码旧 head）、web `typecheck`/`build` 通过 | 真实基准评测实现留待 T5-5；Docker 沙箱实现留待 T5-1；评测路由当前为 501 桩；契约文档与 fixture 已冻结 |
+| 2026-12-27 | MS5 Wave 5.1–5.2 + 真实 browser-use 演示 + 原型 v0.7–v0.9 对齐 | 提交 `8efaebc`（62 files）：T5-1 Docker 沙箱（`runners/sandbox.py`/`traceproof_runner/sandbox_job.py`/代理与真实镜像 `docker/runner.Dockerfile`，`docker/runner.digest` 回填本机 image_id）；T5-2 browser-use/playwright 精确 pin、`uv.lock` 与 `test_browser_use_contract.py` + `docs/operations/browser-use-upgrade.md`；T5-3 证据分层保留（`evidence/retention.py`、`store.py`、CLI 清理）；T5-4 评测与设置页（`web/src/pages/EvalPage.tsx`、`web/src/api/eval.ts`）；T5-5 种子缺陷基准（`evaluation/`、`api/eval_routes.py` 5 端点、`cli eval`、`docs/reports/g5-3-benchmark-report.md`：repeat=2 检出率 16/16、误报 0/26、证据完整 42/42、一致性 1.0、门禁通过）；V8 沙箱接入生产 execution 与门禁负向测试；新增 `ExploreDemoPage` + `/api/explore-demo/*`，真实 `deepseek-v4.1-flash-1214`（`https://tokens.store/v1`）经 browser-use 驱动 demo SUT 跑通：9 步全 `ok`、8 张截图、52.5s，优惠券 CUT30 + 会员折扣后实付 ¥169.20 已支付；修复探索步骤无 URL 时被误标 `domain_not_allowed`。同时按原型对齐 Overview/Report/Workbench/Topbar。校验：`ruff check`/`format --check` 通过（224 files）、contracts export 13 个、unit+contract+golden **1259 passed**、integration **148 passed**、web `typecheck`/`build` 通过、真实浏览器与可见页面截图复核通过 | MS5 退出共 `T5-6` 仍需汇总 V8/V9/版本锁定/保留清理门禁证据并勾选 G5；真实环境开关保持默认关闭；评测页仍只读；演示页为 Phase 0 可选 `generate` 探索/手动演示的 browser-use 真实链路，独立 `explore` 任务仍不做 |
+| 2026-12-27 | MS5 T5-6 门禁 + MS6 G6-1 试点接入 | 提交 `8efaebc` 后续文档：`docs/plan/project-execution-plan.md` G5 五项勾选并登记验收证据（MS5 定向 **180 passed**；`EVAL-261227-004` detection=1.0/false_positive=0.0/evidence=1.0/consistency=1.0；unit+contract+golden 1259 passed、integration 148 passed）；按用户指示试点项目采用当前开发项目 **TraceProof** 自身目标，复制并试点被测应用为内置 demo SUT（外部应用未就绪，按计划降级并顺延）：新增 `examples/pilot/setup_pilot.py`（幂等创建项目 `traceproof` / 应用 `demo-sut` / 环境 `demo` / 凭据引用 `CRD-000001` / PRD 源 `SRC-WE4EXZ9Y` 锚点 36；刷新 health check `ok`、HTTP 200、60ms；secret 仅 keyring 不回显）与 `docs/pilot/pilot-g6-1.md`，`Makefile` 新增 `pilot-setup`；浏览器刷新复核项目切换器/总览显示 `TraceProof · 本地 demo SUT`、数据源 1 个/锚点 36/密钥 1 个、环境健康。J1/J2 生成入口 `traceproof task create --type generate --project traceproof --env demo --entry prd --file examples/prd/settlement.md`，回归入口 `traceproof run --set <set> --env demo --start`（集合由用例库/API 创建） | T6-2/G6-3 打包运维、T6-3/G6-2 两条旅程生成→回归→报告连续 3 次一致、T6-4/T6-5/T6-6 尚未开始；试点外部真实应用/账号与真实域名按 `docs/pilot/pilot-g6-1.md` §5 顺延 |
+| 2026-12-27 | T6-2 G6-3 打包与运维 | 子代理完成 + Integrator 整合：新增 `docker/control.Dockerfile`（多阶段、非 root uid 10001、HEALTHCHECK、数据卷）、`docker/compose.yaml`、`docker/control.Dockerfile.dockerignore`、`docs/operations/operations.md`、`docs/release/v0.1.0.md`、`scripts/{setup,start_local,backup,restore,package}.py` 及 `install/start/backup/restore` 的 `.ps1`/`.sh` 包装；将 `python-multipart==0.0.37` 提升为 `backend/pyproject.toml` 直接依赖并刷新 `uv.lock`，移除 `scripts/setup.py` 与 Dockerfile 中临时补装。验证：脚本 `ruff check`/`py_compile` 通过；打包两次同 SHA-256（397 文件）；备份/恢复演练与坏归档错误码通过；热缓存干净临时副本 `install.ps1 --doctor-best-effort` 耗时 11.7s、doctor 7/7 PASS、启动+eval 10.59s | Docker build 因无法访问 Docker Hub 失败（镜像/容器未验证，P1 归档）；Linux/macOS bash 脚本未实际执行（无 bash/WSL）；「30 分钟新机」为热缓存临时副本，非真实新机；README 运维入口待 T6-4 合并 |
+| 2026-12-27 | T6-3 G6-2 试点运行与缺陷修复 | 提交 pilot 驱动脚本 `examples/pilot/pilot_journeys.py` 与报告 `docs/pilot/pilot-g6-2.md`；修复 P0：demo SUT `GET /__demo/reset` + 用例首步重置、集合回归 enqueue 后调用 `start`、J2 `scenario_type=exception`、spec 重跑逻辑、去掉 `POST /api/runs` 禁止字段；J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1` 经 PRD 锚点草稿→评审→编译→dry-run(2 attempts)→commit（cases-repo `6c94cc5` / `6698fc7`）；3 轮 6 次回归 `RUN-261227-002`~`007` 全部 `pass`、3/3 断言匹配、证据完整度 1.0、证据包 5 项；确认 verdict `VRD-261227-002`~`007`、解析人工待办 `HT-261227-002`~`007`，6 个任务 `succeeded`；`traceproof audit verify` 事件链 213 条/审计链 96 条 OK；`project-execution-plan.md` G6-2 门禁勾选 | 真实模型 `POST /api/generate/decompose` 返回 200（26.09s）生成 3 个候选，但标题冗长、steps 为空、无锚点，未采纳（质量 P1 归档）；试点两条旅程为正路径，检出/误报沿用 V9 `EVAL-261227-004`；run summary 缺 run 级 verdict 字段（P2）；模型候选质量、Docker 构建与试点缺陷注入列为 Phase 1 待办 |
 | 2026-12-27 | T6-4 G6-4 文档同步 | T6-4 子代理完成：新增发布说明、变更记录、PRD 追溯、架构偏差、编排决策；重写 README；同步 operations/known-limitations；Integrator 并行同步版本号 `0.1.0`、`e2e_smoke.py` 接线、WorkbenchPage 项目上下文 | 未 commit/tag；T6-4 只核对文档/CLI 帮助，测试与 E2E 由 Integrator 后续实跑；文档中待收口状态由 T6-6 更新 |
-| 2026-12-27 | T6-5 G6-5 复盘 | T6-5 子代理产出 `docs/retrospective-v0.1.md`：按部件指标 vs 门槛、风险 R-1–R-4 / I-1–I-6、P-1–P-4、K-1–K-18 归档，给 M0–M4 Phase 1 排期 | 未改代码/共享文件；未 commit/tag；不把未验证项写为通过 |
+| 2026-12-27 | T6-5 G6-5 复盘 | T6-5 子代理产出 `docs/release/v0.1.0.md`：按部件指标 vs 门槛、风险 R-1–R-4 / I-1–I-6、P-1–P-4、K-1–K-18 归档，给 M0–M4 Phase 1 排期 | 未改代码/共享文件；未 commit/tag；不把未验证项写为通过 |
 | 2026-12-27 | T6-6 最终门禁与发布（Integrator） | 最终 HEAD 复验：`ruff check`/`format --check` 通过（224 files）、unit+contract+golden **1259 passed**、integration **148 passed**、V8 定向 **84 passed**（0 skipped）、contracts export check 13、web typecheck/build 通过、`audit verify` 事件链 213/审计链 96 OK、`e2e_smoke.py` PASS（version=0.1.0/8 routes）、打包清单 version=0.1.0/405 文件；版本号 0.1.0；创建本地 **带偏差发布 tag `v0.1.0`** | `doctor` 带 `AI_DASHSCOPE_API_KEY` 7/7，独立校验 shell 未带 key 时 model 项 FAIL；G6 第 1/3 项与 DoD 第 6 条（真实新机 30 分钟冷启动）保留未勾；Docker 控制面、bash 脚本、人工耗时、真实模型候选等偏差如实保留；本机无 `make`，用等价命令；Phase 1 遗留见复盘 |
+| 2026-12-27 | 文档合并清理（Integrator） | 设计文档收敛为 `docs/design/product-requirements.md`（PRD v0.6 + 五入口流程/场景来源/原型评审）与 `docs/design/architecture.md`（架构 v0.3 + 证据/安全/流程/ADR/任务编排）；移除 8 个旧设计文档与 `project-workbench.html`，同步 README、执行计划、偏差/追溯/限制文档与代码 docstring 引用；本地链接检查 148 项无缺失，ruff 通过，两轮确定性打包一致（399 文件） | 工作树改动待提交；历史变更记录中保留旧文件名仅作来源说明 |
+
+---
+
+<a id="orchestration-decisions"></a>
+## 附录：编排决策记录（原 orchestration-decisions.md）
+
+> 合并说明（2026-12-27）：本附录由原 `orchestration-decisions.md` 并入，保留原章节编号与历史执行记录；附录中的“本文件/本文”仍指该原文档。
+
+- 依据：[multi-agent-execution-plan.md](./multi-agent-execution-plan.md) §1–§11（Integrator 维护的计划与执行记录）、`docs/plan/project-execution-plan.md` 里程碑/门禁、`git log`（截至 `v0.1.0` 发布 commit，2026-12-27）与各 wave 交付记录。
+- 性质：解释“为什么这样拆分/合并/取舍”，供复盘与 Phase 1 复用；**不替代**计划文档中的任务卡、门禁勾选与状态表。T6-4 未修改 `docs/plan/project-execution-plan.md`、`docs/plan/multi-agent-execution-plan.md`、`docs/release/v0.1.0.md`（T6-5 负责）。
+
+### 1. 组织与硬规则
+| 决策 | 内容 | 理由 | 落地/例外 |
+|---|---|---|---|
+| 唯一共享写者 | Integrator（lead）是共享文件唯一写者，并负责派发、合并、集中 review、串行门禁、提交与最终答复 | 多 lane 并行时最容易互相覆盖的是 schema/路由注册/配置/依赖/CLI/前端公共层 | 共享文件清单见 §2；lane 不写共享文件，只提需求由 Integrator 在预备波次落地 |
+| 文件所有权隔离 | 每个 lane 独占一组服务/路由/测试/页面/API 文件与页面级 CSS；页面样式由页面 TSX 直接 import CSS，不改 `index.css` | 让同一消息内并发派发可无冲突合并 | 路由/模型/迁移/依赖/配置/CLI/`client.ts`/`routes.ts`/`index.css` 例外归 Integrator |
+| 并发与派发 | 同一波次并发子代理 ≤ 6（系统上限 8，为 Integrator 和集中 review 留余量）；brief 必须自包含（现状、独占文件、只读文件、契约、验收、禁止项） | 降低上下文返工与探索空转；不阻塞等待 | 计划要求同一消息并发派发后结束回合，完成通知作为新回合；禁止 `wait_agent` 空等 |
+| 路由（模型/档位） | 计划 §1 早期写法是显式 `provider: ling-tuo` + `model: deepseek-v4.1-flash`（实现/审查 high、协调/检索/文档 low、max 只给硬算法/疑难缺陷）。**现行执行规则**：子代理 brief 默认不写 `provider`/`model`/`reasoning_effort`，继承当前模型与推理档位；只有确需在允许列表内换模型时成对写 `provider`+`model`（可带档位） | 避免旧计划路由字段与现行继承规则冲突，减少无效换模/档位约定 | T6-4 本轮按现行规则派发（未写路由字段）；计划文档 §1 的旧写法由 Integrator 决定是否同步；这不是能力/门禁变更 |
+| 集中 review 与修复上限 | 每一波/里程碑只做**一次集中 review**，只覆盖 diff 关键点 + 验收标准，不重读全仓；失败由对应 lane 修复**最多 1 轮**，同一意见两轮不收敛即停下报告卡点 | 防审查瓶颈与修复空转；并行收益不被逐任务 review 吃掉 | MS3 Wave 3.3 review 修复（`85876e8`）为典型一次集中修复；未收敛项转遗留/阻断，不继续空转 |
+| 提交/tag 策略 | 同目录由 Integrator 集中合并与提交；lane 默认不 `git commit`、不打 `git tag`，交付清单+验证输出 | 避免同仓并发写与历史分叉；审计链可用独立 worktree/分支但不改共享文件 | T6-4 明确不 commit/tag；`v0.1.0` 本地带偏差发布 tag 已由 Integrator/T6-6 创建 |
+| 门禁串行边界 | 里程碑门禁保持串行（合并 → 集中 review → 跑门禁/演练 → 提交 → 下一里程碑）；不跨里程碑预研（默认禁止，除非负责人明确批准） | 防止前一阶段未验收即扩大并行面 | 计划 §8/§9；预备波次可按计划提前准备无状态/文档粗稿，但不替代门禁 |
+| 测试与运行隔离 | 集成测试（固定端口/共享 `data/` 风险）只由 Integrator 串行跑 `make test-int`；lane 只跑定向单测/契约测试；Web lane 跑 `typecheck`，`pnpm build` 由 Integrator 串行执行；集成测试默认不触碰共享 `data/` | 避免固定端口、SQLite/目录与 `web/dist` 竞争 | 见计划 §2.2；T6-4 只做文档与 CLI 帮助核对 |
+
+### 2. 共享文件与前置波次（冲突治理）
+**共享文件唯一写者（Integrator）**：`backend/traceproof/db/models.py`、`backend/migrations/versions/*`（每里程碑一次迁移，由 `T*-P0` 完成）、`api/app.py`、`api/errors.py`、`config.py`、`config.toml`、`cli.py`、`pyproject.toml`、`uv.lock`、`web/src/api/client.ts`、`web/src/router/routes.ts`、`web/src/index.css`、`Makefile`、`docs/plan/multi-agent-execution-plan.md`、`docs/plan/project-execution-plan.md`。
+
+| 里程碑 | 预备波次（串行） | 预备内容 | 效果/取舍 |
+|---|---|---|---|
+| MS3 | T3-P0 | 迁移 `0003_ms3_generation`、依赖锁定、路由骨架、3 契约冻结（`docs/contracts/ms3-api-contract.md`）、fake gateway/fixtures、CLI 桩、配置 | 把 schema/依赖/路由注册一次定型，Wave 3.1/3.2 才能 5+4 lane 并行 |
+| MS4 | T4-P0 | 迁移 `0005_ms4_prep`（从 `0004_ms3_case_source_task` 顺延）、16 路由 501 桩、`docs/contracts/ms4-api-contract.md`、fixtures、Runner 配置、CLI 桩 | 16 路由骨架统一错误信封；避免 T4-1..T4-8 写共享路由注册 |
+| MS5 | T5-P0 | 迁移 `0006_ms5_prep`（计划原写 `0005_ms5`，因已占用顺延）、`eval_routes` 501 桩、`docs/contracts/ms5-api-contract.md`、benchmark fixture、`[sandbox]`/保留配置、CLI eval/cleanup 桩、`make bench` 接线 | 评测/沙箱/证据保留并行开发时不抢共享 schema；`core/contracts/eval.py` 不进 v0 schema 导出以保持 13 项 |
+| MS6 | W6.1 无需大预备 | T6-1（试点接入，Integrator 主导）+ T6-2（打包运维，Docs/Infra）并行；`Makefile` 运维目标仍由 Integrator 加 | T6-2 独占 `docker/control.Dockerfile`、`scripts/*`、`docs/operations/operations.md`、`docs/release/v0.1.0.md`；README 最终合并明确留给 T6-4 |
+
+### 3. 波次编排与关键交付（MS3–MS6）
+#### MS3 可生成（5 lane → 4 lane → 集成）- **W3.1**：T3-1 ModelGateway（网关/预算/记账）、T3-2 项目/应用/环境/密钥/PRD 来源、T3-3 browser-use Adapter/候选去重、T3-4 Sources 前端、T3-5 黄金集/evaluate；提交 `e4ee11c`（596 unit/contract/golden、integration 51）。
+- **W3.2**：T3-6 拆解/候选确认、T3-7 Spec 评审/diff/守卫、T3-8 编译/dry-run/入库/回滚、T3-9 生成工作台；提交 `a3a5233`（753 / 53）。
+- **W3.3**：Integrator 接线 budget `blocked/budget_exceeded`、真实模型黄金集标定、一次集中 review；review 修复 `85876e8`（迁移 `0004_ms3_case_source_task`、V4 重置链路、预算预留/结算、dry-run 同事务写完、golden 未映射候选显式记录、502 不回显上游原文）→ `0e913ca` 真实标定（16/16 引用、3/3 空断言拦截、0 泄漏、5/14 adoption、约 $0.005091）。
+
+#### MS4 管得住（5 lane → 3 lane → 集成）- **W4.1**（`3dbb436`）：T4-1 用例库、T4-2 断言库/定位器、T4-3/T4-4 Runner 并行分片与重试/flaky、T4-5 用例库/执行页前端（多轮按原型截图返工）。
+- **W4.2**（`3ea5588`）：T4-6 集合规则求值、T4-7 清单/基线、T4-8 等接口。
+- **W4.3**（`d1d5d66`）：T4-8 多 Run 编排/写回/CLI `run`、补齐 ms2 多用例聚合、`docs/contracts/ms4-api-contract.md` 更新。
+- **T4-9**（`76da85f`）：原型 v0.7–v0.9 UI 对齐、`reporting.py`、JUnit、集合求值锁/归档集合/五态累计修复；G4 门禁勾选（unit+contract+golden 1057、integration 126）。
+
+#### MS5 护栏与评测（4 lane 并行 → 串行基准/门禁）- **W5.1/W5.2**：T5-1 Docker 沙箱（每任务容器 + 负向验收）、T5-2 browser-use/Playwright 精确 pin + 契约测试 + 升级文档、T5-3 证据分层保留/清理、T5-4 只读评测页；T5-5 种子缺陷基准、`docs/reports/g5-3-benchmark-report.md`；同时落地真实 browser-use 演示页 `ExploreDemoPage` + `/api/explore-demo/*`（真实模型 deepseek-v4.1-flash-1214 经 browser-use 驱动 demo SUT，9 步 ok、8 截图、52.5s）并修复无 URL 步骤误标 `domain_not_allowed`（`8efaebc`）。
+- **T5-6/门禁**：V8 沙箱接入与负向、V9 `EVAL-261227-004`（repeat=2；detection 1.0、FP 0.0、evidence 1.0、consistency 1.0）、版本锁定/契约测试、证据保留清理；定向 180、unit+contract+golden 1259、integration 148（历史记录）；真实环境开关保持默认关、评测页只读。
+
+#### MS6 试点与发布（并行 2 → 串行试点 → 并行 2 → 串行门禁）- **W6.1**：T6-1 试点接入（Integrator 主导；真实应用/账号/域名未就绪 → 按计划降级 demo SUT，项目 `traceproof`/应用 `demo-sut`/环境 `demo`、PRD 锚点 36、凭据 `CRD-000001`、健康 ok/200/60ms；`docs/pilot/pilot-g6-1.md`）与 T6-2 打包运维并行（scripts/Docker/compose/operations/known-limitations；`Makefile` 运维目标由 Integrator 在 `720de3c` 补齐：`setup`、`start`、`backup`、`restore`、`package`）。
+- **W6.2**：T6-3 G6-2 试点运行；按缺陷动态派生 fix 子代理（demo SUT `GET /__demo/reset`、集合回归 enqueue→start、J2 场景类型改 `exception`、Spec 重跑逻辑、去掉 `POST /api/runs` 禁止字段），Integrator 整合；J1 `TC-PILOT-J1-01@v3`、J2 `TC-PILOT-J2-01@v1`，3 轮 6 Run `pass`、3/3 matched、证据完整度 1.0、VRD/HT 002–007、audit 213/96；真实模型拆解 200/26.09s/3 候选但质量 P1 未采纳。
+- **W6.3**：T6-4（文档与发布：README + 发布说明/变更记录/PRD 关联/架构偏差/编排决策/operations/known-limitations 同步）与 T6-5（复盘 `docs/release/v0.1.0.md`）并行；两者互不写对方文件，均不 commit/tag。
+- **W6.4**：T6-6 最终门禁 + `v0.1.0` tag + 发布 commit（2026-12-27 由 Integrator 完成；最终 HEAD 复验 1259/148/84 passed、contracts 13、E2E PASS、audit 213/96 OK，版本 0.1.0；本地带偏差发布，G6 第 1/3 项保留未勾）。
+
+### 4. 关键取舍与决策理由
+1. **预备波次优先于扩 lane**：把迁移、路由注册、契约、依赖、配置集中到 `T*-P0`，宁可里程碑开头多一个串行前置，也不让 4–5 个 lane 争抢 `models.py`/`app.py`/`cli.py`；MS4/MS5 的迁移编号顺延（0005/0006）就是“每个里程碑一次迁移、按实际 head 追加”的直接结果，不是需求变更。
+2. **前端接口契约 + mock 先行**：前端 lane 不等后端实现，按冻结契约与 mock 开发，后端合入后一次联调；代价是原型/真实接口对齐返工（MS4 多轮原型 UI 对齐），收益是后端并行期间前端不阻塞。
+3. **一次集中 review + 1 轮修复**：按波次而不是逐任务 review；MS3 用一次集中 review 集中修复（`85876e8`），MS4/MS5 同样以集中门禁收口；同一意见两轮不收敛即停止，防止把并行收益耗在 review 往返上。
+4. **路由字段默认继承**：早期计划把模型路由写进 brief；现行全局规则改为默认不写、继承当前模型/档位，只在确需切换时成对指定。这样派发模板更稳定，档位调整集中在显式场景；保留旧计划文字作为历史记录，由 Integrator 决定是否更新。
+5. **真实试点降级而非伪造完成**：外部真实应用/账号/域名未就绪时按计划降级 `demo-sut` 并记录顺延；试点 Spec 由脚本按 PRD 锚点构造并走完整 Spec 链路，真实模型候选质量不足单列 P1，不把试点包装成“真实模型自动生成成功”；检出率/误报率引用 `seed-demo` 基准 `EVAL-261227-004`，不冒充实测真实业务缺陷。
+6. **安全默认值与验证边界不降级**：真实环境开关默认关、沙箱默认关、评测页只读；Docker 镜像构建受网络限制时只记录 compose 静态校验通过，并明确“镜像/栈未构建验证”；热缓存临时副本验证不等同裸机新机验证。
+7. **文档责任拆分**：T6-2 交付 `operations.md`/`known-limitations.md`/脚本与 Docker 交付物（并登记由 T6-4 合并 README）；T6-4 独占 `README.md` 与发布类 docs（发布说明、变更记录、PRD 关联、架构偏差、编排决策）；T6-5 独占 `retrospective-v0.1.md`；计划/执行记录与共享 Makefile 始终归 Integrator。这样避免文档 lane 与打包 lane 并发互改。
+8. **提交与发布权集中**：lane 只交改动与证据，由 Integrator 统一提交；tag 与版本收口在 T6-6，避免各 lane 自行打 tag 造成发布状态不一致。
+
+### 5. 遗留与待 Integrator 处理
+- **T6-5 复盘**：`docs/release/v0.1.0.md` 已由 T6-5 产出，本 lane 不改；需在 README/发布说明索引中引用（已索引）。
+- **T6-6 最终门禁与发布**：已逐条核对 `docs/plan/project-execution-plan.md` §2.3 DoD、G0–G6 门禁与 `make e2e`；发布版本号已同步为 `0.1.0`，本地 tag `v0.1.0` 已创建（带偏差发布：新机 30 分钟冷启动未实测，G6 第 1/3 项与 DoD 第 6 条保留未勾；Docker 控制面/bash/人工耗时等见发布说明）。`e2e_smoke.py` 实跑 PASS。
+- **P1/P2 遗留**（详见 `release-notes-v0.1.0.md` §4、`known-limitations.md`）：真实模型候选质量 P1；Docker 控制面镜像/compose 未构建运行验证；`GET /api/runs/{id}` summary 缺 run 级 verdict 字段（P2）；试点缺陷注入未做；真实环境/沙箱默认关；Linux/macOS bash 脚本与冷启动未验证。
+- **计划文档同步**：`docs/plan/multi-agent-execution-plan.md` 的基线、路由规则与 T6-4/T6-5/T6-6 执行记录已由 Integrator 在 T6-6 同步；本 lane 未改计划/执行日志。
+- **Makefile/代码差异**：T6-4 仅核对 README 命令与实际入口，未发现需改代码/测试/配置/Makefile 才能对齐文档的项（运维入口已在 `720de3c` 增加）；本 lane 未 commit/tag。
