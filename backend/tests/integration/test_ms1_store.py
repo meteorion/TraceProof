@@ -61,6 +61,9 @@ MS1_TABLES = {
     "case_execution",
     "attempt",
     "human_confirmation",
+    "seed_defect",
+    "eval_run",
+    "eval_metric",
 }
 
 

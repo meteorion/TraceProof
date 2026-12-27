@@ -28,6 +28,7 @@ from traceproof.api.case_routes import router as case_router
 from traceproof.api.compile_routes import router as compile_router
 from traceproof.api.decompose_routes import router as decompose_router
 from traceproof.api.errors import install_error_handlers
+from traceproof.api.eval_routes import router as eval_router
 from traceproof.api.internal_routes import router as internal_router
 from traceproof.api.manifest_routes import router as manifest_router
 from traceproof.api.project_routes import router as project_router
@@ -151,6 +152,7 @@ def create_app() -> FastAPI:
 
     app.include_router(task_router)
     app.include_router(report_router)
+    app.include_router(eval_router)
     app.include_router(case_router)
     app.include_router(assertion_router)
     app.include_router(set_router)

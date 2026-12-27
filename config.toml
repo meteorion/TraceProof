@@ -20,6 +20,16 @@ allow_real_env = false      # 仅 V8 沙箱验收通过后才可置 true
 cases_dir = "examples/cases"  # 手写 / 编译用例目录（先按 cwd，再按仓库根）
 demo_base_url = "http://127.0.0.1:8790"  # Phase 0 唯一允许运行的 demo SUT 地址
 
+[sandbox]
+image = "traceproof-runner:local"  # 每任务 runner 容器镜像名（G5-1；T5-1 实现）
+read_only_root = true              # 容器根文件系统只读（--read-only）
+tmpfs = "/tmp:rw,noexec,nosuid,size=64m"  # 容器 tmpfs 工作区挂载
+cpus = 1.0                         # 容器 CPU 限额
+memory_mb = 512                    # 容器内存上限（MB）
+timeout_s = 300                    # 单任务容器墙钟超时（秒）
+egress_allowlist = "demo-sut"      # 出网白名单（逗号分隔的 host 或 host:port）
+# 真实环境开关见 [runner].allow_real_env（默认 false；V8 门禁通过前不得开启）
+
 [budget]
 task_usd = 1.0              # 单任务模型费用硬上限；触顶 blocked/budget_exceeded 不重试
 day_usd = 10.0              # 单日模型费用硬上限
@@ -29,6 +39,7 @@ root = "data/evidence"      # 证据内容寻址目录（data/evidence/<sha256>�
 body_max_kb = 256           # 单响应体截断上限（截断标缺项）
 full_retention_days = 30    # 全量证据保留天数
 summary_retention_days = 180  # 摘要保留天数（哈希长期）
+hash_retention_days = 0        # 哈希 / 审计保留天数；0 = 长期保留（不清理）
 record_video = false        # 默认不录 video
 
 [dry_run]

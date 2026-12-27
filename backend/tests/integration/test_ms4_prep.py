@@ -31,7 +31,7 @@ MS4_TABLES = {
 def test_ms4_migration_roundtrip_and_case_entity_columns(tmp_path: Path) -> None:
     db = tmp_path / "ms4.db"
     upgrade_db(db)
-    assert current_revision(db) == "0005_ms4_prep" == head_revision()
+    assert current_revision(db) == head_revision()
     engine = create_sqlite_engine(db)
     try:
         with engine.connect() as conn:
@@ -53,7 +53,7 @@ def test_ms4_migration_roundtrip_and_case_entity_columns(tmp_path: Path) -> None
     finally:
         engine.dispose()
     upgrade_db(db)
-    assert current_revision(db) == "0005_ms4_prep"
+    assert current_revision(db) == head_revision()
 
 
 @pytest.mark.parametrize(

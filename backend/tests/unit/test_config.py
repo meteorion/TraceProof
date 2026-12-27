@@ -35,11 +35,36 @@ def test_defaults_match_plan_table() -> None:
     ) == (2, 120, 1, False)
     assert (cfg.budget.task_usd, cfg.budget.day_usd) == (1.0, 10.0)
     ev = cfg.evidence
-    assert (ev.body_max_kb, ev.full_retention_days, ev.summary_retention_days, ev.record_video) == (
+    assert (
+        ev.body_max_kb,
+        ev.full_retention_days,
+        ev.summary_retention_days,
+        ev.hash_retention_days,
+        ev.record_video,
+    ) == (
         256,
         30,
         180,
+        0,
         False,
+    )
+    sb = cfg.sandbox
+    assert (
+        sb.image,
+        sb.read_only_root,
+        sb.tmpfs,
+        sb.cpus,
+        sb.memory_mb,
+        sb.timeout_s,
+        sb.egress_allowlist,
+    ) == (
+        "traceproof-runner:local",
+        True,
+        "/tmp:rw,noexec,nosuid,size=64m",
+        1.0,
+        512,
+        300,
+        "demo-sut",
     )
     assert cfg.dry_run.attempts == 2
     assert (cfg.model.base_url, cfg.model.model, cfg.model.api_key_env) == (
@@ -78,6 +103,9 @@ def test_env_nested_override_and_type_coercion(tmp_path: Path) -> None:
         "TRACEPROOF_BUDGET__TASK_USD": "0.5",
         "TRACEPROOF_RUNNER__ALLOW_REAL_ENV": "1",
         "TRACEPROOF_DRY_RUN__ATTEMPTS": "3",
+        "TRACEPROOF_SANDBOX__MEMORY_MB": "768",
+        "TRACEPROOF_SANDBOX__EGRESS_ALLOWLIST": "demo-sut,api.example",
+        "TRACEPROOF_EVIDENCE__HASH_RETENTION_DAYS": "30",
     }
     cfg = load_config(path, env=env)
     assert cfg.server.port == 9002 and isinstance(cfg.server.port, int)
@@ -86,6 +114,9 @@ def test_env_nested_override_and_type_coercion(tmp_path: Path) -> None:
     assert cfg.budget.task_usd == 0.5
     assert cfg.runner.allow_real_env is True
     assert cfg.dry_run.attempts == 3
+    assert cfg.sandbox.memory_mb == 768
+    assert cfg.sandbox.egress_allowlist == "demo-sut,api.example"
+    assert cfg.evidence.hash_retention_days == 30
 
 
 def test_env_alias_port_host_wins_over_generic(tmp_path: Path) -> None:

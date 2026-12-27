@@ -471,15 +471,14 @@ def evidence_verify(
         raise typer.Exit(code=1)
 
 
-@evidence_app.command("gc")
-def evidence_gc(
+def _run_evidence_cleanup(
     ctx: typer.Context,
-    dry_run: bool = typer.Option(False, "--dry-run", help="只列出将清理的 blob，不删除"),
-    root: Path | None = typer.Option(None, "--root", help="证据库根目录（默认取配置 evidence.root）"),
-    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
-    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出清理结果"),
+    *,
+    dry_run: bool,
+    root: Path | None,
+    db: Path | None,
+    as_json: bool,
 ) -> None:
-    """按分层保留策略清理过期证据 blob（manifest 与被引用的 blob 永不删除）。"""
     store = _open_store(ctx, db)
     try:
         packs = store.list_evidence_packs()
@@ -504,6 +503,30 @@ def evidence_gc(
         )
         for item in result["candidates"]:
             typer.echo(f"  - {item['sha256'][:16]}… ({item['size_bytes']} 字节)")
+
+
+@evidence_app.command("gc")
+def evidence_gc(
+    ctx: typer.Context,
+    dry_run: bool = typer.Option(False, "--dry-run", help="只列出将清理的 blob，不删除"),
+    root: Path | None = typer.Option(None, "--root", help="证据库根目录（默认取配置 evidence.root）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出清理结果"),
+) -> None:
+    """按分层保留策略清理过期证据 blob（manifest 与被引用的 blob 永不删除）。"""
+    _run_evidence_cleanup(ctx, dry_run=dry_run, root=root, db=db, as_json=as_json)
+
+
+@evidence_app.command("cleanup")
+def evidence_cleanup(
+    ctx: typer.Context,
+    dry_run: bool = typer.Option(False, "--dry-run", help="只列出将清理的 blob，不删除"),
+    root: Path | None = typer.Option(None, "--root", help="证据库根目录（默认取配置 evidence.root）"),
+    db: Path | None = typer.Option(None, "--db", help="SQLite 状态库路径（默认取配置 storage.db_path）"),
+    as_json: bool = typer.Option(False, "--json", help="以 JSON 输出清理结果"),
+) -> None:
+    """证据分层清理命令（G5-0 / T5-3 接线入口；与 `evidence gc` 等价）。"""
+    _run_evidence_cleanup(ctx, dry_run=dry_run, root=root, db=db, as_json=as_json)
 
 
 def render_report(report: dict[str, Any]) -> None:

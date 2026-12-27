@@ -1,0 +1,65 @@
+{
+  "id": "EVAL-261227-001",
+  "benchmark": "seed-demo",
+  "status": "completed",
+  "created_at": "2026-12-27T00:00:00Z",
+  "started_at": "2026-12-27T00:00:01Z",
+  "ended_at": "2026-12-27T00:08:00Z",
+  "model_provider": "openai_compatible",
+  "model": "deepseek-v4.1-flash",
+  "model_version": "deepseek-v4.1-flash-1214",
+  "image_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "runner_version": "runner 0.5.0",
+  "metrics": {
+    "detection_rate": 0.75,
+    "false_positive_rate": 0.05,
+    "evidence_completeness": 1.0,
+    "cost_usd": 0.42,
+    "human_duration_s": 300.0,
+    "repeat_consistency": 1.0
+  },
+  "metric_items": [
+    {
+      "name": "detection_rate",
+      "value": 0.75,
+      "unit": "ratio",
+      "details": {"detected": 6, "total": 8}
+    },
+    {
+      "name": "false_positive_rate",
+      "value": 0.05,
+      "unit": "ratio",
+      "details": {"false_positives": 1, "clean_cases": 20}
+    },
+    {
+      "name": "evidence_completeness",
+      "value": 1.0,
+      "unit": "ratio",
+      "details": {"with_evidence": 8, "total": 8}
+    },
+    {
+      "name": "cost_usd",
+      "value": 0.42,
+      "unit": "usd",
+      "details": {"calls": 12}
+    },
+    {
+      "name": "human_duration_s",
+      "value": 300.0,
+      "unit": "seconds",
+      "details": {"humans": 1}
+    },
+    {
+      "name": "repeat_consistency",
+      "value": 1.0,
+      "unit": "ratio",
+      "details": {"repeat": 3}
+    }
+  ],
+  "config": {
+    "repeat": 3,
+    "allow_real_env": false,
+    "egress_allowlist": "demo-sut"
+  },
+  "error": null
+}

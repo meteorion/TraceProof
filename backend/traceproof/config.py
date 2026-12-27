@@ -61,6 +61,20 @@ class RunnerConfig(_Section):
     )
 
 
+class SandboxConfig(_Section):
+    """每任务 runner 容器沙箱参数（G5-1 / T5-1）；真实环境总开关仍是 `runner.allow_real_env=False`。"""
+
+    image: str = Field(default="traceproof-runner:local", min_length=1)
+    read_only_root: bool = True
+    tmpfs: str = Field(default="/tmp:rw,noexec,nosuid,size=64m", min_length=1)
+    cpus: float = Field(default=1.0, gt=0, le=8)
+    memory_mb: int = Field(default=512, ge=64, le=8192)
+    timeout_s: int = Field(default=300, ge=1, le=3600)
+    egress_allowlist: str = Field(
+        default="demo-sut", min_length=1, description="出网白名单（逗号分隔的 host 或 host:port）"
+    )
+
+
 class BudgetConfig(_Section):
     task_usd: float = Field(default=1.0, gt=0)
     day_usd: float = Field(default=10.0, gt=0)
@@ -79,6 +93,9 @@ class EvidenceConfig(_Section):
     body_max_kb: int = Field(default=256, ge=1, le=10240)
     full_retention_days: int = Field(default=30, ge=1, le=3650)
     summary_retention_days: int = Field(default=180, ge=1, le=3650)
+    hash_retention_days: int = Field(
+        default=0, ge=0, le=36500, description="哈希 / 审计保留天数；0 表示长期保留（不清理）"
+    )
     record_video: bool = False
 
     @model_validator(mode="after")
@@ -125,6 +142,7 @@ class AppConfig(_Section):
     server: ServerConfig = Field(default_factory=ServerConfig)
     worker: WorkerConfig = Field(default_factory=WorkerConfig)
     runner: RunnerConfig = Field(default_factory=RunnerConfig)
+    sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
     evidence: EvidenceConfig = Field(default_factory=EvidenceConfig)
     dry_run: DryRunConfig = Field(default_factory=DryRunConfig)

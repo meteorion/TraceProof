@@ -682,3 +682,64 @@ class HumanConfirmationRow(Base):
     evidence_hash: Mapped[str | None] = mapped_column(String(64))
     new_verdict_id: Mapped[str | None] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# MS5（G5-3 / G5-4）：种子缺陷 / 评测运行 / 评测指标
+# ---------------------------------------------------------------------------
+
+
+class SeedDefectRow(Base):
+    """种子缺陷目录（G5-3）：与 demo SUT 的 8 个缺陷开关一一对应，只读基准定义。"""
+
+    __tablename__ = "seed_defect"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    benchmark: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    switch: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    requirement: Mapped[str] = mapped_column(String(80), nullable=False)
+    expected_error: Mapped[str | None] = mapped_column(Text)
+    detect_assertion: Mapped[str | None] = mapped_column(Text)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="P1")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class EvalRunRow(Base):
+    """一次基准评测运行（G5-3）：记录基准、模型 / 版本、镜像 digest 与指标快照。"""
+
+    __tablename__ = "eval_run"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    benchmark: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    model_provider: Mapped[str | None] = mapped_column(String(40))
+    model: Mapped[str | None] = mapped_column(String(120))
+    model_version: Mapped[str | None] = mapped_column(String(120))
+    image_digest: Mapped[str | None] = mapped_column(String(128))
+    runner_version: Mapped[str | None] = mapped_column(String(80))
+    metrics_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    config_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    error_json: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class EvalMetricRow(Base):
+    """单次评测运行的一项指标（G5-3）：检出率 / 误报率 / 证据完整率 / 成本 / 人工耗时等。"""
+
+    __tablename__ = "eval_metric"
+    __table_args__ = (UniqueConstraint("eval_run_id", "name", name="uq_eval_metric_run_name"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    eval_run_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("eval_run.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    unit: Mapped[str | None] = mapped_column(String(24))
+    details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
