@@ -3,7 +3,7 @@ SHELL := /bin/sh
 DEMO_SUT_PORT ?= 8790
 BENCHMARK ?= seed-demo
 
-.PHONY: help install dev demo-sut pilot-setup check test test-int test-v8 contracts bench eval-golden golden-calibrate e2e clean
+.PHONY: help install setup dev start demo-sut pilot-setup backup restore package check test test-int test-v8 contracts bench eval-golden golden-calibrate e2e clean
 
 GOLDEN_SET ?= ../examples/golden/golden_set.json
 GOLDEN_RESULT ?= ../data/golden-generation.json
@@ -12,9 +12,14 @@ GOLDEN_REPORT ?= ../data/golden-report.json
 help:
 	@echo "TraceProof targets:"
 	@echo "  make install   uv sync (backend) + pnpm install (web)"
+	@echo "  make setup     one-command install/build/doctor (scripts/setup.py; install.ps1/install.sh wrapper)"
 	@echo "  make dev       control process (127.0.0.1:8765) + web dev server (127.0.0.1:5173)"
+	@echo "  make start     start control process + demo SUT (scripts/start_local.py; pass --no-demo via ARGS)"
 	@echo "  make demo-sut  demo SUT settlement app with 8 defect switches (127.0.0.1:$${DEMO_SUT_PORT:-8790})"
 	@echo "  make pilot-setup  provision G6-1 pilot project/app/env/credential/PRD on the running control process"
+	@echo "  make backup    create backup tar.gz (BACKUP_OUT=<path>; SQLite online backup + evidence + cases-repo)"
+	@echo "  make restore   restore archive (ARCHIVE=<backup.tar.gz> DEST=<dir> [FORCE=1])"
+	@echo "  make package   build deterministic release zip + manifest + sha256 (OUT=<path>)"
 	@echo "  make check     backend ruff + unit/contract tests + schema freshness; web tsc --noEmit + vite build"
 	@echo "  make test-int  backend integration tests (tests/integration)"
 	@echo "  make test-v8   V8 真实 Docker 沙箱测试（integration + unit，要求 0 skipped）"
@@ -29,14 +34,30 @@ install:
 	uv sync --directory backend
 	pnpm --dir web install --frozen-lockfile
 
+setup:
+	uv run --directory backend python ../scripts/setup.py
+
 dev:
 	uv run --directory backend python ../scripts/dev.py
+
+start:
+	uv run --directory backend python ../scripts/start_local.py $(ARGS)
 
 demo-sut:
 	uv run --directory backend python ../examples/demo-sut/server.py --port $(DEMO_SUT_PORT)
 
 pilot-setup:
 	uv run --directory backend python ../examples/pilot/setup_pilot.py
+
+backup:
+	uv run --directory backend python ../scripts/backup.py $(if $(BACKUP_OUT),--out "$(BACKUP_OUT)")
+
+restore:
+	@test -n "$(ARCHIVE)" || (echo "restore: 请传入 ARCHIVE=<backup.tar.gz>" >&2; exit 2)
+	uv run --directory backend python ../scripts/restore.py --archive "$(ARCHIVE)" $(if $(DEST),--dest "$(DEST)") $(if $(FORCE),--force)
+
+package:
+	uv run --directory backend python ../scripts/package.py $(if $(OUT),--out "$(OUT)")
 
 check:
 	uv run --directory backend ruff check .
